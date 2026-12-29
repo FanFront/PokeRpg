@@ -29,6 +29,13 @@ try {
       .first()
       .click();
 
+  // 0. Live 3D Title Screen -> Begin Journey
+  await p.locator(".title-screen").waitFor();
+  await p.waitForTimeout(350);
+  await shot("title");
+  await tap("开始冒险");
+  await p.locator(".title-screen").waitFor({ state: "detached" });
+
   // 1. Hub village renders in Simplified Chinese
   await p.getByText("初光村").waitFor();
 
@@ -74,10 +81,12 @@ try {
   await shot("wild");
   console.log("Run HUD:", await p.locator(".survivor-top").innerText());
 
-  // 6. Verify offline PWA reload restores cleanly
+  // 6. Verify offline PWA reload restores cleanly through Title Screen
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.context().setOffline(true);
   await p.reload();
+  await p.locator(".title-cta").waitFor();
+  await p.locator(".title-cta").click();
   await p.locator(".survivor-top, h1").first().waitFor();
   assert.equal(await p.locator(".survivor-top").count(), 1);
 
@@ -87,9 +96,9 @@ try {
   await shot("phone");
   await p.setViewportSize({ width: 960, height: 540 });
 
-  // 8. Pause Menu banner -> Settings -> Virtual Controls Always On -> English -> Reload
+  // 8. Pause Menu dual-column showcase -> Settings -> Virtual Controls Always On -> English -> Reload
   await p.keyboard.press("Escape");
-  await p.locator(".menu-banner").waitFor();
+  await p.locator(".menu-showcase").waitFor();
   await shot("menu");
   await tap("设置");
   await tap("始终开启");
@@ -97,11 +106,13 @@ try {
   await tap("English");
   await p.getByText("Fullscreen").waitFor();
   await p.reload();
+  await p.locator(".title-cta").waitFor();
+  await p.locator(".title-cta").click();
   await p.locator(".survivor-top").waitFor();
   await p.getByText(/Wave/).waitFor();
 
   assert.deepEqual(errors, []);
-  console.log("Enhanced VFX + UI/UX + Virtual Controls smoke test passed with 0 errors");
+  console.log("HD-2D Gilded UI/UX + Title Screen + Sprites smoke test passed with 0 errors");
 } finally {
   await b.close();
 }

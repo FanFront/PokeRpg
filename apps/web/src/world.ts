@@ -618,6 +618,7 @@ export function world(
   let compX = 8.2;
   let compZ = 8.0;
   let lastFlip = false;
+  let titleCam = false;
   let afterIdx = 0;
   let afterCd = 0;
   let dustCd = 0;
@@ -1025,14 +1026,19 @@ export function world(
     }
     camX += (px - camX) * (1 - Math.exp(-10 * dt));
     camZ += (pz - camZ) * (1 - Math.exp(-10 * dt));
-    const focus = new T.Vector3(camX, 0.55, camZ - (map === 1 ? 0 : wild ? 0.5 : 1.0));
+    const swayX = titleCam ? Math.sin(t * 0.0004) * 1.45 : 0;
+    const focus = new T.Vector3(
+      camX + swayX,
+      titleCam ? 0.8 : 0.55,
+      camZ - (map === 1 ? 0 : wild ? 0.5 : 1.0),
+    );
     const dist = map === 1 ? 12 : wild ? 19.2 : 16.5;
     cam.position
       .copy(focus)
       .add(
         new T.Vector3(
           (flash * Math.sin(t * 0.1) * 0.14) + shake * Math.sin(t * 0.13),
-          dist * (wild ? 0.66 : 0.6) + shake * Math.cos(t * 0.17) * 0.5,
+          dist * (titleCam ? 0.66 : wild ? 0.66 : 0.6) + shake * Math.cos(t * 0.17) * 0.5,
           dist * (wild ? 0.78 : 0.8),
         ),
       );
@@ -1060,6 +1066,9 @@ export function world(
     initial: q,
     quality,
     hit: () => (flash = 1),
+    setTitleCamera: (v: boolean) => {
+      titleCam = v;
+    },
     stats: () => stats,
   };
 }

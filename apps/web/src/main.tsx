@@ -41,6 +41,15 @@ import db from "../../../content/data/vale.json";
 import { world, type FrameBuffers } from "./world";
 import type { DamagePopup } from "./effects";
 import { spirit, egg as eggArt, preloadSprites } from "./art";
+import {
+  PixelElementIcon,
+  PixelShardIcon,
+  PixelCoreIcon,
+  TitleCrest,
+  CrestDivider,
+  CornerFiligree,
+  CompassDialSvg,
+} from "./uiArt";
 import * as pal from "./platform";
 import { language, setLocale, t, palette } from "./i18n";
 import "./style.css";
@@ -155,6 +164,14 @@ let quality = 1;
 let toastTimer = 0;
 let lastHudPush = 0;
 let dashQueued = false;
+let onTitle = true;
+let titleExiting = false;
+let hasSave = false;
+let bossBannerName = "";
+let bossBannerTimer = 0;
+let lastBossSp = -1;
+let levelFlash = false;
+let levelFlashTimer = 0;
 const heldKeys = new Set<string>();
 let joyX = 0;
 let joyY = 0;
@@ -432,26 +449,9 @@ function send(c: Command) {
   }
 }
 
-const elemIcon = (kind: number) => {
-  switch (kind) {
-    case 0:
-      return <Flame />;
-    case 1:
-      return <Droplets />;
-    case 2:
-      return <Leaf />;
-    case 3:
-      return <Zap />;
-    case 4:
-      return <Mountain />;
-    case 5:
-      return <Wind />;
-    case 6:
-      return <Snowflake />;
-    default:
-      return <Star />;
-  }
-};
+const elemIcon = (kind: number, size = 20) => (
+  <PixelElementIcon kind={kind} size={size} />
+);
 
 const passiveIcon = (stat: string) => {
   switch (stat) {
@@ -474,11 +474,23 @@ const passiveIcon = (stat: string) => {
   }
 };
 
+function enterGame() {
+  if (!onTitle || titleExiting) return;
+  titleExiting = true;
+  view.setTitleCamera(false);
+  render();
+  window.setTimeout(() => {
+    onTitle = false;
+    titleExiting = false;
+    render();
+  }, 240);
+}
+
 const view = world(
   document.querySelector("canvas")!,
   (dt) => {
     tickPopups(dt);
-    const paused = panel !== "" || (hud.map === 2 && hud.status !== "Fighting");
+    const paused = onTitle || panel !== "" || (hud.map === 2 && hud.status !== "Fighting");
     const [mx, my] = paused ? [0, 0] : readMoveVector();
     const dash = !paused && dashQueued;
     dashQueued = false;
@@ -497,6 +509,28 @@ const view = world(
         pal.vibrate();
       }
       hud = readHud();
+      // Trigger boss arrival banner
+      const curBossSp = hud.boss ? hud.boss.species : -1;
+      if (hud.map === 2 && curBossSp >= 0 && curBossSp !== lastBossSp) {
+        lastBossSp = curBossSp;
+        bossBannerName = t(db.species[curBossSp].name);
+        clearTimeout(bossBannerTimer);
+        bossBannerTimer = window.setTimeout(() => {
+          bossBannerName = "";
+          render();
+        }, 2600);
+      } else if (curBossSp < 0) {
+        lastBossSp = -1;
+      }
+      // Trigger golden level-up flash pulse
+      if (beforeStatus !== "LevelUp" && hud.status === "LevelUp") {
+        levelFlash = true;
+        clearTimeout(levelFlashTimer);
+        levelFlashTimer = window.setTimeout(() => {
+          levelFlash = false;
+          render();
+        }, 650);
+      }
       lastHudPush = now;
       if (events[0] === "Choose") {
         open("Choose a companion");
@@ -519,6 +553,7 @@ const view = world(
   spawnPopup,
 );
 quality = view.initial;
+view.setTitleCamera(true);
 
 const menuItems = [
   ["Sanctuary", Sparkles],
@@ -564,7 +599,7 @@ function SanctuaryContent() {
     <>
       <div className="sanct-head">
         <span className="pill shard-pill">
-          <Sparkles /> {meta.shards} {t("Shards")}
+          <PixelShardIcon size={15} /> {meta.shards} {t("Shards")}
         </span>
         <span className="pill">
           <Egg /> {eggsSum} {t("Eggs")}
@@ -573,6 +608,7 @@ function SanctuaryContent() {
           <Crown /> {meta.best_wave}
         </span>
       </div>
+      <CrestDivider className="tight" />
       <div className="tabs">
         <button
           className={sanctTab === "incubator" ? "active" : ""}
@@ -724,8 +760,8 @@ function SanctuaryContent() {
                           </small>
                           {cost && (
                             <div className="core-wrap">
-                              <small>
-                                {t("Cores")} {rec.cores}/{cost[0]}
+                              <small className="core-lbl">
+                                <PixelCoreIcon size={13} /> {t("Cores")} {rec.cores}/{cost[0]}
                               </small>
                               <div className="core-bar">
                                 <div
@@ -793,6 +829,11 @@ function SanctuaryContent() {
                         {lv}/{u.max_lv}
                       </small>
                     </strong>
+                    <div className="upgrade-pips" aria-hidden="true">
+                      {Array.from({ length: u.max_lv }, (_, pi) => (
+                        <span key={pi} className={pi < lv ? "pip filled" : "pip"} />
+                      ))}
+                    </div>
                     <small>{t(u.desc)}</small>
                   </div>
                   <button
@@ -800,7 +841,7 @@ function SanctuaryContent() {
                     disabled={maxed || meta.shards < cost}
                     onClick={() => send({ BuyMeta: u.id })}
                   >
-                    {maxed ? t("Maxed") : `${cost} ✦`}
+                    {maxed ? t("Maxed") : <>{cost} <PixelShardIcon size={13} /></>}
                   </button>
                 </div>
               );
@@ -826,69 +867,112 @@ function panelContent() {
     const lead = hud.team[hud.active] ?? hud.team[0];
     const leadSp = lead ? db.species[lead.id] : null;
     const eggsSum = totalEggs(hud.meta);
+    const unlockedCnt = hud.meta.roster.filter((r) => r.unlocked).length;
     return (
-      <>
-        <div className="menu-banner">
-          {lead && leadSp ? (
-            <img
-              src={portrait(lead.id, lead.evo, lead.shiny)}
-              alt={t(leadSp.evolutions[lead.evo])}
-            />
-          ) : (
-            <div className="banner-placeholder">
-              <Compass />
-            </div>
-          )}
-          <div className="banner-info">
-            <small>{t("Menu Overview")}</small>
-            <strong>
-              {lead && leadSp
-                ? t(leadSp.evolutions[lead.evo])
-                : t(db.maps[hud.map].name)}
-            </strong>
-            <div className="banner-stats">
-              <span>
-                <Sparkles /> {hud.meta.shards}
-              </span>
-              <span>
-                <Egg /> {eggsSum}
-              </span>
-              <span>
-                <Crown /> {t("Best Wave")} {hud.meta.best_wave}
-              </span>
-            </div>
+      <div className="menu-layout">
+        <div
+          className="menu-showcase"
+          style={
+            { "--element": leadSp ? palette[leadSp.kind] : "#f0cf85" } as React.CSSProperties
+          }
+        >
+          <div className="showcase-stage">
+            {lead && leadSp ? (
+              <img
+                src={portrait(lead.id, lead.evo, lead.shiny)}
+                alt={t(leadSp.evolutions[lead.evo])}
+              />
+            ) : (
+              <div className="banner-placeholder">
+                <Compass />
+              </div>
+            )}
           </div>
+          <small className="showcase-kicker">{t("Menu Overview")}</small>
+          <strong className="showcase-name">
+            {lead && leadSp
+              ? (lead.shiny ? "✦ " : "") + t(leadSp.evolutions[lead.evo])
+              : t(db.maps[hud.map].name)}
+          </strong>
+          {lead && leadSp && (
+            <small className="showcase-meta">
+              {t(db.types[leadSp.kind])} · {"★".repeat(lead.stars)} · {t(`Stage ${lead.evo}`)}
+            </small>
+          )}
+          <div className="banner-stats">
+            <span className="pill shard-pill">
+              <PixelShardIcon size={13} /> {hud.meta.shards}
+            </span>
+            <span className="pill">
+              <Egg /> {eggsSum}
+            </span>
+            <span className="pill">
+              <Crown /> {hud.meta.best_wave}
+            </span>
+            <span className="pill">
+              <BookOpen /> {unlockedCnt}/{db.species.length}
+            </span>
+          </div>
+          {hud.team.length > 0 && (
+            <div className="showcase-squad">
+              {hud.team.map((m, i) => (
+                <img
+                  key={m.uid}
+                  className={i === hud.active ? "cur" : ""}
+                  src={portrait(m.id, m.evo, m.shiny)}
+                  alt={t(db.species[m.id].name)}
+                />
+              ))}
+            </div>
+          )}
         </div>
-        <div className="grid">
-          {hud.map === 2 && (
-            <button className="active" onClick={() => open("")}>
-              <Play />
-              {t("Resume")}
-            </button>
-          )}
-          {hud.map === 2 && (
-            <button onClick={() => send("ReturnVillage")}>
-              <Home />
-              {t("Return to Village")}
-            </button>
-          )}
-          {hud.map !== 2 && hud.team.length > 0 && (
-            <button className="active" onClick={() => send("EnterWild")}>
-              <Swords />
-              {t("Enter Wild Battle")}
-            </button>
-          )}
-          {menuItems.map(([s, I]) => (
-            <button
-              key={s}
-              onClick={() => (s === "Sanctuary" ? openSanctuary("incubator") : open(s))}
-            >
-              <I />
-              {t(s)}
-            </button>
-          ))}
+        <div className="menu-actions">
+          <div className="menu-primary-row">
+            {hud.map === 2 && (
+              <button className="btn-gold" onClick={() => open("")}>
+                <Play />
+                {t("Resume")}
+              </button>
+            )}
+            {hud.map === 2 && (
+              <button onClick={() => send("ReturnVillage")}>
+                <Home />
+                {t("Return to Village")}
+              </button>
+            )}
+            {hud.map !== 2 && hud.team.length > 0 && (
+              <button className="btn-gold" onClick={() => send("EnterWild")}>
+                <Swords />
+                {t("Enter Wild Battle")}
+              </button>
+            )}
+          </div>
+          <CrestDivider className="tight" />
+          <div className="grid">
+            {menuItems.map(([s, I]) => (
+              <button
+                key={s}
+                onClick={() => (s === "Sanctuary" ? openSanctuary("incubator") : open(s))}
+              >
+                <I />
+                {t(s)}
+              </button>
+            ))}
+          </div>
+          <button
+            className="menu-title-btn"
+            onClick={() => {
+              open("");
+              onTitle = true;
+              titleExiting = false;
+              view.setTitleCamera(true);
+              render();
+            }}
+          >
+            <Compass /> {t("Title Screen")}
+          </button>
         </div>
-      </>
+      </div>
     );
   }
   if (panel === "Journal") {
@@ -1148,6 +1232,7 @@ function Joystick() {
       onPointerCancel={onUp}
     >
       <div className="joy-ring joystick">
+        <CompassDialSvg />
         <div className="joy-dir" />
         <div className="joy-knob" />
       </div>
@@ -1158,8 +1243,26 @@ function Joystick() {
 function WildHud() {
   const xpPct = Math.min(100, (100 * hud.run_xp) / Math.max(1, hud.xp_next));
   const ultReady = hud.resonance >= 100;
+  const activeMon = hud.team[hud.active];
+  const lowHp = !!activeMon && activeMon.hp > 0 && activeMon.hp < activeMon.max * 0.3;
   return (
     <>
+      <div
+        className={
+          "combat-vignette" +
+          (lowHp ? " low-hp" : "") +
+          (ultReady ? " ult-full" : "")
+        }
+        aria-hidden="true"
+      />
+      {levelFlash && <div className="lvlup-flash" aria-hidden="true" />}
+      {bossBannerName && (
+        <div className="boss-banner ornate-panel" role="alert">
+          <CornerFiligree />
+          <small>{t("Boss Approaching")}</small>
+          <strong>{bossBannerName}</strong>
+        </div>
+      )}
       <div className="survivor-top">
         <div className="xp-wrap">
           <span className="lv-pill">Lv.{hud.run_level}</span>
@@ -1182,7 +1285,7 @@ function WildHud() {
             <Egg /> +{hud.collected_eggs_total}
           </span>
           <span className="pill shard-pill">
-            <Sparkles /> +{hud.earned_shards}
+            <PixelShardIcon size={13} /> +{hud.earned_shards}
           </span>
           {hud.shield_hp > 0.5 && (
             <span className="pill shield-pill">
@@ -1191,9 +1294,10 @@ function WildHud() {
           )}
         </div>
         {hud.boss && (
-          <div className={"boss-bar" + (hud.boss.enraged ? " enraged" : "")}>
+          <div className={"boss-bar ornate" + (hud.boss.enraged ? " enraged" : "")}>
+            <CornerFiligree />
             <strong>
-              {t("Boss")} · {t(db.species[hud.boss.species].name)}
+              <Crown /> {t("Boss")} · {t(db.species[hud.boss.species].name)}
               {hud.boss.enraged ? ` · ${t("Enraged")}` : ""}
             </strong>
             <div className="bar">
@@ -1202,7 +1306,7 @@ function WildHud() {
                   width: (100 * hud.boss.hp) / Math.max(1, hud.boss.max_hp) + "%",
                   background: hud.boss.enraged
                     ? "linear-gradient(90deg, #ff1e56, #ff9933)"
-                    : "linear-gradient(90deg, #ff3b6b, #ffae52)",
+                    : "linear-gradient(90deg, #b82947, #ff6b4a, #ffd67a)",
                 }}
               />
             </div>
@@ -1410,6 +1514,7 @@ function WildHud() {
                   color={hud.switch_cd_ratio > 0 ? "#8ef4de99" : "#ffe28a"}
                 />
                 <img src={portrait(nextM.id, nextM.evo, nextM.shiny)} alt={t(db.species[nextM.id].name)} />
+                <span className="act-lbl">{t("Swap")}</span>
               </button>
             )}
             <button
@@ -1423,6 +1528,7 @@ function WildHud() {
             >
               <RingSvg ratio={hud.resonance / 100} color={ultReady ? "#fff07a" : "#ffcf55"} />
               <Sparkles />
+              <span className="act-lbl">{t("Burst")}</span>
             </button>
             <button
               className={"action wild-dash" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
@@ -1437,15 +1543,17 @@ function WildHud() {
                 color={hud.dash_cd_ratio > 0 ? "#8ef4de88" : "#70ffe0"}
               />
               <Wind />
+              <span className="act-lbl">{t("Dash")}</span>
             </button>
           </>
         );
       })()}
 
-      {/* Level Up Draft Modal */}
+      {/* Level Up Draft Modal (Tarot / Crest Cards) */}
       {hud.status === "LevelUp" && (
         <div className="shade">
-          <section className="draft-modal">
+          <section className="draft-modal ornate-panel">
+            <CornerFiligree />
             <h2>
               <span>
                 <Sparkles /> {t("Level Up! Choose a Skill")} · Lv.{hud.run_level}
@@ -1459,17 +1567,23 @@ function WildHud() {
                 </button>
               )}
             </h2>
+            <CrestDivider className="tight" />
             <div className="draft-grid">
               {hud.level_choices.map((ch, idx) => {
                 if (ch.kind === "HealBonus") {
                   return (
                     <button
                       key={"h" + idx}
-                      className="draft-card bonus"
+                      className="draft-card bonus tarot"
                       onClick={() => send({ PickUpgrade: idx })}
                     >
-                      <span className="draft-badge">{t("BONUS")}</span>
-                      <Heart />
+                      <CornerFiligree />
+                      <div className="draft-top">
+                        <span className="draft-badge">{t("BONUS")}</span>
+                      </div>
+                      <div className="draft-emblem">
+                        <Heart />
+                      </div>
                       <strong>{t("Restored health · +5% ATK")}</strong>
                       <p>{t("Restore 40% team HP and gain +5% ATK permanently")}</p>
                       <kbd>{idx + 1}</kbd>
@@ -1481,15 +1595,16 @@ function WildHud() {
                   return (
                     <button
                       key={"evo" + ch.id}
-                      className="draft-card evolved"
+                      className="draft-card evolved tarot"
                       style={{ "--element": palette[def.kind] } as React.CSSProperties}
                       onClick={() => send({ PickUpgrade: idx })}
                     >
+                      <CornerFiligree />
                       <div className="draft-top">
                         <span className="draft-badge">★ {t("EVOLVE")}</span>
                         <span className="draft-lv">Lv.5 → ★MAX</span>
                       </div>
-                      <div className="draft-icon">{elemIcon(def.kind)}</div>
+                      <div className="draft-emblem">{elemIcon(def.kind, 28)}</div>
                       <strong>{t(def.evolved_name)}</strong>
                       <p>{t(def.evolved_desc)}</p>
                       <kbd>{idx + 1}</kbd>
@@ -1514,10 +1629,11 @@ function WildHud() {
                 return (
                   <button
                     key={ch.kind + ch.id}
-                    className={"draft-card " + (isAct ? "is-act" : "is-pas")}
+                    className={"draft-card tarot " + (isAct ? "is-act" : "is-pas")}
                     style={{ "--element": tint } as React.CSSProperties}
                     onClick={() => send({ PickUpgrade: idx })}
                   >
+                    <CornerFiligree />
                     <div className="draft-top">
                       <span className="draft-badge">
                         {t(isAct ? "ACTIVE" : "PASSIVE")}
@@ -1528,9 +1644,9 @@ function WildHud() {
                           : `Lv.${ch.next_level - 1} → Lv.${ch.next_level}`}
                       </span>
                     </div>
-                    <div className="draft-icon">
+                    <div className="draft-emblem">
                       {isAct
-                        ? elemIcon(db.active_skills[ch.id].kind)
+                        ? elemIcon(db.active_skills[ch.id].kind, 26)
                         : passiveIcon(db.passive_skills[ch.id].stat)}
                     </div>
                     <strong>{t(def.name)}</strong>
@@ -1553,14 +1669,22 @@ function WildHud() {
       {/* Victory / Defeat Summary Modal */}
       {(hud.status === "Victory" || hud.status === "Defeat") && (
         <div className="shade">
-          <section className="summary-modal">
+          <section
+            className={
+              "summary-modal ornate-panel " +
+              (hud.status === "Victory" ? "victory" : "defeat")
+            }
+          >
+            <CornerFiligree />
             <h2>
               <span>
+                {hud.status === "Victory" ? <Crown /> : <Shield />}
                 {hud.status === "Victory"
                   ? t("Victory · Wind Crest Won!")
                   : t("Defeated · All Spirits Fainted")}
               </span>
             </h2>
+            <CrestDivider className="tight" />
             <div className="summary-stats">
               <div>
                 <small>{t("Survived")}</small>
@@ -1590,14 +1714,14 @@ function WildHud() {
             <div className="row">
               {hud.status === "Victory" && (
                 <button
-                  className="active"
+                  className="btn-gold"
                   onClick={() => send("ContinueEndless")}
                 >
                   <Play /> {t("Continue Endless")}
                 </button>
               )}
               <button
-                className="active"
+                className="btn-gold"
                 onClick={() => openSanctuary("incubator")}
               >
                 <Sparkles /> {t("Sanctuary")}
@@ -1616,6 +1740,56 @@ function WildHud() {
   );
 }
 
+function TitleScreen() {
+  const canContinue = hasSave || hud.team.length > 0;
+  return (
+    <div className={"title-screen" + (titleExiting ? " exiting" : "")}>
+      <div className="title-top">
+        <button
+          className="title-chip"
+          onClick={() => {
+            setLocale(language === "zh-CN" ? "en" : "zh-CN");
+            render();
+          }}
+        >
+          {language === "zh-CN" ? "EN" : "中文"}
+        </button>
+        <button
+          className="title-chip"
+          aria-label={t("Sound")}
+          onClick={toggleSound}
+        >
+          {sound ? <Volume2 /> : <VolumeX />}
+        </button>
+      </div>
+      <div className="title-hero">
+        <TitleCrest />
+        <small className="title-kicker">{t("FIRST LIGHT")}</small>
+        <h1 className="title-main">{t("LUMEN VALE")}</h1>
+        <p className="title-sub">{t("Lumen Vale • First Light")}</p>
+        <CrestDivider />
+        <button className="title-cta" onClick={enterGame}>
+          <Play />
+          <span>{t(canContinue ? "Continue Journey" : "Begin Journey")}</span>
+        </button>
+        <div className="title-secondary">
+          {hasSave && (
+            <button onClick={() => open("Save & load")}>
+              <Save /> {t("Load Save")}
+            </button>
+          )}
+          <button onClick={() => open("Settings")}>
+            <Settings /> {t("Settings")}
+          </button>
+        </div>
+        <small className="title-hint">
+          {t("Press Enter or click to enter the vale")}
+        </small>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const hour = Math.floor(hud.minutes / 60);
   const inWild = hud.map === 2;
@@ -1624,7 +1798,9 @@ function App() {
 
   return (
     <>
-      {inWild ? (
+      {onTitle ? (
+        <TitleScreen />
+      ) : inWild ? (
         <WildHud />
       ) : (
         <>
@@ -1647,7 +1823,7 @@ function App() {
                   className="pill shard-pill"
                   onClick={() => openSanctuary("upgrades")}
                 >
-                  <Sparkles /> {hud.meta.shards}
+                  <PixelShardIcon size={14} /> {hud.meta.shards}
                 </button>
                 <button
                   className="pill"
@@ -1749,9 +1925,17 @@ function App() {
       {panel && (
         <div className="shade" onClick={back}>
           <section
-            className={panel === "Sanctuary" ? "sanctuary-modal" : ""}
+            className={
+              "ornate-panel" +
+              (panel === "Sanctuary"
+                ? " sanctuary-modal"
+                : panel === "Menu"
+                  ? " menu-modal"
+                  : "")
+            }
             onClick={(e) => e.stopPropagation()}
           >
+            <CornerFiligree />
             <h2>
               <span>{t(panel)}</span>
               <button aria-label={t("Close")} onClick={back}>
@@ -1779,6 +1963,10 @@ window.addEventListener("keydown", (e) => {
   }
   if (k === "escape") {
     back();
+    return;
+  }
+  if (onTitle && !panel) {
+    if (k === "enter" || k === " ") enterGame();
     return;
   }
   if (hud.status === "LevelUp") {
@@ -1881,6 +2069,7 @@ try {
   const s = await pal.read(0);
   if (s && core.load(s)) {
     hud = readHud();
+    hasSave = true;
   }
 } catch {
   toast("Storage unavailable");

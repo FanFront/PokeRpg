@@ -13,9 +13,13 @@ body {
   user-select: none;
   overflow: hidden;
   overscroll-behavior: none;
-  --gold: #ffda86;
-  --ink: #10262ef2;
-  --edge: #ebc3838c;
+  --gold: #f0cf85;
+  --gold-hi: #fff0bd;
+  --gold-lo: #a98142;
+  --ink: #0b1c22f2;
+  --ink-deep: #071318;
+  --velvet: linear-gradient(160deg, #132c36f5 0%, #0b1c22fa 62%, #08151afa 100%);
+  --edge: #e4be74a8;
   --gap: clamp(10px, 1.8vw, 26px);
 }
 canvas,
@@ -1466,4 +1470,602 @@ h2:lang(zh-CN) {
 }
 .roster-card.locked .silhouette {
   opacity: 0.85;
+}
+
+/* =====================================================================
+   HD-2D DEEP EMERALD VELVET × ANTIQUE GOLD THEME LAYER
+   ===================================================================== */
+.px-icon {
+  image-rendering: pixelated;
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ornate-panel {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 232, 165, 0.018) 0px,
+      rgba(255, 232, 165, 0.018) 2px,
+      transparent 2px,
+      transparent 8px
+    ),
+    var(--velvet);
+  border: 1.5px solid var(--gold);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.62),
+    0 0 0 1px #081318,
+    inset 0 0 0 3px rgba(7, 19, 24, 0.85),
+    inset 0 0 0 4px rgba(240, 207, 133, 0.28);
+  border-radius: 10px;
+}
+
+.corner-orn {
+  position: absolute;
+  color: var(--gold);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.92;
+  filter: drop-shadow(0 1px 2px #0009);
+}
+.corner-orn.tl { top: 4px; left: 4px; }
+.corner-orn.tr { top: 4px; right: 4px; transform: scaleX(-1); }
+.corner-orn.bl { bottom: 4px; left: 4px; transform: scaleY(-1); }
+.corner-orn.br { bottom: 4px; right: 4px; transform: scale(-1, -1); }
+
+.crest-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 12px 0;
+  pointer-events: none;
+}
+.crest-divider.tight {
+  margin: 8px 0 10px;
+}
+.cd-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(240, 207, 133, 0.72),
+    transparent
+  );
+}
+.cd-gem {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--gold-hi), var(--gold-lo));
+  border: 1px solid #251e38;
+  box-shadow: 0 0 8px rgba(240, 207, 133, 0.6);
+  flex: none;
+}
+
+.btn-gold {
+  background: linear-gradient(180deg, #e7c06d 0%, #b98331 100%) !important;
+  border-color: var(--gold-hi) !important;
+  color: #1c1509 !important;
+  font-weight: 800 !important;
+  box-shadow:
+    0 4px 16px rgba(240, 207, 133, 0.3),
+    inset 0 1px 0 rgba(255, 252, 224, 0.65);
+}
+.btn-gold svg {
+  color: #1c1509 !important;
+}
+.btn-gold:hover:enabled {
+  filter: brightness(1.08);
+  box-shadow:
+    0 6px 22px rgba(240, 207, 133, 0.48),
+    inset 0 1px 0 rgba(255, 252, 224, 0.85);
+}
+
+/* Gilded upgrade on HUD chrome */
+.location,
+.clock,
+nav button,
+.quest,
+.keys,
+.pill,
+.xp-wrap,
+.spirit-slot,
+.skill-slot,
+.dash-btn,
+.ult-btn,
+.threat-picker {
+  background: var(--velvet);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 2px rgba(7, 19, 24, 0.72),
+    inset 0 1px 0 rgba(240, 207, 133, 0.2);
+}
+.xp-wrap {
+  border-radius: 99px;
+  padding: 5px 14px;
+  border-color: var(--gold);
+}
+.xp-bar {
+  border: 1px solid rgba(240, 207, 133, 0.3);
+}
+.wild-cta {
+  background: linear-gradient(180deg, #c94e36 0%, #8f2d22 100%);
+  border: 1.5px solid var(--gold);
+  box-shadow:
+    0 4px 18px rgba(224, 92, 54, 0.42),
+    inset 0 1px 0 rgba(255, 224, 168, 0.45);
+}
+.sanct-cta {
+  background: linear-gradient(180deg, #1f5c63 0%, #12363d 100%);
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 240, 189, 0.28);
+}
+
+/* === Live 3D Title Screen === */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(7, 20, 26, 0.16) 0%,
+    rgba(6, 16, 22, 0.56) 65%,
+    rgba(5, 12, 18, 0.82) 100%
+  );
+  transition: opacity 0.24s ease, transform 0.24s ease;
+  pointer-events: auto;
+}
+.title-screen.exiting {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+.title-top {
+  position: absolute;
+  top: var(--gap);
+  right: var(--gap);
+  display: flex;
+  gap: 8px;
+}
+.title-chip {
+  background: var(--velvet);
+  border: 1px solid var(--edge);
+  color: var(--gold-hi);
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 9px;
+}
+.title-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 440px;
+  width: 100%;
+  padding: 24px 28px 20px;
+  animation: modalIn 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.title-crest {
+  width: min(240px, 68vw);
+  height: auto;
+  margin-bottom: 6px;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+}
+.title-kicker {
+  font-size: 11px;
+  letter-spacing: 0.34em;
+  color: var(--gold-hi);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  margin-bottom: 2px;
+}
+.title-main {
+  font: 700 clamp(38px, 6.5vw, 58px) "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  letter-spacing: 0.18em;
+  color: #fff7dd;
+  margin: 2px 0 4px;
+  text-shadow:
+    0 2px 0 #4d3517,
+    0 6px 24px rgba(0, 0, 0, 0.85),
+    0 0 28px rgba(240, 207, 133, 0.38);
+  padding-left: 0.18em;
+}
+.title-sub {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.title-cta {
+  margin-top: 8px;
+  min-width: 220px;
+  padding: 13px 28px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #1c1509;
+  border: 2px solid var(--gold-hi);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fae096 0%, #c8913b 100%);
+  box-shadow:
+    0 6px 26px rgba(240, 207, 133, 0.45),
+    0 0 0 2px rgba(10, 24, 30, 0.9),
+    inset 0 1px 0 rgba(255, 255, 240, 0.85);
+  transition: transform 0.14s, filter 0.14s;
+}
+.title-cta svg {
+  color: #1c1509;
+  width: 18px;
+  height: 18px;
+}
+.title-cta:hover:enabled {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+  background: linear-gradient(180deg, #fff0b8 0%, #d49d44 100%);
+}
+.title-secondary {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.title-secondary button {
+  background: rgba(11, 28, 34, 0.84);
+  border: 1px solid rgba(240, 207, 133, 0.55);
+  font-size: 13px;
+  padding: 7px 14px;
+}
+.title-hint {
+  margin-top: 14px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 244, 210, 0.78);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* === Dual-Column Traveler Menu === */
+.menu-modal {
+  width: min(690px, 95vw);
+}
+.menu-layout {
+  display: grid;
+  grid-template-columns: 224px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.menu-showcase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border-radius: 9px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--element, #f0cf85) 14%, #0d222a),
+    #071419
+  );
+  border: 1px solid rgba(240, 207, 133, 0.38);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45);
+}
+.showcase-stage {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--element, #f0cf85) 36%, transparent) 0%,
+    rgba(9, 24, 30, 0.4) 68%,
+    transparent 100%
+  );
+  border: 1px solid rgba(240, 207, 133, 0.35);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--element, #f0cf85) 28%, transparent);
+}
+.showcase-stage img {
+  width: 82px;
+  height: 82px;
+}
+.showcase-kicker {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  opacity: 0.8;
+}
+.showcase-name {
+  font: 700 18px "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  color: var(--gold-hi);
+}
+.showcase-meta {
+  font-size: 11px;
+  color: #cfe8f2;
+  opacity: 0.85;
+}
+.showcase-squad {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.showcase-squad img {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: rgba(7, 19, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.showcase-squad img.cur {
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(240, 207, 133, 0.45);
+}
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.menu-primary-row {
+  display: flex;
+  gap: 8px;
+}
+.menu-primary-row button {
+  flex: 1;
+  padding: 11px 12px;
+  font-size: 14px;
+}
+.menu-actions .grid button {
+  justify-content: flex-start;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(240, 207, 133, 0.28);
+}
+.menu-actions .grid button:hover:enabled {
+  background: rgba(39, 96, 91, 0.72);
+  border-color: var(--gold);
+}
+.menu-title-btn {
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.84;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* === Sanctuary Polish === */
+.core-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.upgrade-pips {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0;
+}
+.upgrade-pips .pip {
+  width: 9px;
+  height: 5px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(240, 207, 133, 0.22);
+}
+.upgrade-pips .pip.filled {
+  background: linear-gradient(180deg, var(--gold-hi), #d49b3e);
+  border-color: var(--gold-hi);
+  box-shadow: 0 0 6px rgba(240, 207, 133, 0.55);
+}
+
+/* === Tarot / Crest Level-Up Cards === */
+@keyframes goldSweep {
+  0% { transform: translateX(-140%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+.draft-card.tarot {
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+  text-align: center;
+  padding: 16px 14px 14px;
+  min-height: 205px;
+  border-radius: 10px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.draft-card.tarot:hover:enabled {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.55),
+    0 0 18px color-mix(in srgb, var(--element, var(--gold)) 42%, transparent);
+}
+.draft-emblem {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 4px 0 2px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--element, var(--gold)) 34%, #102a33),
+    #071419
+  );
+  border: 1.5px solid color-mix(in srgb, var(--element, var(--gold)) 85%, #fff);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--element, var(--gold)) 38%, transparent);
+}
+.draft-emblem svg:not(.px-icon) {
+  width: 24px;
+  height: 24px;
+  color: var(--element, var(--gold));
+}
+.draft-card.evolved::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 240, 175, 0.28),
+    transparent
+  );
+  animation: goldSweep 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* === Combat Atmosphere Feedback === */
+.combat-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: box-shadow 0.35s ease;
+}
+@keyframes lowHpPulse {
+  0%, 100% { box-shadow: inset 0 0 70px rgba(210, 32, 62, 0.32); }
+  50% { box-shadow: inset 0 0 110px rgba(255, 42, 72, 0.56); }
+}
+.combat-vignette.low-hp {
+  animation: lowHpPulse 1.1s ease-in-out infinite;
+}
+.combat-vignette.ult-full {
+  box-shadow: inset 0 -46px 70px -30px rgba(255, 224, 110, 0.32);
+}
+@keyframes flashFade {
+  0% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+.lvlup-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 240, 168, 0.45), rgba(240, 207, 133, 0.1) 55%, transparent 75%);
+  animation: flashFade 0.65s ease-out forwards;
+}
+@keyframes bannerIn {
+  0% { opacity: 0; transform: translate(-50%, -18px) scale(0.92); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
+}
+.boss-banner {
+  position: fixed;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  padding: 10px 34px;
+  text-align: center;
+  border-color: #ff6e8a;
+  background: linear-gradient(90deg, rgba(46, 12, 22, 0.92), rgba(92, 20, 38, 0.96), rgba(46, 12, 22, 0.92));
+  box-shadow: 0 8px 32px rgba(255, 52, 88, 0.4);
+  pointer-events: none;
+  animation: bannerIn 2.6s ease forwards;
+}
+.boss-banner small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  color: #ffb8c6;
+}
+.boss-banner strong {
+  font: 700 22px "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  color: #ffe8a6;
+  letter-spacing: 0.12em;
+}
+.boss-bar.ornate {
+  position: relative;
+  padding: 7px 16px 8px;
+  border: 1.5px solid #e47888;
+  background: linear-gradient(180deg, rgba(44, 14, 22, 0.94), rgba(18, 12, 20, 0.96));
+  border-radius: 9px;
+}
+.boss-bar.ornate strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: center;
+  color: #ffdfa0;
+  letter-spacing: 0.06em;
+}
+.boss-bar.ornate strong svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* === Summary Modal Victory / Defeat Themes === */
+.summary-modal.victory {
+  border-color: var(--gold-hi);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.65),
+    0 0 36px rgba(240, 207, 133, 0.32),
+    inset 0 0 0 3px rgba(7, 19, 24, 0.85);
+}
+.summary-modal.defeat {
+  border-color: #d96474;
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.72),
+    0 0 32px rgba(217, 74, 96, 0.28),
+    inset 0 0 0 3px rgba(7, 19, 24, 0.88);
+}
+
+/* === Astrolabe Compass Joystick & Bezel Action Buttons === */
+.compass-dial {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+  opacity: 0.92;
+}
+.action {
+  background: var(--velvet);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.52),
+    inset 0 0 0 2px rgba(240, 207, 133, 0.35);
+  flex-direction: column;
+  gap: 1px;
+}
+.act-lbl {
+  font: 700 9px system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  color: var(--gold-hi);
+  line-height: 1;
+  pointer-events: none;
+}
+.wild-switch .act-lbl {
+  position: absolute;
+  bottom: -6px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #0b1c22f0;
+  border: 1px solid var(--edge);
+}
+
+@media (max-width: 680px) {
+  .menu-layout {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .showcase-stage {
+    width: 80px;
+    height: 80px;
+  }
+  .showcase-stage img {
+    width: 62px;
+    height: 62px;
+  }
+  .title-hero {
+    padding: 18px 14px 14px;
+  }
 }

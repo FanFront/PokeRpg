@@ -53,6 +53,12 @@ try {
     "Haste",
     "Tag",
     "✓ Evo Ready",
+    "Begin Journey",
+    "Continue Journey",
+    "Boss Approaching",
+    "Burst",
+    "Swap",
+    "Title Screen",
   ]) {
     assert.notEqual(t(text), text, `Missing Chinese translation for: ${text}`);
   }
