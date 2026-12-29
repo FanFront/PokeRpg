@@ -460,4 +460,65 @@ mod tests {
         g.act(Step(0));
         assert_eq!(g.y, 8);
     }
+    #[test]
+    fn journey_using_only_player_commands() {
+        // Fixed inputs, no HP, inventory or position overrides.
+        let mut g = Game::default();
+        let walk = |g: &mut Game, d, n| {
+            for _ in 0..n {
+                g.act(Step(d));
+            }
+        };
+        walk(&mut g, 3, 7);
+        g.act(Choose(1));
+        walk(&mut g, 0, 7);
+        walk(&mut g, 2, 12);
+        walk(&mut g, 3, 5);
+        walk(&mut g, 2, 2);
+        assert!(g.foe.is_some());
+        g.act(Item(1));
+        if g.foe.is_some() {
+            g.act(Item(1));
+        }
+        assert_eq!(g.team.len(), 2);
+        walk(&mut g, 1, 1);
+        walk(&mut g, 0, 5);
+        walk(&mut g, 2, 11);
+        walk(&mut g, 3, 2);
+        walk(&mut g, 2, 3);
+        assert!(g.trainer);
+        for _ in 0..12 {
+            if g.foe.is_none() {
+                break;
+            }
+            g.act(Move(0));
+        }
+        assert!(g.won);
+        walk(&mut g, 1, 3);
+        walk(&mut g, 0, 2);
+        walk(&mut g, 1, 23);
+        walk(&mut g, 3, 7);
+        g.act(Talk);
+        assert!(g.done);
+        assert_eq!(Game::load(&g.save()), Some(g));
+    }
+    #[test]
+    fn unavailable_actions_are_free() {
+        let mut g = start();
+        g.encounter(4, 6, true);
+        let original = g.clone();
+        for cmd in [
+            Item(0),
+            Item(6),
+            Switch(7),
+            Move(99),
+            Boost(0),
+            Run,
+            Talk,
+            Clock(9),
+        ] {
+            g.act(cmd);
+            assert_eq!(original, g);
+        }
+    }
 }

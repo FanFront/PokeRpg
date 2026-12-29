@@ -114,6 +114,9 @@ export function world(
     const key = [x, z, fight].join(":");
     if (key == clipped) return;
     clipped = key;
+    for (const mesh of terrain.children) {
+      if (["W", "R", "bush"].includes(mesh.name)) mesh.visible = !fight;
+    }
     for (const { mesh, trees } of groves) {
       trees.forEach((matrix, i) => {
         const [tx, ty, tz] = matrix.elements.slice(12);
@@ -187,7 +190,15 @@ export function world(
           block("water", x, -0.12, z, 1, 0.02, 1);
           continue;
         }
-        block("brick", x, y - 0.62, z, 1, 1.18, 1);
+        // Only exposed banks and raised tiles need cliff side geometry.
+        if (
+          y ||
+          rows[z - 1]?.[x] === "~" ||
+          rows[z + 1]?.[x] === "~" ||
+          rows[z]?.[x - 1] === "~" ||
+          rows[z]?.[x + 1] === "~"
+        )
+          block("brick", x, y - 0.601, z, 1, 1.2, 1);
         block(
           map == 1 || bridge
             ? "floor"
@@ -195,11 +206,12 @@ export function world(
               ? "road"
               : "grass",
           x,
-          y - 0.02,
+          y,
           z,
           1,
-          0.04,
           1,
+          0,
+          -Math.PI / 2,
         );
         if (bridge)
           for (let s of [-1, 1]) {
@@ -300,13 +312,14 @@ export function world(
           name == "water" ? water : mat(name),
           list.length,
         );
-      list.forEach((v, i) => m.setMatrixAt(i, v));
+      list.reverse().forEach((v, i) => m.setMatrixAt(i, v));
       m.receiveShadow = true;
       m.castShadow = !["grass", "road", "water", "flowers", "brick"].includes(
         name,
       );
       if (name == "tree" || name == "gold")
         groves.push({ mesh: m, trees: list });
+      m.name = name;
       terrain.add(m);
     }
   }
@@ -416,7 +429,7 @@ export function world(
     left.visible = right.visible = !!g.foe;
     hero.visible = shadow.visible = !g.foe;
     const aspect = Math.min(1, cam.aspect),
-      spread = Math.min(1.42, aspect * 1.9);
+      spread = Math.min(1.42, aspect * 1.08);
     if (g.foe) {
       for (const [m, s, mon] of [
         [left, -1, g.team[0]],
@@ -424,11 +437,11 @@ export function world(
       ] as const) {
         m.material = mat("mon" + mon.id, () => spirit(mon.id));
         m.material.depthTest = false;
-        m.scale.setScalar(Math.min(2.1, aspect * 3));
+        m.scale.setScalar(Math.min(2.1, aspect * 2.04));
         m.position.set(
           x + s * spread,
           y + 1.2 + Math.sin(t * 0.005 + s) * 0.055,
-          z - s * 0.36,
+          z - s * 0.36 * aspect,
         );
       }
     }

@@ -23,7 +23,7 @@ pnpm install --frozen-lockfile
 pnpm dev:web
 ```
 
-Open http://localhost:3000. After changing Rust or content, run `pnpm wasm`. Generated bindings are ignored. To test the installable offline build, run `pnpm build` and `pnpm exec vite preview apps/web --port 3000`. Serve apps/web/dist at the origin root over HTTPS or localhost. The service worker caches the current build after the first successful load.
+Open http://localhost:3000. The development server rebuilds bindings after Rust and content edits. For a standalone refresh, run `pnpm wasm`. Generated bindings are ignored. To test the installable offline build, run `pnpm build` and `pnpm exec vite preview apps/web --port 3000`. Serve apps/web/dist at the origin root over HTTPS or localhost. The service worker caches the current build after the first successful load.
 
 ```sh
 pnpm test
