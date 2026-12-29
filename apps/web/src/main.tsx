@@ -160,6 +160,31 @@ let joyY = 0;
 let joyPointer: number | null = null;
 let joyOriginX = 0;
 let joyOriginY = 0;
+type TouchMode = "auto" | "on" | "off";
+let touchMode: TouchMode = "auto";
+try {
+  const savedTouch = localStorage.getItem("vale.touch");
+  if (savedTouch === "on" || savedTouch === "off" || savedTouch === "auto") {
+    touchMode = savedTouch;
+  }
+} catch {}
+
+function applyTouchModeClass() {
+  const el = document.getElementById("root");
+  if (!el) return;
+  el.classList.toggle("vpad-on", touchMode === "on");
+  el.classList.toggle("vpad-off", touchMode === "off");
+}
+
+function setTouchMode(next: TouchMode) {
+  touchMode = next;
+  try {
+    localStorage.setItem("vale.touch", next);
+  } catch {}
+  applyTouchModeClass();
+  render();
+}
+applyTouchModeClass();
 
 // Pre-baked portraits: 8 species × 3 evolution stages + 8 egg icons
 const evoPortraits = db.species.map((_, sp) =>
@@ -666,9 +691,43 @@ function SanctuaryContent() {
                         )}
                       </div>
                       {rec.unlocked && (
-                        <small className="trait-line">
-                          {t(sp.trait)} · {t("Cores")}: {rec.cores}
-                        </small>
+                        <>
+                          <div className="evo-chain">
+                            {sp.evolutions.map((en, stageIdx) => (
+                              <React.Fragment key={stageIdx}>
+                                {stageIdx > 0 && <span className="evo-arrow">→</span>}
+                                <span
+                                  className={
+                                    stageIdx === rec.evo
+                                      ? "evo-cur"
+                                      : stageIdx < rec.evo
+                                        ? "evo-done"
+                                        : "evo-next"
+                                  }
+                                >
+                                  {t(en)}
+                                </span>
+                              </React.Fragment>
+                            ))}
+                          </div>
+                          <small className="trait-line">
+                            {t(sp.trait)} · {t("Resonance Burst")}: {t(sp.ult_name)}
+                          </small>
+                          {cost && (
+                            <div className="core-wrap">
+                              <small>
+                                {t("Cores")} {rec.cores}/{cost[0]}
+                              </small>
+                              <div className="core-bar">
+                                <div
+                                  style={{
+                                    width: Math.min(100, (100 * rec.cores) / cost[0]) + "%",
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -755,30 +814,72 @@ function SanctuaryContent() {
 function panelContent() {
   if (panel === "Sanctuary") return <SanctuaryContent />;
   if (panel === "Menu") {
+    const lead = hud.team[hud.active] ?? hud.team[0];
+    const leadSp = lead ? db.species[lead.id] : null;
+    const eggsSum = totalEggs(hud.meta);
     return (
-      <div className="grid">
-        {hud.map === 2 && (
-          <button onClick={() => open("")}>
-            <Play />
-            {t("Resume")}
-          </button>
-        )}
-        {hud.map === 2 && (
-          <button onClick={() => send("ReturnVillage")}>
-            <Home />
-            {t("Return to Village")}
-          </button>
-        )}
-        {menuItems.map(([s, I]) => (
-          <button
-            key={s}
-            onClick={() => (s === "Sanctuary" ? openSanctuary("incubator") : open(s))}
-          >
-            <I />
-            {t(s)}
-          </button>
-        ))}
-      </div>
+      <>
+        <div className="menu-banner">
+          {lead && leadSp ? (
+            <img
+              src={portrait(lead.id, lead.evo)}
+              alt={t(leadSp.evolutions[lead.evo])}
+            />
+          ) : (
+            <div className="banner-placeholder">
+              <Compass />
+            </div>
+          )}
+          <div className="banner-info">
+            <small>{t("Menu Overview")}</small>
+            <strong>
+              {lead && leadSp
+                ? t(leadSp.evolutions[lead.evo])
+                : t(db.maps[hud.map].name)}
+            </strong>
+            <div className="banner-stats">
+              <span>
+                <Sparkles /> {hud.meta.shards}
+              </span>
+              <span>
+                <Egg /> {eggsSum}
+              </span>
+              <span>
+                <Crown /> {t("Best Wave")} {hud.meta.best_wave}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="grid">
+          {hud.map === 2 && (
+            <button className="active" onClick={() => open("")}>
+              <Play />
+              {t("Resume")}
+            </button>
+          )}
+          {hud.map === 2 && (
+            <button onClick={() => send("ReturnVillage")}>
+              <Home />
+              {t("Return to Village")}
+            </button>
+          )}
+          {hud.map !== 2 && hud.team.length > 0 && (
+            <button className="active" onClick={() => send("EnterWild")}>
+              <Swords />
+              {t("Enter Wild Battle")}
+            </button>
+          )}
+          {menuItems.map(([s, I]) => (
+            <button
+              key={s}
+              onClick={() => (s === "Sanctuary" ? openSanctuary("incubator") : open(s))}
+            >
+              <I />
+              {t(s)}
+            </button>
+          ))}
+        </div>
+      </>
     );
   }
   if (panel === "Journal") {
@@ -844,6 +945,24 @@ function panelContent() {
               }}
             >
               {t(s)}
+            </button>
+          ))}
+        </div>
+        <div className="row">
+          <span className="setting-label">{t("Virtual Controls")}</span>
+          {(
+            [
+              ["auto", "Auto"],
+              ["on", "Always On"],
+              ["off", "Off"],
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              className={touchMode === mode ? "active" : ""}
+              onClick={() => setTouchMode(mode)}
+            >
+              {t(label)}
             </button>
           ))}
         </div>
@@ -924,16 +1043,31 @@ function panelContent() {
   ));
 }
 
+function RingSvg({ ratio, color }: { ratio: number; color: string }) {
+  const r = 29;
+  const circ = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(1, ratio));
+  return (
+    <svg className="ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="3.5" />
+      <circle
+        cx="32"
+        cy="32"
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeDasharray={circ}
+        strokeDashoffset={circ * (1 - clamped)}
+        transform="rotate(-90 32 32)"
+      />
+    </svg>
+  );
+}
+
 function Joystick() {
-  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    joyPointer = e.pointerId;
-    const rect = e.currentTarget.getBoundingClientRect();
-    joyOriginX = rect.left + rect.width / 2;
-    joyOriginY = rect.top + rect.height / 2;
-    updateJoy(e.clientX, e.clientY, e.currentTarget);
-  };
-  const updateJoy = (cx: number, cy: number, el: HTMLDivElement) => {
+  const updateJoy = (cx: number, cy: number, zone: HTMLDivElement) => {
     const dx = cx - joyOriginX;
     const dy = cy - joyOriginY;
     const maxR = 42;
@@ -944,8 +1078,33 @@ function Joystick() {
     const ky = d > 0 ? Math.sin(ang) * clamped : 0;
     joyX = kx / maxR;
     joyY = ky / maxR;
-    const knob = el.firstElementChild as HTMLElement | null;
+    const ring = zone.firstElementChild as HTMLElement | null;
+    if (!ring) return;
+    const knob = ring.querySelector(".joy-knob") as HTMLElement | null;
+    const dir = ring.querySelector(".joy-dir") as HTMLElement | null;
     if (knob) knob.style.transform = `translate(${kx}px, ${ky}px)`;
+    if (dir) {
+      dir.style.opacity = d > 6 ? String(Math.min(1, clamped / maxR)) : "0";
+      dir.style.transform = `rotate(${(ang * 180) / Math.PI}deg)`;
+    }
+  };
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const zone = e.currentTarget;
+    zone.setPointerCapture(e.pointerId);
+    joyPointer = e.pointerId;
+    const zRect = zone.getBoundingClientRect();
+    const ox = Math.max(46, Math.min(zRect.width - 46, e.clientX - zRect.left));
+    const oy = Math.max(46, Math.min(zRect.height - 46, e.clientY - zRect.top));
+    joyOriginX = zRect.left + ox;
+    joyOriginY = zRect.top + oy;
+    const ring = zone.firstElementChild as HTMLElement | null;
+    if (ring) {
+      ring.classList.add("dragging");
+      ring.style.left = `${ox}px`;
+      ring.style.top = `${oy}px`;
+      ring.style.bottom = "auto";
+    }
+    updateJoy(e.clientX, e.clientY, zone);
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyPointer !== e.pointerId) return;
@@ -956,18 +1115,29 @@ function Joystick() {
     joyPointer = null;
     joyX = 0;
     joyY = 0;
-    const knob = e.currentTarget.firstElementChild as HTMLElement | null;
+    const ring = e.currentTarget.firstElementChild as HTMLElement | null;
+    if (!ring) return;
+    ring.classList.remove("dragging");
+    ring.style.left = "";
+    ring.style.top = "";
+    ring.style.bottom = "";
+    const knob = ring.querySelector(".joy-knob") as HTMLElement | null;
+    const dir = ring.querySelector(".joy-dir") as HTMLElement | null;
     if (knob) knob.style.transform = "";
+    if (dir) dir.style.opacity = "0";
   };
   return (
     <div
-      className="joystick"
+      className="joystick-zone"
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
     >
-      <div className="joy-knob" />
+      <div className="joy-ring joystick">
+        <div className="joy-dir" />
+        <div className="joy-knob" />
+      </div>
     </div>
   );
 }
@@ -1043,41 +1213,80 @@ function WildHud() {
         </button>
       </nav>
 
-      {/* Spirit Switch Dock */}
+      {/* Spirit Focus Card + Switch Dock */}
       <div className="spirit-dock">
-        {hud.team.map((m, i) => {
-          const isAct = i === hud.active;
-          const healing = !isAct && m.hp > 0 && m.hp < m.max;
-          const hpPct = (100 * m.hp) / Math.max(1, m.max);
+        {hud.team[hud.active] && (() => {
+          const act = hud.team[hud.active];
+          const actSp = db.species[act.id];
+          const actHpPct = Math.min(100, (100 * act.hp) / Math.max(1, act.max));
+          const shieldPct = Math.min(100, (100 * hud.shield_hp) / Math.max(1, act.max));
           return (
-            <button
-              key={m.uid}
-              className={
-                "spirit-slot" +
-                (isAct ? " current" : "") +
-                (isAct && (hud.haste_active || hud.tag_active) ? " buffed" : "") +
-                (m.hp <= 0 ? " fainted" : "") +
-                (healing ? " healing" : "")
-              }
-              style={{ "--element": palette[db.species[m.id].kind] } as React.CSSProperties}
-              disabled={m.hp <= 0}
-              onClick={() => send({ Switch: i })}
-              title={`${t(db.species[m.id].evolutions[m.evo])} [${i + 1}]`}
+            <div
+              className="active-hud-card"
+              style={{ "--element": palette[actSp.kind] } as React.CSSProperties}
             >
-              <span className="slot-key">{i + 1}</span>
-              <span className="slot-stars">{"★".repeat(m.stars)}</span>
-              <img src={portrait(m.id, m.evo)} alt={t(db.species[m.id].name)} />
-              <div className="mini-bar">
-                <div
-                  style={{
-                    width: hpPct + "%",
-                    background: m.hp < m.max * 0.3 ? "#ff6e66" : "#7be5ab",
-                  }}
-                />
+              <img src={portrait(act.id, act.evo)} alt={t(actSp.evolutions[act.evo])} />
+              <div className="active-hud-info">
+                <div className="active-hud-title">
+                  <strong>{t(actSp.evolutions[act.evo])}</strong>
+                  {hud.haste_active && <span className="buff-chip haste">{t("Haste")}</span>}
+                  {hud.tag_active && <span className="buff-chip tag">{t("Tag")}</span>}
+                </div>
+                <div className="active-hp-bar">
+                  <div
+                    className="hp-fill"
+                    style={{
+                      width: actHpPct + "%",
+                      background: act.hp < act.max * 0.3 ? "#ff6e66" : "#7be5ab",
+                    }}
+                  />
+                  {hud.shield_hp > 0.5 && (
+                    <div className="shield-fill" style={{ width: shieldPct + "%" }} />
+                  )}
+                </div>
+                <small>
+                  {Math.ceil(act.hp)}/{act.max}
+                  {hud.shield_hp > 0.5 ? ` +${Math.round(hud.shield_hp)}` : ""}
+                </small>
               </div>
-            </button>
+            </div>
           );
-        })}
+        })()}
+        <div className="spirit-row">
+          {hud.team.map((m, i) => {
+            const isAct = i === hud.active;
+            const healing = !isAct && m.hp > 0 && m.hp < m.max;
+            const hpPct = (100 * m.hp) / Math.max(1, m.max);
+            return (
+              <button
+                key={m.uid}
+                className={
+                  "spirit-slot" +
+                  (isAct ? " current" : "") +
+                  (isAct && (hud.haste_active || hud.tag_active) ? " buffed" : "") +
+                  (m.hp <= 0 ? " fainted" : "") +
+                  (healing ? " healing" : "")
+                }
+                style={{ "--element": palette[db.species[m.id].kind] } as React.CSSProperties}
+                disabled={m.hp <= 0}
+                onClick={() => send({ Switch: i })}
+                title={`${t(db.species[m.id].evolutions[m.evo])} [${i + 1}]`}
+              >
+                <span className="slot-key">{i + 1}</span>
+                <span className="slot-stars">{"★".repeat(m.stars)}</span>
+                <img src={portrait(m.id, m.evo)} alt={t(db.species[m.id].name)} />
+                <div className="mini-bar">
+                  <div
+                    style={{
+                      width: hpPct + "%",
+                      background: m.hp < m.max * 0.3 ? "#ff6e66" : "#7be5ab",
+                    }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Skills + Dash + Resonance Ultimate Dock */}
@@ -1169,25 +1378,56 @@ function WildHud() {
 
       {/* Mobile controls */}
       <Joystick />
-      <button
-        className={"action wild-ult" + (ultReady ? " ready" : "")}
-        disabled={!ultReady}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          send("Ultimate");
-        }}
-      >
-        <Sparkles />
-      </button>
-      <button
-        className="action wild-dash"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          dashQueued = true;
-        }}
-      >
-        <Wind />
-      </button>
+      {(() => {
+        const nextIdx = hud.team.findIndex((m, i) => i !== hud.active && m.hp > 0);
+        const nextM = nextIdx >= 0 ? hud.team[nextIdx] : null;
+        return (
+          <>
+            {hud.team.length > 1 && nextM && (
+              <button
+                className="action wild-switch"
+                aria-label={t("Switch Spirit")}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  send("CycleSpirit");
+                }}
+              >
+                <RingSvg
+                  ratio={1 - hud.switch_cd_ratio}
+                  color={hud.switch_cd_ratio > 0 ? "#8ef4de99" : "#ffe28a"}
+                />
+                <img src={portrait(nextM.id, nextM.evo)} alt={t(db.species[nextM.id].name)} />
+              </button>
+            )}
+            <button
+              className={"action wild-ult" + (ultReady ? " ready" : "")}
+              aria-label={t("Resonance Burst")}
+              disabled={!ultReady}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                send("Ultimate");
+              }}
+            >
+              <RingSvg ratio={hud.resonance / 100} color={ultReady ? "#fff07a" : "#ffcf55"} />
+              <Sparkles />
+            </button>
+            <button
+              className={"action wild-dash" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
+              aria-label={t("Dash")}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                dashQueued = true;
+              }}
+            >
+              <RingSvg
+                ratio={1 - hud.dash_cd_ratio}
+                color={hud.dash_cd_ratio > 0 ? "#8ef4de88" : "#70ffe0"}
+              />
+              <Wind />
+            </button>
+          </>
+        );
+      })()}
 
       {/* Level Up Draft Modal */}
       {hud.status === "LevelUp" && (
@@ -1253,6 +1493,11 @@ function WildHud() {
                 const pairPassive = isAct
                   ? db.passive_skills[db.active_skills[ch.id].pair_passive]
                   : null;
+                const pairOwned =
+                  isAct &&
+                  hud.passive_skills.some(
+                    (p) => p.id === db.active_skills[ch.id].pair_passive,
+                  );
                 return (
                   <button
                     key={ch.kind + ch.id}
@@ -1278,8 +1523,9 @@ function WildHud() {
                     <strong>{t(def.name)}</strong>
                     <p>{t(def.desc)}</p>
                     {pairPassive && (
-                      <small className="pair-hint">
+                      <small className={"pair-hint" + (pairOwned ? " ready" : "")}>
                         {t("Pair:")} {t(pairPassive.name)}
+                        {pairOwned ? ` · ${t("✓ Evo Ready")}` : ""}
                       </small>
                     )}
                     <kbd>{idx + 1}</kbd>

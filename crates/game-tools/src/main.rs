@@ -3,7 +3,7 @@ use game_core::*;
 fn main() {
     let db = data();
     assert_eq!(db.species.len(), 8);
-    assert_eq!(db.active_skills.len(), 8);
+    assert_eq!(db.active_skills.len(), 12);
     assert_eq!(db.passive_skills.len(), 8);
     assert_eq!(db.meta_upgrades.len(), 8);
     assert_eq!(db.threat_tiers.len(), 3);

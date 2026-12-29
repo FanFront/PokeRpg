@@ -47,6 +47,7 @@ try {
   await p.locator(".sanctuary-modal").waitFor();
   await tap("编队与进化");
   await p.locator(".roster-grid .roster-card").first().waitFor();
+  await p.locator(".roster-card .evo-chain").first().waitFor();
   await shot("sanctuary");
   await tap("永久强化");
   await p.locator(".upgrade-list .upgrade-row").first().waitFor();
@@ -56,6 +57,7 @@ try {
   await p.getByText("进入野外战斗").waitFor();
   await tap("进入野外战斗");
   await p.locator(".survivor-top").waitFor();
+  await p.locator(".active-hud-card").waitFor();
   await p.locator(".ult-btn").waitFor();
   await p.locator(".spirit-dock .spirit-slot").first().waitFor();
   await p.locator(".skill-dock .skill-slot.active-skill").first().waitFor();
@@ -85,9 +87,13 @@ try {
   await shot("phone");
   await p.setViewportSize({ width: 960, height: 540 });
 
-  // 8. Pause -> Settings -> English -> Reload
+  // 8. Pause Menu banner -> Settings -> Virtual Controls Always On -> English -> Reload
   await p.keyboard.press("Escape");
+  await p.locator(".menu-banner").waitFor();
+  await shot("menu");
   await tap("设置");
+  await tap("始终开启");
+  await p.locator("#root.vpad-on").waitFor();
   await tap("English");
   await p.getByText("Fullscreen").waitFor();
   await p.reload();
@@ -95,7 +101,7 @@ try {
   await p.getByText(/Wave/).waitFor();
 
   assert.deepEqual(errors, []);
-  console.log("Deep survivor + Sanctuary meta smoke test passed with 0 errors");
+  console.log("Enhanced VFX + UI/UX + Virtual Controls smoke test passed with 0 errors");
 } finally {
   await b.close();
 }

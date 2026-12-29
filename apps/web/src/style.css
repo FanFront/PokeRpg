@@ -871,10 +871,282 @@ img {
   color: var(--gold);
 }
 
-/* === Touch Joystick & Action Buttons === */
-.joystick,
+/* === Animations & Tactile Feedback === */
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes cardPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes readyPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px #ffe66d77;
+  }
+  50% {
+    box-shadow: 0 0 24px #ffe66dcc, 0 0 8px #ffffff66;
+  }
+}
+section {
+  animation: modalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+button:active:enabled {
+  transform: scale(0.95);
+}
+.draft-card {
+  animation: cardPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.draft-card:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.draft-card:nth-child(3) {
+  animation-delay: 0.1s;
+}
+.pair-hint.ready {
+  color: #82ffcf;
+  font-weight: 700;
+}
+.ult-btn.ready,
+.wild-ult.ready {
+  animation: readyPulse 1.6s ease-in-out infinite;
+}
+
+/* === Menu Overview Banner === */
+.menu-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1b424d, #132c36);
+  border: 1px solid #ffda8655;
+}
+.menu-banner img {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  background: #0d2028;
+  border: 1px solid #ffffff22;
+}
+.banner-placeholder {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  background: #0d2028;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ffda8655;
+}
+.banner-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.banner-info small {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.banner-info strong {
+  font-size: 17px;
+  color: #fff6dc;
+}
+.banner-stats {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #ffe8a6;
+}
+.banner-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.banner-stats svg {
+  width: 13px;
+  height: 13px;
+}
+.setting-label {
+  font-size: 13px;
+  color: var(--gold);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+/* === Sanctuary 3-Stage Evolution Chain & Core Progress === */
+.evo-chain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  font-size: 10px;
+  margin: 2px 0;
+}
+.evo-arrow {
+  opacity: 0.45;
+  color: #fff;
+}
+.evo-cur {
+  color: #ffe57a;
+  font-weight: 800;
+  background: #ffe57a22;
+  border: 1px solid #ffe57a66;
+  padding: 0 5px;
+  border-radius: 99px;
+}
+.evo-done {
+  color: #7be5ab;
+  opacity: 0.9;
+}
+.evo-next {
+  color: #bcd0dc;
+  opacity: 0.65;
+}
+.core-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.core-wrap small {
+  font-size: 10px;
+  white-space: nowrap;
+}
+.core-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 99px;
+  background: #0007;
+  overflow: hidden;
+}
+.core-bar div {
+  height: 100%;
+  background: linear-gradient(90deg, #47cfff, #ffe57a);
+  transition: width 0.25s;
+}
+
+/* === Wild Active Spirit Focus Card === */
+.spirit-dock {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.spirit-row {
+  display: flex;
+  gap: 6px;
+}
+.active-hud-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 13px;
+  background: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--element, var(--gold)) 70%, #ffffff22);
+  box-shadow: 0 4px 14px #00000055, inset 0 0 0 2px #0002;
+  min-width: 196px;
+}
+.active-hud-card img {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.active-hud-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.active-hud-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.active-hud-title strong {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.buff-chip {
+  font: 700 9px system-ui;
+  padding: 1px 5px;
+  border-radius: 99px;
+  letter-spacing: 0.02em;
+}
+.buff-chip.haste {
+  background: #53f0dc33;
+  border: 1px solid #53f0dc99;
+  color: #a6fff4;
+}
+.buff-chip.tag {
+  background: #ffda6b33;
+  border: 1px solid #ffda6b99;
+  color: #fff0a8;
+}
+.active-hp-bar {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 99px;
+  background: #071218;
+  overflow: hidden;
+}
+.active-hp-bar .hp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  transition: width 0.16s;
+}
+.active-hp-bar .shield-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #56ecffcc, #baf8ff99);
+  border-right: 1px solid #fff;
+}
+.active-hud-info small {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+
+/* === Touch Joystick Zone & SVG Ring Action Buttons === */
+.joystick-zone,
 .action {
   display: none;
+}
+.ring-svg {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  pointer-events: none;
+}
+.wild-switch img {
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
 }
 
 @media (pointer: coarse), (max-width: 850px) {
@@ -886,54 +1158,93 @@ img {
   .hub-currencies {
     display: none;
   }
-  .joystick {
+  .joystick-zone {
+    display: block;
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 168px;
+    height: 168px;
+    touch-action: none;
+    z-index: 10;
+    pointer-events: auto;
+  }
+  .joy-ring {
     display: flex;
     align-items: center;
     justify-content: center;
     position: absolute;
-    left: 16px;
-    bottom: 18px;
-    width: 102px;
-    height: 102px;
+    left: 64px;
+    bottom: 66px;
+    transform: translate(-50%, 50%);
+    width: 104px;
+    height: 104px;
     border-radius: 50%;
-    background: #10262e99;
+    background: radial-gradient(circle, #10262e77 0%, #10262ebb 75%);
     border: 2px solid var(--edge);
-    touch-action: none;
-    z-index: 10;
+    box-shadow: 0 4px 16px #00000048, inset 0 0 12px #ffffff12;
+    pointer-events: none;
+    transition: opacity 0.15s;
+  }
+  .joy-ring.dragging {
+    transform: translate(-50%, -50%);
+    border-color: var(--gold);
+    background: radial-gradient(circle, #1b434d99 0%, #10262ecc 80%);
+  }
+  .joy-dir {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: conic-gradient(from 60deg, transparent 0deg, #ffda8688 30deg, transparent 60deg);
+    opacity: 0;
+    pointer-events: none;
   }
   .joy-knob {
     width: 42px;
     height: 42px;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #ffe69e, #c89143);
+    background: radial-gradient(circle at 35% 35%, #fff1be, #c89143);
     border: 2px solid #fff6dc;
-    box-shadow: 0 3px 8px #0006;
+    box-shadow: 0 3px 10px #0008;
     pointer-events: none;
+    position: relative;
+    z-index: 2;
   }
   .action {
     display: flex;
+    align-items: center;
+    justify-content: center;
     position: absolute;
     right: 20px;
-    bottom: 28px;
-    width: 60px;
-    height: 60px;
+    bottom: 26px;
+    width: 62px;
+    height: 62px;
     border-radius: 50%;
     font: bold 20px Georgia;
     color: var(--gold);
     touch-action: none;
     z-index: 10;
+    padding: 0;
+    overflow: visible;
   }
   .wild-dash {
-    border-color: #8ef4de;
+    border-color: #8ef4de88;
   }
   .wild-ult {
-    right: 88px;
-    bottom: 28px;
-    border-color: #ffe66d;
+    right: 92px;
+    bottom: 26px;
+    border-color: #ffe66d88;
+  }
+  .wild-switch {
+    right: 36px;
+    bottom: 98px;
+    width: 54px;
+    height: 54px;
+    border-color: #ffda8688;
   }
   .wild-ult.ready {
     background: linear-gradient(135deg, #755314, #d49622);
-    box-shadow: 0 0 16px #ffe66daa;
+    box-shadow: 0 0 18px #ffe66daa;
   }
   footer {
     bottom: auto;
@@ -966,9 +1277,12 @@ img {
     padding: 2px 6px;
     font-size: 10px;
   }
+  .active-hud-card {
+    display: none;
+  }
   .spirit-dock {
     left: 12px;
-    bottom: 130px;
+    bottom: 138px;
     gap: 4px;
   }
   .spirit-slot {
@@ -981,7 +1295,7 @@ img {
   }
   .skill-dock {
     right: 12px;
-    bottom: 106px;
+    bottom: 162px;
     gap: 4px;
   }
   .skill-slot {
@@ -1001,6 +1315,100 @@ img {
   }
 }
 
+/* === Explicit Virtual Control Overrides (from Settings) === */
+#root.vpad-on .joystick-zone {
+  display: block;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 168px;
+  height: 168px;
+  touch-action: none;
+  z-index: 10;
+  pointer-events: auto;
+}
+#root.vpad-on .joy-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  left: 64px;
+  bottom: 66px;
+  transform: translate(-50%, 50%);
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #10262e77 0%, #10262ebb 75%);
+  border: 2px solid var(--edge);
+  box-shadow: 0 4px 16px #00000048, inset 0 0 12px #ffffff12;
+  pointer-events: none;
+}
+#root.vpad-on .joy-ring.dragging {
+  transform: translate(-50%, -50%);
+  border-color: var(--gold);
+}
+#root.vpad-on .joy-dir {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: conic-gradient(from 60deg, transparent 0deg, #ffda8688 30deg, transparent 60deg);
+  opacity: 0;
+  pointer-events: none;
+}
+#root.vpad-on .joy-knob {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff1be, #c89143);
+  border: 2px solid #fff6dc;
+  box-shadow: 0 3px 10px #0008;
+  pointer-events: none;
+  position: relative;
+  z-index: 2;
+}
+#root.vpad-on .action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  right: 20px;
+  bottom: 26px;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  font: bold 20px Georgia;
+  color: var(--gold);
+  touch-action: none;
+  z-index: 10;
+  padding: 0;
+  overflow: visible;
+}
+#root.vpad-on .wild-ult {
+  right: 92px;
+  bottom: 26px;
+}
+#root.vpad-on .wild-switch {
+  right: 36px;
+  bottom: 98px;
+  width: 54px;
+  height: 54px;
+}
+#root.vpad-on .spirit-dock {
+  left: 174px;
+  bottom: 14px;
+}
+#root.vpad-on .skill-dock {
+  right: 170px;
+  bottom: 14px;
+}
+#root.vpad-on .action-row {
+  display: none;
+}
+#root.vpad-off .joystick-zone,
+#root.vpad-off .action {
+  display: none !important;
+}
+
 @media (max-width: 500px) {
   .clock,
   .xp-text {
@@ -1012,22 +1420,31 @@ img {
   .tabs {
     grid-template-columns: 1fr;
   }
+  #root.vpad-on .spirit-dock {
+    left: 12px;
+    bottom: 138px;
+  }
+  #root.vpad-on .skill-dock {
+    right: 12px;
+    bottom: 162px;
+  }
 }
 
 @media (max-height: 465px) {
-  .joystick {
+  .joy-ring,
+  #root.vpad-on .joy-ring {
     width: 84px;
     height: 84px;
-    bottom: 10px;
-    left: 12px;
+    bottom: 52px;
+    left: 52px;
   }
   .spirit-dock {
-    left: 110px;
+    left: 112px;
     bottom: 10px;
   }
   .skill-dock {
     bottom: 10px;
-    right: 162px;
+    right: 168px;
   }
   .casting {
     top: 74px;

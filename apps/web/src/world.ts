@@ -173,6 +173,24 @@ export function world(
   activeRing.visible = false;
   scene.add(activeRing);
 
+  const afterimages = Array.from({ length: 4 }, () => {
+    const m = new T.MeshBasicMaterial({
+      color: 0xfff3b0,
+      transparent: true,
+      opacity: 0,
+      side: T.FrontSide,
+      depthWrite: false,
+      alphaTest: 0.25,
+      toneMapped: false,
+    });
+    const mesh = new T.Mesh(plane, m);
+    mesh.renderOrder = 4;
+    mesh.rotation.x = -0.28;
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, mat: m, life: 0, maxLife: 0.22 };
+  });
+
   const shieldRing = new T.Mesh(
     new T.RingGeometry(0.56, 0.68, 24),
     new T.MeshBasicMaterial({
@@ -591,6 +609,7 @@ export function world(
 
   let last = 0;
   let flash = 0;
+  let trauma = 0;
   let frames = 0;
   let start = 0;
   let stats = "";
@@ -599,6 +618,14 @@ export function world(
   let compX = 8.2;
   let compZ = 8.0;
   let lastFlip = false;
+  let afterIdx = 0;
+  let afterCd = 0;
+  let dustCd = 0;
+  let statusCd = 0;
+
+  function addTrauma(amount: number) {
+    trauma = Math.min(1, trauma + amount);
+  }
 
   function tick(t: number) {
     requestAnimationFrame(tick);
@@ -621,9 +648,16 @@ export function world(
     const activeEvo = Math.floor(p[16] || 0);
     const resonance = p[17] || 0;
     const shieldHp = p[19] || 0;
+    const dashT = p[20] || 0;
+    const castPulse = p[21] || 0;
+    const dashDx = p[22] || 0;
+    const dashDy = p[23] || 0;
     const wild = map === 2;
 
-    if (hitFlash > 0.5) flash = Math.max(flash, hitFlash);
+    if (hitFlash > 0.5) {
+      flash = Math.max(flash, hitFlash);
+      addTrauma(0.35);
+    }
 
     if (map !== current) {
       build(map);
@@ -658,15 +692,48 @@ export function world(
         sMat.needsUpdate = true;
       }
       const blinking = invuln > 0 && Math.floor(t / 75) % 2 === 0;
+      const baseSc = 1.3 + activeEvo * 0.12;
+      const walkSquash = moving ? Math.sin(t * 0.026) * 0.075 : Math.sin(t * 0.006) * 0.025;
+      const dashStretch = dashT > 0.01 ? 0.24 : 0;
+      const castPop = castPulse * 0.14;
+      const sx = baseSc * (1 + walkSquash + dashStretch + castPop * 0.7);
+      const sy = baseSc * (1 - walkSquash - dashStretch * 0.55 + castPop);
       activeSprite.visible = true;
-      activeSprite.scale.setScalar(1.3 + activeEvo * 0.12);
+      activeSprite.scale.set(sx, sy, 1);
+      activeSprite.rotation.z =
+        dashT > 0.01 ? -dashDx * 0.26 : moving ? (lastFlip ? 0.07 : -0.07) * Math.abs(Math.sin(t * 0.013)) : 0;
       sMat.opacity = blinking ? 0.55 : 1.0;
       sMat.emissive
-        .set(hitFlash > 0.1 ? 0xffffff : blinking ? 0xffd578 : 0x000000)
-        .multiplyScalar(hitFlash > 0.1 ? hitFlash * 2.5 : blinking ? 0.55 : 0);
-      activeSprite.position.set(px, 0.68 + activeEvo * 0.06 + bob, pz);
+        .set(hitFlash > 0.1 ? 0xffffff : dashT > 0.01 ? 0xffe896 : blinking ? 0xffd578 : 0x000000)
+        .multiplyScalar(hitFlash > 0.1 ? hitFlash * 2.5 : dashT > 0.01 ? 0.7 : blinking ? 0.55 : 0);
+      activeSprite.position.set(px, 0.68 + activeEvo * 0.06 + bob + dashT * 0.15, pz);
       heroShadow.position.set(px, 0.03, pz + 0.08);
       heroShadow.scale.setScalar(1.05 + activeEvo * 0.1);
+
+      // Dash afterimages & wind streaks
+      afterCd = Math.max(0, afterCd - dt);
+      if (dashT > 0.02 && afterCd <= 0) {
+        afterCd = 0.04;
+        const ghost = afterimages[afterIdx++ % afterimages.length];
+        ghost.mat.map = texMat.map;
+        ghost.mat.color.set(dashDy < 0 ? 0xaef6ff : 0xfff0a3);
+        ghost.mat.opacity = 0.62;
+        ghost.mat.needsUpdate = true;
+        ghost.mesh.scale.set(sx, sy, 1);
+        ghost.mesh.rotation.z = activeSprite.rotation.z;
+        ghost.mesh.position.set(px, 0.68 + activeEvo * 0.06 + bob, pz - 0.02);
+        ghost.mesh.visible = true;
+        ghost.life = ghost.maxLife;
+        fxDirector.emitAmbient(px, pz, 1, "#fff6c2");
+      }
+
+      // Footstep dust puffs when running
+      dustCd = Math.max(0, dustCd - dt);
+      if (moving && dashT <= 0.01 && dustCd <= 0) {
+        dustCd = 0.17;
+        fxDirector.emitAmbient(px, pz + 0.12, 0);
+      }
+
       activeRing.position.set(px, 0.035, pz);
       if (resonance >= 1.0) {
         activeRingMat.color.set(0xfff07a).multiplyScalar(1.4);
@@ -684,6 +751,7 @@ export function world(
     } else {
       hero.visible = true;
       activeSprite.visible = false;
+      activeSprite.rotation.z = 0;
       activeRing.visible = false;
       pickupRing.visible = false;
       shieldRing.visible = false;
@@ -714,7 +782,23 @@ export function world(
       }
     }
 
+    // Decay dash afterimages
+    for (const ghost of afterimages) {
+      if (ghost.life > 0) {
+        ghost.life = Math.max(0, ghost.life - dt);
+        if (ghost.life <= 0) {
+          ghost.mesh.visible = false;
+        } else {
+          ghost.mat.opacity = 0.58 * (ghost.life / ghost.maxLife);
+        }
+      }
+    }
+
     // Update Enemies pool (stride 12)
+    statusCd -= dt;
+    const emitStatus = statusCd <= 0;
+    if (emitStatus) statusCd = 0.14;
+
     const enemies = bufs.enemies;
     let ei = 0;
     for (let i = 0; i + 11 < enemies.length && ei < ENEMY_POOL; i += 12) {
@@ -730,6 +814,10 @@ export function world(
       const boss = (flags & 2) !== 0;
       const frozen = (flags & 4) !== 0;
       const enraged = (flags & 8) !== 0;
+      const burned = (flags & 16) !== 0;
+      const poisoned = (flags & 32) !== 0;
+      const shocked = (flags & 64) !== 0;
+      const wet = (flags & 128) !== 0;
       const sc = boss ? 2.2 : elite ? 1.55 : 1.15;
 
       const slot = enemyPool[ei++];
@@ -739,12 +827,30 @@ export function world(
         slot.spriteMat.needsUpdate = true;
       }
       const windup = state === 1 && !frozen;
-      const jitter = windup ? Math.sin(t * 0.06) * 0.07 : 0;
+      const charging = state === 2 && !frozen;
+      const jitter = windup ? Math.sin(t * 0.06) * 0.08 : 0;
+      const hop = frozen ? 0 : Math.abs(Math.sin(t * 0.009 + i));
+      const squashX = frozen
+        ? 1.0
+        : windup
+          ? 1.18
+          : charging
+            ? 1.24
+            : 1 + Math.sin(t * 0.018 + i) * 0.06 + (eFlash > 0.1 ? 0.14 : 0);
+      const squashY = frozen
+        ? 1.0
+        : windup
+          ? 0.84
+          : charging
+            ? 0.82
+            : 1 - Math.sin(t * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
+
       slot.sprite.visible = true;
-      slot.sprite.scale.setScalar(sc);
+      slot.sprite.scale.set(sc * squashX, sc * squashY, 1);
+      slot.sprite.rotation.z = charging ? (eFace < 0 ? 0.16 : -0.16) : 0;
       slot.sprite.position.set(
-        ex + jitter,
-        sc * 0.52 + (frozen ? 0 : Math.abs(Math.sin(t * 0.008 + i)) * 0.06),
+        ex + jitter + (eFlash > 0.15 ? -eFace * 0.08 : 0),
+        sc * 0.52 * squashY + hop * 0.07,
         ez,
       );
       if (eFlash > 0.05) {
@@ -759,6 +865,14 @@ export function world(
         slot.spriteMat.emissive.set(0x7a2b8f).multiplyScalar(0.35);
       } else {
         slot.spriteMat.emissive.set(0x000000);
+      }
+
+      if (emitStatus) {
+        if (burned) fxDirector.emitAmbient(ex, ez, 2);
+        else if (poisoned) fxDirector.emitAmbient(ex, ez, 3);
+        else if (shocked) fxDirector.emitAmbient(ex, ez, 4);
+        else if (frozen) fxDirector.emitAmbient(ex, ez, 6);
+        else if (wet) fxDirector.emitAmbient(ex, ez, 5);
       }
 
       slot.shadow.visible = true;
@@ -845,10 +959,17 @@ export function world(
     }
 
     // Update bullets, hazards, particles & emit damage popups
-    fxDirector.sync(bufs.bullets, bufs.hazards, bufs.fx, dt, (popup) => {
-      const [sx, sy] = project(popup.x, popup.y, popup.playerHit ? 1.35 : 1.15);
-      onPopup(sx, sy, popup);
-    });
+    fxDirector.sync(
+      bufs.bullets,
+      bufs.hazards,
+      bufs.fx,
+      dt,
+      (popup) => {
+        const [sx, sy] = project(popup.x, popup.y, popup.playerHit ? 1.35 : 1.15);
+        onPopup(sx, sy, popup);
+      },
+      addTrauma,
+    );
 
     // Lighting & atmosphere (preserved Lumen Vale HD-2D palette)
     const day = Math.max(0, Math.sin(((minutes - 360) * Math.PI) / 720));
@@ -868,8 +989,15 @@ export function world(
     dust.position.set(px + Math.sin(t * 0.0004), Math.sin(t * 0.001) * 0.24, pz);
     dust.rotation.y = t * 0.00004;
 
-    // Smooth camera tracking
+    // Smooth camera tracking + trauma-based squared shake & subtle FOV punch
     flash *= Math.exp(-dt * 8);
+    trauma = Math.max(0, trauma - dt * 1.85);
+    const shake = trauma * trauma * 0.42;
+    const targetFov = 32 + trauma * trauma * 1.8 + (dashT > 0.01 ? 0.65 : 0);
+    if (Math.abs(cam.fov - targetFov) > 0.02) {
+      cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-12 * dt));
+      cam.updateProjectionMatrix();
+    }
     camX += (px - camX) * (1 - Math.exp(-10 * dt));
     camZ += (pz - camZ) * (1 - Math.exp(-10 * dt));
     const focus = new T.Vector3(camX, 0.55, camZ - (map === 1 ? 0 : wild ? 0.5 : 1.0));
@@ -878,8 +1006,8 @@ export function world(
       .copy(focus)
       .add(
         new T.Vector3(
-          flash * Math.sin(t * 0.1) * 0.18,
-          dist * (wild ? 0.66 : 0.6),
+          (flash * Math.sin(t * 0.1) * 0.14) + shake * Math.sin(t * 0.13),
+          dist * (wild ? 0.66 : 0.6) + shake * Math.cos(t * 0.17) * 0.5,
           dist * (wild ? 0.78 : 0.8),
         ),
       );

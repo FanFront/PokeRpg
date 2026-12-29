@@ -661,6 +661,9 @@ mod tests {
             knockback: 0.0,
             splash: 0.0,
             grazed: false,
+            homing: false,
+            accel: 0.0,
+            curve: 0.0,
         });
         g.tick(0.05, 0.0, 0.0, false);
         assert!(g.run.graze_count >= 1);
@@ -742,5 +745,143 @@ mod tests {
         let loaded = Game::load(&saved).unwrap();
         assert_eq!(loaded.meta.eggs[7], 2);
         assert_eq!(loaded.meta.shards, 123);
+    }
+
+    #[test]
+    fn new_active_skills_and_evolutions() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        g.run.enemies.clear();
+        g.run.spawn_cd = 99.0;
+        g.run.basic_cd = 99.0;
+        g.spawn_enemy_at(0, g.x + 3.0, g.y, false, false, false);
+        g.run.enemies[0].hp = 9999.0;
+        g.run.enemies[0].max_hp = 9999.0;
+
+        // Skill 8: Solar Beam -> FxEvent kind 11 (Beam)
+        g.run.active_skills = vec![SkillSlot { id: 8, level: 1, cd: 0.0, phase: 0.0 }];
+        g.run.fx.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 11));
+        g.run.active_skills = vec![SkillSlot { id: 8, level: 6, cd: 0.0, phase: 0.0 }];
+        g.run.fx.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.fx.iter().filter(|f| f.kind == 11).count() >= 4);
+
+        // Skill 9: Crescent Cleave -> FxEvent kind 12 (CrescentSlash)
+        g.run.active_skills = vec![SkillSlot { id: 9, level: 1, cd: 0.0, phase: 0.0 }];
+        g.run.fx.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 12));
+        g.run.active_skills = vec![SkillSlot { id: 9, level: 6, cd: 0.0, phase: 0.0 }];
+        g.run.fx.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 12));
+
+        // Skill 10: Homing Wisps -> Bullet style 6 with homing == true
+        g.run.active_skills = vec![SkillSlot { id: 10, level: 1, cd: 0.0, phase: 0.0 }];
+        g.run.bullets.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.bullets.iter().any(|b| b.style == 6 && b.homing));
+        g.run.active_skills = vec![SkillSlot { id: 10, level: 6, cd: 0.0, phase: 0.0 }];
+        g.run.bullets.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.bullets.iter().filter(|b| b.style == 6 && b.homing).count() >= 8);
+
+        // Skill 11: Volt Turret -> Hazard kind 7
+        g.run.active_skills = vec![SkillSlot { id: 11, level: 1, cd: 0.0, phase: 0.0 }];
+        g.run.hazards.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.hazards.iter().filter(|h| h.kind == 7).count(), 1);
+        g.run.active_skills = vec![SkillSlot { id: 11, level: 6, cd: 0.0, phase: 0.0 }];
+        g.run.hazards.clear();
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.hazards.iter().filter(|h| h.kind == 7).count(), 2);
+    }
+
+    #[test]
+    fn combo_finishers_and_hazards_work() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        g.run.spawn_cd = 99.0;
+        g.run.active_skills.clear();
+
+        // Verify 3-hit combo finisher triggers FxEvent for Dewfin (1), Briar (2), Craglet (4), Frostel (6), Luminel (7)
+        for &(sp, expect_fx) in &[(1usize, 11u8), (2, 12), (4, 3), (6, 4), (7, 11)] {
+            g.team[0].id = sp;
+            g.run.basic_count = 2; // next shot is 3rd hit
+            g.run.basic_cd = 0.0;
+            g.run.fx.clear();
+            g.run.enemies.clear();
+            g.spawn_enemy_at(0, g.x + 2.5, g.y, false, false, false);
+            g.tick(0.05, 0.0, 0.0, false);
+            assert!(
+                g.run.fx.iter().any(|f| f.kind == expect_fx),
+                "Expected combo finisher fx {expect_fx} for species {sp}"
+            );
+        }
+
+        // Verify Hazard kind 6 (Enemy beam telegraph) fires a beam when expiring
+        g.run.basic_cd = 99.0;
+        g.run.enemies.clear();
+        g.run.hazards.clear();
+        g.run.fx.clear();
+        g.run.hazards.push(Hazard {
+            kind: 6,
+            element: 3,
+            x: g.x + 5.0,
+            y: g.y,
+            x2: g.x,
+            y2: g.y,
+            radius: 0.55,
+            damage: 10.0,
+            age: 0.0,
+            duration: 0.08,
+            tick_cd: 0.0,
+            triggered: false,
+            clear_bullets: false,
+        });
+        g.tick(0.05, 0.0, 0.0, false);
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 11));
+
+        // Verify Hazard kind 8 (Enemy mortar/frost-mine) bursts into radial bullets
+        g.run.hazards.clear();
+        g.run.bullets.clear();
+        g.run.hazards.push(Hazard {
+            kind: 8,
+            element: 6,
+            x: g.x + 4.0,
+            y: g.y,
+            x2: 0.0,
+            y2: 0.0,
+            radius: 1.4,
+            damage: 12.0,
+            age: 0.0,
+            duration: 0.08,
+            tick_cd: 0.0,
+            triggered: false,
+            clear_bullets: false,
+        });
+        g.tick(0.05, 0.0, 0.0, false);
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.bullets.iter().any(|b| b.enemy));
+    }
+
+    #[test]
+    fn boss_phase_three_spawns_cross_beams_and_mortars() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        g.run.spawn_cd = 99.0;
+        g.run.basic_cd = 99.0;
+        g.run.active_skills.clear();
+        g.run.enemies.clear();
+        g.run.hazards.clear();
+        g.spawn_enemy_at(5, g.x + 4.0, g.y, false, false, true);
+        g.run.enemies[0].attack_cd = 0.0;
+        g.run.enemies[0].boss_phase = 2; // increments to 3 on attack_cd <= 0
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.hazards.iter().any(|h| h.kind == 6));
+        assert!(g.run.hazards.iter().any(|h| h.kind == 8));
     }
 }

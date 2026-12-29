@@ -25,6 +25,19 @@ interface Particle {
   angle: number;
   spin: number;
   gravity: number;
+  drag: number;
+  shape: number; // 0 = square/spark, 1 = streak, 2 = ring-mote
+}
+
+interface ActiveBeam {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  width: number;
+  color: string;
+  age: number;
+  life: number;
 }
 
 interface FlashLight {
@@ -34,16 +47,31 @@ interface FlashLight {
 }
 
 const TAU = Math.PI * 2;
-const PARTICLE_CAP = 1600;
+const PARTICLE_CAP = 2600;
 const BULLET_CAP = 512;
 const HAZARD_CAP = 64;
+const BEAM_CAP = 24;
 
 function colorFor(elem: number) {
   return palette[Math.max(0, Math.min(palette.length - 1, Math.floor(elem)))];
 }
 
+function makePixelTexture(draw: (ctx: CanvasRenderingContext2D) => void): T.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext("2d")!;
+  draw(ctx);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.magFilter = tex.minFilter = T.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
 /**
- * Real-time HD-2D VFX, projectile, ground telegraph, and particle renderer.
+ * Real-time HD-2D VFX, projectile, ground telegraph, laser beam, and particle renderer.
  * Uses instanced pixel quads so it matches Lumen Vale's Bloom & pixel-art style.
  */
 export function effects(scene: T.Scene) {
@@ -61,12 +89,7 @@ export function effects(scene: T.Scene) {
   particleMesh.count = 0;
   scene.add(particleMesh);
 
-  let orbMap: T.CanvasTexture | null = null;
-  if (typeof document !== "undefined") {
-    const c = document.createElement("canvas");
-    c.width = 16;
-    c.height = 16;
-    const ctx = c.getContext("2d")!;
+  const orbMap = makePixelTexture((ctx) => {
     const dot = (color: string, x: number, y: number, w = 1, h = 1) => {
       ctx.fillStyle = color;
       ctx.fillRect(x, y, w, h);
@@ -77,28 +100,60 @@ export function effects(scene: T.Scene) {
     dot("rgba(255,255,255,0.9)", 5, 2, 6, 12);
     dot("rgba(255,255,255,0.9)", 2, 5, 12, 6);
     dot("#ffffff", 4, 4, 8, 8);
-    orbMap = new T.CanvasTexture(c);
-    orbMap.colorSpace = T.SRGBColorSpace;
-    orbMap.magFilter = orbMap.minFilter = T.NearestFilter;
-    orbMap.generateMipmaps = false;
-  }
+  });
 
-  const bulletMesh = new T.InstancedMesh(
-    quadGeo,
-    new T.MeshBasicMaterial({
-      map: orbMap,
-      depthTest: true,
-      depthWrite: false,
-      transparent: true,
-      side: T.DoubleSide,
-      toneMapped: false,
-    }),
-    BULLET_CAP * 2,
-  );
-  bulletMesh.frustumCulled = false;
-  bulletMesh.renderOrder = 11;
-  bulletMesh.count = 0;
-  scene.add(bulletMesh);
+  const bladeMap = makePixelTexture((ctx) => {
+    const dot = (color: string, x: number, y: number, w = 1, h = 1) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    // Curved glowing pixel crescent blade
+    dot("rgba(255,255,255,0.5)", 3, 2, 6, 2);
+    dot("rgba(255,255,255,0.85)", 6, 3, 5, 3);
+    dot("#ffffff", 8, 4, 4, 8);
+    dot("rgba(255,255,255,0.9)", 9, 5, 4, 6);
+    dot("rgba(255,255,255,0.85)", 6, 10, 5, 3);
+    dot("rgba(255,255,255,0.5)", 3, 12, 6, 2);
+    dot("rgba(255,255,255,0.35)", 1, 13, 3, 1);
+    dot("rgba(255,255,255,0.35)", 1, 2, 3, 1);
+  });
+
+  const lanceMap = makePixelTexture((ctx) => {
+    const dot = (color: string, x: number, y: number, w = 1, h = 1) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    // Sharp diamond / lance shard pointing right
+    dot("rgba(255,255,255,0.55)", 1, 7, 14, 2);
+    dot("rgba(255,255,255,0.8)", 3, 6, 10, 4);
+    dot("rgba(255,255,255,0.92)", 5, 5, 6, 6);
+    dot("#ffffff", 6, 6, 7, 4);
+    dot("rgba(255,255,255,0.65)", 4, 4, 3, 8);
+  });
+
+  const makeBulletLayer = (map: T.CanvasTexture | null, renderOrder: number) => {
+    const mesh = new T.InstancedMesh(
+      quadGeo,
+      new T.MeshBasicMaterial({
+        map,
+        depthTest: true,
+        depthWrite: false,
+        transparent: true,
+        side: T.DoubleSide,
+        toneMapped: false,
+      }),
+      BULLET_CAP * 2,
+    );
+    mesh.frustumCulled = false;
+    mesh.renderOrder = renderOrder;
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  };
+
+  const bulletOrbMesh = makeBulletLayer(orbMap, 11);
+  const bulletBladeMesh = makeBulletLayer(bladeMap, 12);
+  const bulletLanceMesh = makeBulletLayer(lanceMap, 11);
 
   const bulletShadowMesh = new T.InstancedMesh(
     new T.CircleGeometry(0.18, 10),
@@ -115,7 +170,7 @@ export function effects(scene: T.Scene) {
   bulletShadowMesh.count = 0;
   scene.add(bulletShadowMesh);
 
-  // Reusable flat ground rings/fills and dash lines for hazards & telegraphs
+  // Reusable flat ground rings/fills, dash lines, and turret glow totems for hazards & telegraphs
   const hazardGroup = new T.Group();
   scene.add(hazardGroup);
   const ringGeo = new T.RingGeometry(0.84, 1.0, 28);
@@ -156,8 +211,40 @@ export function effects(scene: T.Scene) {
     return { outer, inner, line, beam, outerMat, innerMat };
   });
 
-  const lights: FlashLight[] = Array.from({ length: 3 }, () => {
-    const light = new T.PointLight(0xffffff, 0, 5.5);
+  // Pooled laser beam ribbons (outer tinted glow + inner white core)
+  const beamGroup = new T.Group();
+  scene.add(beamGroup);
+  const beamRibbonGeo = new T.PlaneGeometry(1.0, 1.0);
+  const beamSlots = Array.from({ length: BEAM_CAP }, () => {
+    const outerMat = new T.MeshBasicMaterial({
+      color: 0xffe26b,
+      transparent: true,
+      opacity: 0.9,
+      side: T.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const coreMat = new T.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.98,
+      side: T.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const outer = new T.Mesh(beamRibbonGeo, outerMat);
+    const core = new T.Mesh(beamRibbonGeo, coreMat);
+    outer.rotation.x = -Math.PI / 2;
+    core.rotation.x = -Math.PI / 2;
+    outer.renderOrder = 12;
+    core.renderOrder = 13;
+    outer.visible = core.visible = false;
+    beamGroup.add(outer, core);
+    return { outer, core, outerMat, coreMat };
+  });
+
+  const lights: FlashLight[] = Array.from({ length: 4 }, () => {
+    const light = new T.PointLight(0xffffff, 0, 6.5);
     light.position.set(0, -100, 0);
     scene.add(light);
     return { light, life: 0, maxLife: 0.2 };
@@ -174,12 +261,15 @@ export function effects(scene: T.Scene) {
   }
 
   const particles: Particle[] = [];
+  const activeBeams: ActiveBeam[] = [];
   const mat4 = new T.Matrix4();
   const quat = new T.Quaternion();
   const euler = new T.Euler();
   const pos = new T.Vector3();
   const scale = new T.Vector3();
   const col = new T.Color();
+  let animClock = 0;
+  let trailFrame = 0;
 
   function addParticle(p: Particle) {
     if (particles.length >= PARTICLE_CAP) {
@@ -197,6 +287,7 @@ export function effects(scene: T.Scene) {
     size: number,
     life: number,
     up = 2.0,
+    shape = 0,
   ) {
     for (let i = 0; i < count; i++) {
       const a = (i * TAU) / count + Math.random() * 0.4;
@@ -212,30 +303,34 @@ export function effects(scene: T.Scene) {
         color: i % 4 === 0 ? "#fff8d2" : colorHex,
         age: 0,
         life: life * (0.7 + Math.random() * 0.5),
-        angle: a,
-        spin: (Math.random() - 0.5) * 8,
-        gravity: 4.5,
+        angle: shape === 1 ? -a : a,
+        spin: shape === 1 ? 0 : (Math.random() - 0.5) * 8,
+        gravity: shape === 1 ? 2.2 : 4.5,
+        drag: shape === 1 ? 2.6 : 1.0,
+        shape,
       });
     }
   }
 
-  function ringBurst(x: number, z: number, radius: number, colorHex: string, count = 24) {
+  function ringBurst(x: number, z: number, radius: number, colorHex: string, count = 24, shape = 2) {
     for (let i = 0; i < count; i++) {
       const a = (i * TAU) / count;
       addParticle({
-        x: x + Math.cos(a) * radius * 0.25,
+        x: x + Math.cos(a) * radius * 0.22,
         y: 0.35,
-        z: z + Math.sin(a) * radius * 0.25,
-        vx: Math.cos(a) * radius * 3.4,
-        vy: 0.3,
-        vz: Math.sin(a) * radius * 3.4,
-        size: 0.18,
+        z: z + Math.sin(a) * radius * 0.22,
+        vx: Math.cos(a) * radius * 3.6,
+        vy: 0.35,
+        vz: Math.sin(a) * radius * 3.6,
+        size: 0.2,
         color: i % 4 === 0 ? "#fff9d4" : colorHex,
         age: 0,
-        life: 0.28,
-        angle: a,
+        life: 0.3,
+        angle: -a,
         spin: 0,
         gravity: 0,
+        drag: 1.6,
+        shape,
       });
     }
   }
@@ -258,17 +353,187 @@ export function effects(scene: T.Scene) {
         vx: 0,
         vy: 0.2,
         vz: 0,
-        size: i % 2 === 0 ? 0.22 : 0.16,
+        size: i % 2 === 0 ? 0.24 : 0.17,
         color: i % 3 === 0 ? "#ffffdc" : colorHex,
         age: 0,
-        life: 0.18,
+        life: 0.19,
         angle: Math.random() * TAU,
         spin: 4,
         gravity: 0,
+        drag: 0,
+        shape: 0,
       });
     }
-    burst(x2, z2, colorHex, 8, 3.2, 0.14, 0.22, 1.5);
-    flashLight(x2, z2, colorHex, 4.5, 0.18);
+    burst(x2, z2, colorHex, 9, 3.4, 0.14, 0.22, 1.5, 1);
+    flashLight(x2, z2, colorHex, 4.8, 0.18);
+  }
+
+  function crescentSlash(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    radius: number,
+    colorHex: string,
+  ) {
+    const baseAng = Math.atan2(dz, dx);
+    const segs = 18;
+    const span = Math.PI * 0.92;
+    for (let i = 0; i <= segs; i++) {
+      const f = i / segs;
+      const a = baseAng - span * 0.5 + span * f;
+      const edge = 1 - Math.abs(f - 0.5) * 1.1;
+      const r = radius * (0.72 + edge * 0.24);
+      addParticle({
+        x: x + Math.cos(a) * r,
+        y: 0.58,
+        z: z + Math.sin(a) * r,
+        vx: Math.cos(a) * 2.2,
+        vy: 0.25,
+        vz: Math.sin(a) * 2.2,
+        size: 0.28 + edge * 0.16,
+        color: i % 3 === 0 ? "#ffffff" : colorHex,
+        age: 0,
+        life: 0.22 + edge * 0.08,
+        angle: -(a + Math.PI * 0.5),
+        spin: 0,
+        gravity: 0,
+        drag: 2.2,
+        shape: 1,
+      });
+    }
+    flashLight(x + dx * radius * 0.45, z + dz * radius * 0.45, colorHex, 4.2, 0.18);
+  }
+
+  function emitAmbient(x: number, z: number, kind: number, tint = "#fff8d2") {
+    // 0: footstep dust, 1: dash streak, 2: burn ember, 3: poison bubble, 4: shock arc, 5: wet drop, 6: frost crystal
+    if (kind === 0) {
+      addParticle({
+        x: x + (Math.random() - 0.5) * 0.28,
+        y: 0.12,
+        z: z + (Math.random() - 0.5) * 0.18,
+        vx: (Math.random() - 0.5) * 0.55,
+        vy: 0.45 + Math.random() * 0.4,
+        vz: (Math.random() - 0.5) * 0.4,
+        size: 0.16 + Math.random() * 0.08,
+        color: "#efe5c6",
+        age: 0,
+        life: 0.32,
+        angle: Math.random() * TAU,
+        spin: 2,
+        gravity: 0.4,
+        drag: 1.8,
+        shape: 2,
+      });
+    } else if (kind === 1) {
+      addParticle({
+        x: x + (Math.random() - 0.5) * 0.35,
+        y: 0.35 + Math.random() * 0.35,
+        z: z + (Math.random() - 0.5) * 0.25,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: 0.5,
+        vz: (Math.random() - 0.5) * 1.4,
+        size: 0.22,
+        color: tint,
+        age: 0,
+        life: 0.24,
+        angle: Math.random() * TAU,
+        spin: 0,
+        gravity: 0,
+        drag: 3.0,
+        shape: 1,
+      });
+    } else if (kind === 2) {
+      addParticle({
+        x: x + (Math.random() - 0.5) * 0.42,
+        y: 0.42 + Math.random() * 0.3,
+        z: z + (Math.random() - 0.5) * 0.22,
+        vx: (Math.random() - 0.5) * 0.5,
+        vy: 1.6 + Math.random() * 0.9,
+        vz: (Math.random() - 0.5) * 0.3,
+        size: 0.14,
+        color: Math.random() < 0.4 ? "#ffe47a" : "#ff6b3d",
+        age: 0,
+        life: 0.34,
+        angle: Math.random() * TAU,
+        spin: 4,
+        gravity: -0.5,
+        drag: 0.8,
+        shape: 0,
+      });
+    } else if (kind === 3) {
+      addParticle({
+        x: x + (Math.random() - 0.5) * 0.42,
+        y: 0.28 + Math.random() * 0.28,
+        z: z + (Math.random() - 0.5) * 0.22,
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: 0.95 + Math.random() * 0.5,
+        vz: (Math.random() - 0.5) * 0.2,
+        size: 0.16,
+        color: Math.random() < 0.45 ? "#b9ff63" : "#7e57ff",
+        age: 0,
+        life: 0.4,
+        angle: 0,
+        spin: 2,
+        gravity: -0.2,
+        drag: 1.2,
+        shape: 2,
+      });
+    } else if (kind === 4) {
+      addParticle({
+        x: x + (Math.random() - 0.5) * 0.5,
+        y: 0.5 + Math.random() * 0.4,
+        z: z + (Math.random() - 0.5) * 0.22,
+        vx: (Math.random() - 0.5) * 1.9,
+        vy: (Math.random() - 0.5) * 1.6,
+        vz: (Math.random() - 0.5) * 0.6,
+        size: 0.15,
+        color: Math.random() < 0.5 ? "#fff799" : "#ffe047",
+        age: 0,
+        life: 0.16,
+        angle: Math.random() * TAU,
+        spin: 0,
+        gravity: 0,
+        drag: 1.5,
+        shape: 1,
+      });
+    } else if (kind === 5) {
+      addParticle({
+        x: x + (Math.random() - 0.5) * 0.4,
+        y: 0.42 + Math.random() * 0.26,
+        z: z + (Math.random() - 0.5) * 0.2,
+        vx: (Math.random() - 0.5) * 0.8,
+        vy: 0.8 + Math.random() * 0.5,
+        vz: (Math.random() - 0.5) * 0.4,
+        size: 0.13,
+        color: "#69cfff",
+        age: 0,
+        life: 0.3,
+        angle: 0,
+        spin: 0,
+        gravity: 3.5,
+        drag: 0.5,
+        shape: 0,
+      });
+    } else {
+      addParticle({
+        x: x + (Math.random() - 0.5) * 0.48,
+        y: 0.38 + Math.random() * 0.45,
+        z: z + (Math.random() - 0.5) * 0.25,
+        vx: (Math.random() - 0.5) * 0.25,
+        vy: 0.45 + Math.random() * 0.35,
+        vz: (Math.random() - 0.5) * 0.2,
+        size: 0.14,
+        color: "#bdf6ff",
+        age: 0,
+        life: 0.38,
+        angle: Math.random() * TAU,
+        spin: 3,
+        gravity: 0,
+        drag: 1.0,
+        shape: 0,
+      });
+    }
   }
 
   function sync(
@@ -277,11 +542,17 @@ export function effects(scene: T.Scene) {
     fx: Float32Array | number[],
     dt: number,
     onPopup?: (popup: DamagePopup) => void,
+    onShake?: (amount: number) => void,
   ) {
     const step = Math.min(Math.max(dt, 0), 0.1);
+    animClock += step;
+    trailFrame++;
+    const emitTrail = trailFrame % 3 === 0;
 
-    // 1. Update bullets + shadows
-    let bi = 0;
+    // 1. Update bullets + shadows split into orb / blade / lance instanced layers
+    let obi = 0;
+    let bbi = 0;
+    let lbi = 0;
     let si = 0;
     for (let i = 0; i + 8 < bullets.length && si < BULLET_CAP; i += 9) {
       const owner = bullets[i];
@@ -293,7 +564,7 @@ export function effects(scene: T.Scene) {
       const vz = bullets[i + 6];
       const rad = Math.max(0.14, bullets[i + 7]);
       const age = bullets[i + 8];
-      const by = 0.56 + (style === 2 ? Math.sin(age * 8) * 0.08 : 0);
+      const by = 0.56 + (style === 2 || style === 6 ? Math.sin(age * 9) * 0.09 : 0);
 
       // Ground shadow
       mat4.makeRotationX(-Math.PI / 2);
@@ -305,58 +576,97 @@ export function effects(scene: T.Scene) {
         // Hostile danmaku: vivid crimson-magenta rounded orb + bright cream core
         euler.set(-0.28, 0, age * 4);
         quat.setFromEuler(euler);
-        mat4.compose(
-          pos.set(bx, by, bz),
-          quat,
-          scale.set(rad * 1.95, rad * 1.95, 1),
-        );
-        bulletMesh.setMatrixAt(bi, mat4);
-        bulletMesh.setColorAt(bi, col.set("#ff2e63").multiplyScalar(1.45));
-        bi++;
+        mat4.compose(pos.set(bx, by, bz), quat, scale.set(rad * 2.0, rad * 2.0, 1));
+        bulletOrbMesh.setMatrixAt(obi, mat4);
+        bulletOrbMesh.setColorAt(obi, col.set("#ff2e63").multiplyScalar(1.48));
+        obi++;
 
         euler.set(-0.28, 0, age * 6);
         quat.setFromEuler(euler);
-        mat4.compose(
-          pos.set(bx, by + 0.02, bz + 0.03),
-          quat,
-          scale.set(rad * 1.05, rad * 1.05, 1),
-        );
-        bulletMesh.setMatrixAt(bi, mat4);
-        bulletMesh.setColorAt(bi, col.set("#fff9e0").multiplyScalar(1.75));
-        bi++;
+        mat4.compose(pos.set(bx, by + 0.02, bz + 0.03), quat, scale.set(rad * 1.08, rad * 1.08, 1));
+        bulletOrbMesh.setMatrixAt(obi, mat4);
+        bulletOrbMesh.setColorAt(obi, col.set("#fff9e0").multiplyScalar(1.75));
+        obi++;
+
+        if (emitTrail && particles.length < PARTICLE_CAP - 120 && Math.random() < 0.25) {
+          addParticle({
+            x: bx,
+            y: by - 0.04,
+            z: bz,
+            vx: -vx * 0.08,
+            vy: 0.12,
+            vz: -vz * 0.08,
+            size: rad * 0.65,
+            color: "#ff5c8a",
+            age: 0,
+            life: 0.16,
+            angle: 0,
+            spin: 0,
+            gravity: 0,
+            drag: 2.0,
+            shape: 0,
+          });
+        }
       } else {
-        // Player projectile / orbital
+        // Player projectile / orbital / homing wisp
         const tint = colorFor(elem);
         const dirAngle = Math.atan2(-vz, vx);
-        const sx =
-          style === 5 ? rad * 2.4 : style === 4 ? rad * 2.2 : rad * 1.75;
-        const sy =
-          style === 5 ? rad * 1.0 : style === 4 ? rad * 1.15 : rad * 1.75;
-        const rotZ =
-          style === 2 || style === 3 || style === 4 ? age * 9 : dirAngle;
+        const isBlade = style === 4;
+        const isLance = style === 1 || style === 3 || style === 5;
+        const target = isBlade ? bulletBladeMesh : isLance ? bulletLanceMesh : bulletOrbMesh;
+        const idx = isBlade ? bbi : isLance ? lbi : obi;
+
+        const sx = style === 5 ? rad * 2.6 : style === 4 ? rad * 2.35 : style === 6 ? rad * 2.05 : rad * 1.85;
+        const sy = style === 5 ? rad * 1.3 : style === 4 ? rad * 2.25 : style === 6 ? rad * 2.05 : rad * 1.85;
+        const rotZ = style === 2 || style === 4 ? age * 11 : dirAngle;
         euler.set(-0.28, 0, rotZ);
         quat.setFromEuler(euler);
         mat4.compose(pos.set(bx, by, bz), quat, scale.set(sx, sy, 1));
-        bulletMesh.setMatrixAt(bi, mat4);
-        bulletMesh.setColorAt(bi, col.set(tint).multiplyScalar(1.4));
-        bi++;
+        target.setMatrixAt(idx, mat4);
+        target.setColorAt(idx, col.set(tint).multiplyScalar(1.45));
 
         euler.set(-0.28, 0, rotZ);
         quat.setFromEuler(euler);
-        mat4.compose(
-          pos.set(bx, by + 0.015, bz + 0.02),
-          quat,
-          scale.set(rad * 0.9, rad * 0.9, 1),
-        );
-        bulletMesh.setMatrixAt(bi, mat4);
-        bulletMesh.setColorAt(bi, col.set("#fffce0").multiplyScalar(1.75));
-        bi++;
+        mat4.compose(pos.set(bx, by + 0.015, bz + 0.02), quat, scale.set(sx * 0.52, sy * 0.52, 1));
+        target.setMatrixAt(idx + 1, mat4);
+        target.setColorAt(idx + 1, col.set("#fffce0").multiplyScalar(1.8));
+
+        if (isBlade) bbi += 2;
+        else if (isLance) lbi += 2;
+        else obi += 2;
+
+        // Throttled pixel trails for fireballs, wisps, boomerangs, ice shards
+        if (emitTrail && particles.length < PARTICLE_CAP - 100 && (style === 6 || style === 4 || style === 5 || (style === 0 && elem === 0))) {
+          addParticle({
+            x: bx + (Math.random() - 0.5) * 0.12,
+            y: by - 0.02,
+            z: bz + (Math.random() - 0.5) * 0.12,
+            vx: -vx * 0.12,
+            vy: 0.18 + Math.random() * 0.25,
+            vz: -vz * 0.12,
+            size: style === 6 ? 0.16 : 0.13,
+            color: style === 6 ? "#ffdf78" : tint,
+            age: 0,
+            life: style === 6 ? 0.22 : 0.15,
+            angle: dirAngle,
+            spin: 0,
+            gravity: 0,
+            drag: 2.2,
+            shape: style === 5 ? 1 : 0,
+          });
+        }
       }
     }
-    bulletMesh.count = bi;
-    bulletMesh.visible = bi > 0;
-    bulletMesh.instanceMatrix.needsUpdate = true;
-    if (bulletMesh.instanceColor) bulletMesh.instanceColor.needsUpdate = true;
+    for (const [mesh, count] of [
+      [bulletOrbMesh, obi],
+      [bulletBladeMesh, bbi],
+      [bulletLanceMesh, lbi],
+    ] as const) {
+      mesh.count = count;
+      mesh.visible = count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
 
     bulletShadowMesh.count = si;
     bulletShadowMesh.visible = si > 0;
@@ -375,18 +685,21 @@ export function effects(scene: T.Scene) {
       const slot = hazardSlots[hi++];
       slot.outer.visible = slot.inner.visible = slot.line.visible = slot.beam.visible = false;
 
-      if (kind === 3) {
-        // Enemy melee dash corridor line
+      if (kind === 3 || kind === 6) {
+        // Enemy dash corridor (3) or Enemy laser beam telegraph sight line (6)
         const dx = x2 - hx;
         const dz = y2 - hz;
         const len = Math.max(0.5, Math.hypot(dx, dz));
         const ang = Math.atan2(dz, dx);
+        const isLaser = kind === 6;
+        const width = isLaser ? 0.34 + 0.22 * (1 - val) : 0.65;
         slot.line.visible = true;
-        slot.line.position.set(hx + dx * 0.5, 0.045, hz + dz * 0.5);
+        slot.line.position.set(hx + dx * 0.5, 0.048, hz + dz * 0.5);
         slot.line.rotation.set(-Math.PI / 2, 0, -ang);
-        slot.line.scale.set(len, 0.65, 1);
-        slot.innerMat.color.set("#ff425a").multiplyScalar(1.3);
-        slot.innerMat.opacity = 0.25 + 0.45 * val;
+        slot.line.scale.set(len, width, 1);
+        const pulse = 0.65 + 0.35 * Math.sin(animClock * 24);
+        slot.innerMat.color.set(isLaser ? colorFor(elem) : "#ff425a").multiplyScalar(isLaser ? 1.6 : 1.3);
+        slot.innerMat.opacity = (isLaser ? 0.38 : 0.25) + 0.45 * val * pulse;
       } else if (kind === 2) {
         // Enemy melee slam warning circle
         const radius = Math.max(0.2, x2);
@@ -427,8 +740,71 @@ export function effects(scene: T.Scene) {
         slot.innerMat.opacity = 0.26;
         slot.beam.position.set(hx, 1.9, hz);
         slot.beam.scale.set(0.6 + progress * 0.9, 1, 1);
+      } else if (kind === 5) {
+        // Venom Vortex: rotating dual-ring + inward swirling particles
+        const radius = Math.max(0.3, x2);
+        slot.outer.visible = slot.inner.visible = true;
+        slot.outer.position.set(hx, 0.048, hz);
+        slot.outer.scale.setScalar(radius * (0.94 + Math.sin(animClock * 9) * 0.06));
+        slot.outerMat.color.set("#c7ff54").multiplyScalar(1.25);
+        slot.outerMat.opacity = 0.72;
+        slot.inner.position.set(hx, 0.04, hz);
+        slot.inner.scale.setScalar(radius * 0.65);
+        slot.innerMat.color.set("#65c447");
+        slot.innerMat.opacity = 0.32;
+        if (emitTrail && particles.length < PARTICLE_CAP - 100 && Math.random() < 0.45) {
+          const a = animClock * 4.5 + Math.random() * TAU;
+          addParticle({
+            x: hx + Math.cos(a) * radius,
+            y: 0.25,
+            z: hz + Math.sin(a) * radius,
+            vx: -Math.cos(a) * radius * 1.4,
+            vy: 0.55,
+            vz: -Math.sin(a) * radius * 1.4,
+            size: 0.14,
+            color: "#b9ff63",
+            age: 0,
+            life: 0.36,
+            angle: a,
+            spin: 3,
+            gravity: 0,
+            drag: 0.5,
+            shape: 2,
+          });
+        }
+      } else if (kind === 7) {
+        // Player Volt Turret: glowing electric totem + aura ring
+        const pulse = 0.85 + 0.15 * Math.sin(animClock * 12);
+        slot.outer.visible = slot.inner.visible = slot.beam.visible = true;
+        slot.outer.position.set(hx, 0.055, hz);
+        slot.outer.scale.setScalar(0.75 * pulse);
+        slot.outerMat.color.set("#ffe44d").multiplyScalar(1.55);
+        slot.outerMat.opacity = 0.85;
+        slot.inner.position.set(hx, 0.045, hz);
+        slot.inner.scale.setScalar(0.45);
+        slot.innerMat.color.set("#fff8b0");
+        slot.innerMat.opacity = 0.45;
+        slot.beam.position.set(hx, 0.65, hz);
+        slot.beam.scale.set(0.65 * pulse, 0.34, 1);
+        if (emitTrail && Math.random() < 0.3) {
+          emitAmbient(hx, hz, 4, "#ffe44d");
+        }
+      } else if (kind === 8) {
+        // Enemy Mortar / Frost-Mine warning lock ring
+        const radius = Math.max(0.2, x2);
+        const progress = Math.min(1, Math.max(0, y2));
+        const warnColor = elem === 6 ? "#64e8ff" : "#ff6b35";
+        slot.outer.visible = slot.inner.visible = true;
+        slot.outer.position.set(hx, 0.052, hz);
+        slot.outer.scale.setScalar(radius * (1.28 - 0.28 * progress));
+        slot.outerMat.color.set(warnColor).multiplyScalar(1.45);
+        slot.outerMat.opacity = 0.88;
+        slot.inner.position.set(hx, 0.042, hz);
+        slot.inner.scale.setScalar(radius * progress);
+        slot.innerMat.color.set(warnColor);
+        slot.innerMat.opacity = 0.2 + 0.34 * progress;
       } else {
-        // Tide Nova expanding ring
+        // Tide Nova expanding ring (kind 4)
         const radius = Math.max(0.2, val);
         const progress = Math.min(1, Math.max(0, y2));
         const curR = 0.4 + (radius - 0.4) * progress;
@@ -456,32 +832,32 @@ export function effects(scene: T.Scene) {
       const value = fx[i + 7];
       const tint = colorFor(elem);
       if (kind === 0) {
-        burst(x, z, tint, 6, 3.0, 0.12, 0.22, 1.6);
+        burst(x, z, tint, 7, 3.2, 0.13, 0.23, 1.6, 1);
       } else if (kind === 1) {
         lightning(x, z, x2, z2, tint);
       } else if (kind === 2) {
-        ringBurst(x, z, radius, "#ff5c47", 20);
-        burst(x, z, "#ff8745", 10, 3.5, 0.16, 0.28, 2.0);
-        flashLight(x, z, "#ff683b", 4.5, 0.2);
+        ringBurst(x, z, radius, "#ff5c47", 22, 2);
+        burst(x, z, "#ff8745", 12, 3.8, 0.17, 0.3, 2.2, 1);
+        flashLight(x, z, "#ff683b", 4.8, 0.22);
       } else if (kind === 3) {
-        ringBurst(x, z, radius, tint, 18);
-        burst(x, z, tint, 14, 4.0, 0.18, 0.34, 2.4);
-        flashLight(x, z, tint, 5.5, 0.24);
+        ringBurst(x, z, radius, tint, 20, 2);
+        burst(x, z, tint, 16, 4.2, 0.19, 0.36, 2.6, 0);
+        flashLight(x, z, tint, 5.8, 0.26);
       } else if (kind === 4) {
-        ringBurst(x, z, radius, tint, 24);
+        ringBurst(x, z, radius, tint, 26, 2);
       } else if (kind === 5) {
-        ringBurst(x, z, 1.8, "#ffdf6b", 28);
-        burst(x, z, tint, 24, 4.6, 0.2, 0.55, 4.2);
-        flashLight(x, z, "#ffe587", 6.0, 0.35);
+        ringBurst(x, z, 1.8, "#ffdf6b", 28, 2);
+        burst(x, z, tint, 26, 4.8, 0.21, 0.58, 4.4, 1);
+        flashLight(x, z, "#ffe587", 6.2, 0.38);
       } else if (kind === 6) {
-        ringBurst(x, z, radius, tint, 28);
-        burst(x, z, tint, 12, 3.8, 0.17, 0.32, 2.4);
+        ringBurst(x, z, radius, tint, 28, 2);
+        burst(x, z, tint, 14, 4.0, 0.18, 0.34, 2.5, 1);
       } else if (kind === 7) {
-        ringBurst(x, z, 2.6, "#ffea78", 32);
-        burst(x, z, "#fff1a1", 20, 4.2, 0.2, 0.5, 4.0);
+        ringBurst(x, z, 2.6, "#ffea78", 34, 2);
+        burst(x, z, "#fff1a1", 22, 4.4, 0.2, 0.52, 4.2, 1);
         flashLight(x, z, "#ffe985", 6.5, 0.4);
       } else if (kind === 8) {
-        burst(x, z, tint, 5, 1.8, 0.11, 0.25, 2.2);
+        burst(x, z, tint, 5, 1.8, 0.11, 0.25, 2.2, 0);
       } else if (kind === 9 && onPopup) {
         const flags = Math.floor(radius);
         onPopup({
@@ -495,10 +871,12 @@ export function effects(scene: T.Scene) {
       } else if (kind === 10) {
         const rId = Math.round(value);
         if (rId >= 1 && rId <= 5) {
-          burst(x, z, tint, 12, 3.8, 0.16, 0.34, 2.8);
-          flashLight(x, z, tint, 4.5, 0.2);
+          burst(x, z, tint, 14, 4.0, 0.17, 0.36, 3.0, 1);
+          flashLight(x, z, tint, 4.8, 0.22);
+          if (onShake) onShake(0.28);
         } else if (rId === 7 || rId === 8) {
-          ringBurst(x, z, rId === 8 ? 3.2 : 1.5, tint, rId === 8 ? 32 : 16);
+          ringBurst(x, z, rId === 8 ? 3.4 : 1.6, tint, rId === 8 ? 36 : 18, 2);
+          if (rId === 8 && onShake) onShake(0.65);
         }
         if (onPopup) {
           onPopup({
@@ -511,27 +889,122 @@ export function effects(scene: T.Scene) {
             reaction: rId,
           });
         }
+      } else if (kind === 11) {
+        // Laser Beam ribbon + core + sparks along line
+        const w = Math.max(0.28, radius);
+        if (activeBeams.length >= BEAM_CAP) activeBeams.shift();
+        activeBeams.push({
+          x1: x,
+          z1: z,
+          x2,
+          z2,
+          width: w,
+          color: tint,
+          age: 0,
+          life: 0.28,
+        });
+        const segs = 10;
+        for (let s = 0; s <= segs; s++) {
+          const f = s / segs;
+          burst(
+            x + (x2 - x) * f,
+            z + (z2 - z) * f,
+            tint,
+            2,
+            2.4,
+            0.14,
+            0.2,
+            1.4,
+            1,
+          );
+        }
+        flashLight((x + x2) * 0.5, (z + z2) * 0.5, tint, 5.5, 0.24);
+        if (onShake) onShake(0.35);
+      } else if (kind === 12) {
+        // Sweeping Crescent Slash arc
+        crescentSlash(x, z, x2, z2, Math.max(1.2, radius), tint);
+      } else if (kind === 13) {
+        // Boss Shockwave: double expanding ring + rising pillar + camera shake
+        const r = Math.max(2.2, radius);
+        ringBurst(x, z, r, tint, 36, 2);
+        ringBurst(x, z, r * 0.65, "#fff8d2", 24, 1);
+        for (let k = 0; k < 14; k++) {
+          addParticle({
+            x: x + (Math.random() - 0.5) * 0.8,
+            y: 0.25 + Math.random() * 0.6,
+            z: z + (Math.random() - 0.5) * 0.5,
+            vx: (Math.random() - 0.5) * 1.1,
+            vy: 4.5 + Math.random() * 2.5,
+            vz: (Math.random() - 0.5) * 0.8,
+            size: 0.24,
+            color: k % 2 === 0 ? "#ffffff" : tint,
+            age: 0,
+            life: 0.48,
+            angle: 0,
+            spin: 0,
+            gravity: 0,
+            drag: 1.5,
+            shape: 1,
+          });
+        }
+        flashLight(x, z, tint, 8.0, 0.45);
+        if (onShake) onShake(0.75);
       }
     }
 
-    // 4. Advance and render particles
+    // 4. Advance and render active laser beams
+    let bActive = 0;
+    for (let i = 0; i < activeBeams.length; i++) {
+      const bm = activeBeams[i];
+      bm.age += step;
+      if (bm.age >= bm.life) continue;
+      activeBeams[bActive++] = bm;
+      const slot = beamSlots[Math.min(bActive - 1, BEAM_CAP - 1)];
+      const t = 1 - bm.age / bm.life;
+      const dx = bm.x2 - bm.x1;
+      const dz = bm.z2 - bm.z1;
+      const len = Math.max(0.5, Math.hypot(dx, dz));
+      const ang = Math.atan2(dz, dx);
+      slot.outer.visible = slot.core.visible = true;
+      slot.outer.position.set(bm.x1 + dx * 0.5, 0.52, bm.z1 + dz * 0.5);
+      slot.outer.rotation.set(-Math.PI / 2, 0, -ang);
+      slot.outer.scale.set(len, bm.width * (0.65 + 0.55 * t), 1);
+      slot.outerMat.color.set(bm.color).multiplyScalar(1.65);
+      slot.outerMat.opacity = t * 0.9;
+
+      slot.core.position.set(bm.x1 + dx * 0.5, 0.56, bm.z1 + dz * 0.5);
+      slot.core.rotation.set(-Math.PI / 2, 0, -ang);
+      slot.core.scale.set(len, bm.width * 0.36 * t, 1);
+      slot.coreMat.opacity = Math.min(1, t * 1.4);
+    }
+    activeBeams.length = bActive;
+    for (let i = bActive; i < BEAM_CAP; i++) {
+      beamSlots[i].outer.visible = beamSlots[i].core.visible = false;
+    }
+
+    // 5. Advance and render particles
     let write = 0;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       p.age += step;
       if (p.age >= p.life) continue;
+      const damp = p.drag > 0 ? Math.exp(-p.drag * step) : 1;
+      p.vx *= damp;
+      p.vz *= damp;
       p.vy -= p.gravity * step;
       p.x += p.vx * step;
       p.y = Math.max(0.08, p.y + p.vy * step);
       p.z += p.vz * step;
       p.angle += p.spin * step;
       const t = 1 - p.age / p.life;
-      const s = p.size * (0.35 + 0.65 * t);
+      const s = p.size * (p.shape === 2 ? 0.65 + (1 - t) * 0.75 : 0.35 + 0.65 * t);
+      const sx = p.shape === 1 ? s * 2.4 : s;
+      const sy = p.shape === 1 ? s * 0.52 : s;
       euler.set(-0.28, 0, p.angle);
       quat.setFromEuler(euler);
-      mat4.compose(pos.set(p.x, p.y, p.z), quat, scale.set(s, s, 1));
+      mat4.compose(pos.set(p.x, p.y, p.z), quat, scale.set(sx, sy, 1));
       particleMesh.setMatrixAt(write, mat4);
-      particleMesh.setColorAt(write, col.set(p.color).multiplyScalar(1.35 * t + 0.35));
+      particleMesh.setColorAt(write, col.set(p.color).multiplyScalar(1.38 * t + 0.32));
       particles[write++] = p;
     }
     particles.length = write;
@@ -540,7 +1013,7 @@ export function effects(scene: T.Scene) {
     particleMesh.instanceMatrix.needsUpdate = true;
     if (particleMesh.instanceColor) particleMesh.instanceColor.needsUpdate = true;
 
-    // 5. Decay pooled lights
+    // 6. Decay pooled lights
     for (const fl of lights) {
       if (fl.life > 0) {
         fl.life = Math.max(0, fl.life - step);
@@ -554,5 +1027,5 @@ export function effects(scene: T.Scene) {
     }
   }
 
-  return { sync };
+  return { sync, emitAmbient };
 }

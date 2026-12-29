@@ -112,11 +112,18 @@ pub struct Bullet {
     pub knockback: f32,
     pub splash: f32,
     pub grazed: bool,
+    #[serde(default)]
+    pub homing: bool,
+    #[serde(default)]
+    pub accel: f32,
+    #[serde(default)]
+    pub curve: f32,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Hazard {
-    /// 0=SporePool, 1=StarfallWarn, 2=EnemySlamWarn, 3=EnemyDashLine, 4=TideNova, 5=VenomVortex
+    /// 0=SporePool, 1=StarfallWarn, 2=EnemySlamWarn, 3=EnemyDashLine, 4=TideNova,
+    /// 5=VenomVortex, 6=EnemyBeamTelegraph, 7=VoltTurret, 8=EnemyMortarWarn
     pub kind: u8,
     pub element: usize,
     pub x: f32,
@@ -149,7 +156,7 @@ pub struct DropItem {
 pub struct FxEvent {
     /// 0=HitSparks, 1=Lightning, 2=SlashArc, 3=Explosion, 4=NovaRing,
     /// 5=EggPickup, 6=SpiritSwap, 7=LevelUp, 8=PickupSparkle, 9=DamageNumber,
-    /// 10=Reaction/Graze/Dash/Ult Callout
+    /// 10=Reaction/Graze/Dash/Ult Callout, 11=Beam, 12=CrescentSlash, 13=BossShockwave
     pub kind: u8,
     pub element: usize,
     pub x: f32,
@@ -173,6 +180,10 @@ pub struct SurvivorRun {
     pub passive_skills: Vec<PassiveSlot>,
     pub level_choices: Vec<UpgradeChoice>,
     pub basic_cd: f32,
+    #[serde(default)]
+    pub basic_count: u32,
+    #[serde(default)]
+    pub cast_pulse: f32,
     pub dash_cd: f32,
     pub dash_t: f32,
     pub dash_dx: f32,
@@ -232,6 +243,8 @@ impl Default for SurvivorRun {
             passive_skills: vec![],
             level_choices: vec![],
             basic_cd: 0.2,
+            basic_count: 0,
+            cast_pulse: 0.0,
             dash_cd: 0.0,
             dash_t: 0.0,
             dash_dx: 1.0,
@@ -811,6 +824,9 @@ impl Game {
                         knockback: 1.0,
                         splash: 1.8,
                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                     });
                 }
                 let coords: Vec<(f32, f32)> = self.run.enemies.iter().take(5).map(|e| (e.x, e.y)).collect();
@@ -926,6 +942,9 @@ impl Game {
                         knockback: 2.0,
                         splash: 0.0,
                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                     });
                 }
             }
@@ -955,6 +974,9 @@ impl Game {
                         knockback: 0.9,
                         splash: 0.0,
                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                     });
                 }
             }
@@ -1141,6 +1163,9 @@ impl Game {
         if self.run.hit_flash > 0.0 {
             self.run.hit_flash = (self.run.hit_flash - dt * 5.0).max(0.0);
         }
+        if self.run.cast_pulse > 0.0 {
+            self.run.cast_pulse = (self.run.cast_pulse - dt * 4.5).max(0.0);
+        }
 
         if dash && self.map == 2 && self.run.status == RunStatus::Fighting && self.run.dash_cd <= 0.0 {
             self.run.dash_cd = stats.dash_cd_max;
@@ -1307,6 +1332,14 @@ impl Game {
                 .find_spawn_pos()
                 .unwrap_or(((self.x + 7.5).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
             self.spawn_enemy_at(sp, sx, sy, true, true, false);
+            self.run.fx.push(FxEvent {
+                kind: 13,
+                element: data().species[sp].kind,
+                x: sx,
+                y: sy,
+                radius: 3.5,
+                ..Default::default()
+            });
             events.push(format!("Boss {} appeared!", data().species[sp].name));
         }
         let boss_alive = self.run.enemies.iter().any(|e| e.boss);
@@ -1320,6 +1353,14 @@ impl Game {
                 .find_spawn_pos()
                 .unwrap_or(((self.x + 8.0).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
             self.spawn_enemy_at(sp, sx, sy, true, false, true);
+            self.run.fx.push(FxEvent {
+                kind: 13,
+                element: data().species[sp].kind,
+                x: sx,
+                y: sy,
+                radius: 4.5,
+                ..Default::default()
+            });
             events.push(format!("Boss {} appeared!", data().species[sp].name));
         }
     }
@@ -1381,11 +1422,105 @@ impl Game {
         let base_atk = data().species[sp].stats[1].max(data().species[sp].stats[3]) as f32;
         let power_base = (base_atk + mon.level as f32 * 1.4) * stats.dmg_mult;
 
-        // 1. Spirit Signature Auto-Attack (evolves at St.1 and St.2)
+        // 1. Spirit Signature Auto-Attack (evolves at St.1 and St.2 + 3-hit combo finisher!)
         self.run.basic_cd -= dt;
         if self.run.basic_cd <= 0.0 {
             if let Some((target_idx, tx, ty)) = self.nearest_enemy(11.5) {
                 let ang = (ty - self.y).atan2(tx - self.x);
+                self.run.basic_count = self.run.basic_count.wrapping_add(1);
+                let finisher = self.run.basic_count % 3 == 0;
+                if finisher {
+                    self.run.cast_pulse = 1.0;
+                    let dx = ang.cos();
+                    let dy = ang.sin();
+                    match sp {
+                        1 => {
+                            // Dewfin finisher: piercing tidal jet
+                            self.fire_line_beam(
+                                self.x,
+                                self.y,
+                                self.x + dx * 8.5,
+                                self.y + dy * 8.5,
+                                0.72,
+                                power_base * 1.15,
+                                1,
+                                false,
+                            );
+                        }
+                        2 => {
+                            // Briar finisher: vine crescent cleave
+                            self.fire_crescent_slash(
+                                self.x,
+                                self.y,
+                                dx,
+                                dy,
+                                2.6 * stats.area_mult,
+                                0.05,
+                                power_base * 1.2,
+                                2,
+                                false,
+                                false,
+                            );
+                        }
+                        4 => {
+                            // Craglet finisher: seismic shockwave
+                            self.run.fx.push(FxEvent {
+                                kind: 3,
+                                element: 4,
+                                x: self.x,
+                                y: self.y,
+                                radius: 2.4 * stats.area_mult,
+                                ..Default::default()
+                            });
+                            let mut hits = vec![];
+                            for (ei, e) in self.run.enemies.iter().enumerate() {
+                                if e.hp > 0.0 && (e.x - self.x).hypot(e.y - self.y) <= 2.4 * stats.area_mult {
+                                    hits.push(ei);
+                                }
+                            }
+                            for ei in hits {
+                                self.apply_enemy_damage(ei, power_base * 1.15, 4, false);
+                            }
+                        }
+                        6 => {
+                            // Frostel finisher: frost nova ring
+                            self.run.fx.push(FxEvent {
+                                kind: 4,
+                                element: 6,
+                                x: self.x,
+                                y: self.y,
+                                radius: 2.6 * stats.area_mult,
+                                ..Default::default()
+                            });
+                            let mut hits = vec![];
+                            for (ei, e) in self.run.enemies.iter().enumerate() {
+                                if e.hp > 0.0 && (e.x - self.x).hypot(e.y - self.y) <= 2.6 * stats.area_mult {
+                                    hits.push(ei);
+                                }
+                            }
+                            for ei in hits {
+                                self.apply_chill(ei, stats);
+                                self.apply_enemy_damage(ei, power_base * 0.9, 6, false);
+                            }
+                        }
+                        7 => {
+                            // Luminel finisher: piercing golden light beam
+                            self.fire_line_beam(
+                                self.x,
+                                self.y,
+                                self.x + dx * 9.5,
+                                self.y + dy * 9.5,
+                                0.65,
+                                power_base * 1.2,
+                                7,
+                                false,
+                            );
+                        }
+                        _ => {}
+                    }
+                } else {
+                    self.run.cast_pulse = self.run.cast_pulse.max(0.45);
+                }
                 match sp {
                     0 => {
                         self.run.basic_cd = (0.68 - evo as f32 * 0.05) * stats.cdr;
@@ -1415,6 +1550,9 @@ impl Game {
                                 knockback: 0.5,
                                 splash: (1.15 + evo as f32 * 0.25) * stats.area_mult,
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1446,6 +1584,9 @@ impl Game {
                                 knockback: 0.65,
                                 splash: if evo >= 1 { 0.85 * stats.area_mult } else { 0.0 },
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1477,6 +1618,9 @@ impl Game {
                                 knockback: 0.3,
                                 splash: 0.0,
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1555,6 +1699,9 @@ impl Game {
                                 knockback: 1.4 + 0.35 * stats.trait_scale,
                                 splash: (1.75 + evo as f32 * 0.35) * stats.area_mult,
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1586,6 +1733,9 @@ impl Game {
                                 knockback: 0.35,
                                 splash: 0.0,
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1618,6 +1768,9 @@ impl Game {
                                 knockback: 0.25,
                                 splash: if evo >= 2 { 1.0 } else { 0.0 },
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1650,6 +1803,9 @@ impl Game {
                                 knockback: 0.35,
                                 splash: 0.9 * stats.area_mult,
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1731,6 +1887,9 @@ impl Game {
                                 knockback: 0.5,
                                 splash: 1.1,
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                     }
@@ -1902,6 +2061,9 @@ impl Game {
                         knockback: 1.35,
                         splash: 0.0,
                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                     });
                 }
                 self.run.fx.push(FxEvent {
@@ -1950,6 +2112,9 @@ impl Game {
                         knockback: 0.45,
                         splash: 0.0,
                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                     });
                 }
                 true
@@ -1986,6 +2151,136 @@ impl Game {
                         knockback: 0.2,
                         splash: 0.0,
                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
+                    });
+                }
+                true
+            }
+            8 => {
+                // Solar Beam / Hyper Prism: piercing laser beam through nearest enemy
+                let Some((_, tx, ty)) = self.nearest_enemy(12.0) else {
+                    return false;
+                };
+                self.run.cast_pulse = 1.0;
+                let base_ang = (ty - self.y).atan2(tx - self.x);
+                let len = 11.5 * stats.area_mult.min(1.4);
+                let width = (0.65 + 0.08 * lv as f32) * stats.area_mult;
+                if evolved {
+                    for off in [-0.26f32, 0.26, std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2] {
+                        let a = base_ang + off;
+                        self.fire_line_beam(
+                            self.x,
+                            self.y,
+                            self.x + a.cos() * len,
+                            self.y + a.sin() * len,
+                            width * 1.15,
+                            dmg * 1.25,
+                            7,
+                            false,
+                        );
+                    }
+                } else {
+                    self.fire_line_beam(
+                        self.x,
+                        self.y,
+                        self.x + base_ang.cos() * len,
+                        self.y + base_ang.sin() * len,
+                        width,
+                        dmg * 1.2,
+                        7,
+                        false,
+                    );
+                }
+                true
+            }
+            9 => {
+                // Crescent Cleave / Phantom Tempest: wide wind slash slicing enemy bullets
+                let Some((_, tx, ty)) = self.nearest_enemy(9.5) else {
+                    return false;
+                };
+                self.run.cast_pulse = 1.0;
+                let dx = tx - self.x;
+                let dy = ty - self.y;
+                let d = dx.hypot(dy).max(0.01);
+                let r = (if evolved { 4.2 } else { 2.8 + 0.35 * lv as f32 }) * stats.area_mult;
+                let arc_cos = if evolved { -1.0 } else { 0.12 };
+                self.fire_crescent_slash(
+                    self.x,
+                    self.y,
+                    dx / d,
+                    dy / d,
+                    r,
+                    arc_cos,
+                    dmg * if evolved { 1.4 } else { 1.1 },
+                    if evolved { 7 } else { 5 },
+                    true,
+                    false,
+                );
+                true
+            }
+            10 => {
+                // Homing Wisps / Phoenix Swarm: seeking spirit flames
+                self.run.cast_pulse = 0.8;
+                let count = if evolved {
+                    8 + stats.extra_proj as usize
+                } else {
+                    (2 + (lv as i32 / 2) + stats.extra_proj) as usize
+                };
+                let base_ang = randf(&mut self.seed) * TAU;
+                for k in 0..count {
+                    let a = base_ang + (k as f32 * TAU) / count as f32;
+                    self.push_bullet(Bullet {
+                        uid: 0,
+                        enemy: false,
+                        style: 6,
+                        element: 0,
+                        x: self.x,
+                        y: self.y,
+                        vx: a.cos() * 7.8,
+                        vy: a.sin() * 7.8,
+                        radius: (if evolved { 0.36 } else { 0.28 }) * stats.area_mult,
+                        damage: dmg,
+                        pierce: if evolved { 3 } else { 1 },
+                        age: 0.0,
+                        max_age: 2.3,
+                        boomerang: false,
+                        hit_uids: vec![],
+                        chill: false,
+                        burn: true,
+                        poison: false,
+                        knockback: 0.45,
+                        splash: (if evolved { 1.5 } else { 1.05 }) * stats.area_mult,
+                        grazed: false,
+                        homing: true,
+                        accel: 0.65,
+                        curve: 0.0,
+                    });
+                }
+                true
+            }
+            11 => {
+                // Volt Turret / Tesla Spire: deployable electric totem
+                let count = if evolved { 2 } else { 1 };
+                for k in 0..count {
+                    let ang = self.run.elapsed * 0.9 + k as f32 * std::f32::consts::PI;
+                    let tx = (self.x + ang.cos() * 1.4).clamp(1.8, data().maps[self.map].width() as f32 - 1.8);
+                    let ty = (self.y + ang.sin() * 1.4).clamp(1.8, data().maps[self.map].height() as f32 - 1.8);
+                    self.run.hazards.push(Hazard {
+                        kind: 7,
+                        element: 3,
+                        x: tx,
+                        y: ty,
+                        x2: 0.0,
+                        y2: 0.0,
+                        radius: (if evolved { 6.8 } else { 5.5 }) * stats.area_mult,
+                        damage: dmg * if evolved { 1.35 } else { 1.0 },
+                        age: 0.0,
+                        duration: if evolved { 7.5 } else { 6.0 },
+                        tick_cd: 0.2,
+                        triggered: evolved,
+                        clear_bullets: false,
                     });
                 }
                 true
@@ -2026,6 +2321,121 @@ impl Game {
                     });
                 }
                 true
+            }
+        }
+    }
+
+    fn fire_line_beam(
+        &mut self,
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        width: f32,
+        dmg: f32,
+        elem: usize,
+        enemy: bool,
+    ) {
+        self.run.fx.push(FxEvent {
+            kind: 11,
+            element: elem,
+            x: x1,
+            y: y1,
+            x2,
+            y2,
+            radius: width,
+            value: if enemy { 1.0 } else { 0.0 },
+        });
+        let seg_dx = x2 - x1;
+        let seg_dy = y2 - y1;
+        let seg_len2 = (seg_dx * seg_dx + seg_dy * seg_dy).max(1e-4);
+        let dist_to_seg = |px: f32, py: f32| -> f32 {
+            let t = (((px - x1) * seg_dx + (py - y1) * seg_dy) / seg_len2).clamp(0.0, 1.0);
+            let cx = x1 + t * seg_dx;
+            let cy = y1 + t * seg_dy;
+            (px - cx).hypot(py - cy)
+        };
+        if enemy {
+            if dist_to_seg(self.x, self.y) <= width * 0.5 + PLAYER_RADIUS * 0.7 {
+                self.damage_player(dmg);
+            }
+        } else {
+            let mut hit_list = vec![];
+            for (ei, e) in self.run.enemies.iter().enumerate() {
+                if e.hp > 0.0 && dist_to_seg(e.x, e.y) <= width * 0.5 + if e.boss { 0.85 } else { 0.42 } {
+                    hit_list.push(ei);
+                }
+            }
+            for ei in hit_list {
+                self.apply_enemy_damage(ei, dmg, elem, false);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fire_crescent_slash(
+        &mut self,
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+        radius: f32,
+        arc_cos: f32,
+        dmg: f32,
+        elem: usize,
+        slice_bullets: bool,
+        enemy: bool,
+    ) {
+        self.run.fx.push(FxEvent {
+            kind: 12,
+            element: elem,
+            x,
+            y,
+            x2: dx,
+            y2: dy,
+            radius,
+            value: if enemy { 1.0 } else { 0.0 },
+        });
+        if slice_bullets && !enemy {
+            self.run
+                .bullets
+                .retain(|b| !b.enemy || (b.x - x).hypot(b.y - y) > radius + 0.35);
+        }
+        if enemy {
+            let ex = self.x - x;
+            let ey = self.y - y;
+            let d = ex.hypot(ey).max(0.01);
+            if d <= radius + PLAYER_RADIUS * 0.5 {
+                let dot = (ex / d) * dx + (ey / d) * dy;
+                if dot >= arc_cos {
+                    self.damage_player(dmg);
+                }
+            }
+        } else {
+            let mut hits = vec![];
+            for (ei, e) in self.run.enemies.iter().enumerate() {
+                if e.hp <= 0.0 {
+                    continue;
+                }
+                let ex = e.x - x;
+                let ey = e.y - y;
+                let d = ex.hypot(ey).max(0.01);
+                if d <= radius + if e.boss { 0.7 } else { 0.35 } {
+                    let dot = (ex / d) * dx + (ey / d) * dy;
+                    if dot >= arc_cos {
+                        hits.push((ei, ex / d, ey / d));
+                    }
+                }
+            }
+            for (ei, nx, ny) in hits {
+                if !self.run.enemies[ei].boss {
+                    self.run.enemies[ei].vx += nx * 5.2;
+                    self.run.enemies[ei].vy += ny * 5.2;
+                }
+                if elem == 2 {
+                    self.run.enemies[ei].poison_t = self.run.enemies[ei].poison_t.max(2.5);
+                }
+                self.apply_enemy_damage(ei, dmg, elem, false);
             }
         }
     }
@@ -2071,6 +2481,49 @@ impl Game {
                 b.vy += (dy / d) * 34.0 * dt;
                 if d < 0.65 && b.age > 0.65 {
                     continue;
+                }
+            }
+            if b.homing && !b.enemy {
+                let mut target: Option<(f32, f32, f32)> = None;
+                for e in &self.run.enemies {
+                    if e.hp <= 0.0 || b.hit_uids.contains(&e.uid) {
+                        continue;
+                    }
+                    let d = (e.x - b.x).hypot(e.y - b.y);
+                    if d <= 10.5 && target.is_none_or(|t| d < t.2) {
+                        target = Some((e.x, e.y, d));
+                    }
+                }
+                if let Some((tx, ty, _)) = target {
+                    let cur_spd = b.vx.hypot(b.vy).max(4.5);
+                    let cur_a = b.vy.atan2(b.vx);
+                    let want_a = (ty - b.y).atan2(tx - b.x);
+                    let mut diff = want_a - cur_a;
+                    while diff > std::f32::consts::PI {
+                        diff -= TAU;
+                    }
+                    while diff < -std::f32::consts::PI {
+                        diff += TAU;
+                    }
+                    let next_a = cur_a + diff.clamp(-7.5 * dt, 7.5 * dt);
+                    b.vx = next_a.cos() * cur_spd;
+                    b.vy = next_a.sin() * cur_spd;
+                }
+            }
+            if b.curve != 0.0 {
+                let ca = (b.curve * dt).cos();
+                let sa = (b.curve * dt).sin();
+                let nvx = b.vx * ca - b.vy * sa;
+                let nvy = b.vx * sa + b.vy * ca;
+                b.vx = nvx;
+                b.vy = nvy;
+            }
+            if b.accel != 0.0 {
+                let factor = (1.0 + b.accel * dt).min(1.06);
+                let spd = b.vx.hypot(b.vy);
+                if spd > 0.1 && spd < 12.0 {
+                    b.vx *= factor;
+                    b.vy *= factor;
                 }
             }
             b.x += b.vx * dt;
@@ -2341,6 +2794,113 @@ impl Game {
                         keep.push(h);
                     }
                 }
+                6 => {
+                    // Enemy Laser Beam Telegraph -> fires piercing beam on completion
+                    if h.age >= h.duration {
+                        self.fire_line_beam(
+                            h.x,
+                            h.y,
+                            h.x2,
+                            h.y2,
+                            h.radius,
+                            h.damage,
+                            h.element,
+                            true,
+                        );
+                    } else {
+                        keep.push(h);
+                    }
+                }
+                7 => {
+                    // Player Volt Turret / Tesla Spire
+                    h.tick_cd -= dt;
+                    if h.tick_cd <= 0.0 {
+                        h.tick_cd = if h.triggered { 0.42 } else { 0.65 };
+                        let mut targets = vec![];
+                        for (ei, e) in self.run.enemies.iter().enumerate() {
+                            if e.hp > 0.0 && (e.x - h.x).hypot(e.y - h.y) <= h.radius {
+                                targets.push((ei, e.x, e.y));
+                                if targets.len() >= 2 {
+                                    break;
+                                }
+                            }
+                        }
+                        if !targets.is_empty() {
+                            self.run.fx.push(FxEvent {
+                                kind: 4,
+                                element: 3,
+                                x: h.x,
+                                y: h.y,
+                                radius: 1.0,
+                                ..Default::default()
+                            });
+                        }
+                        for (ei, tx, ty) in targets {
+                            self.run.fx.push(FxEvent {
+                                kind: 1,
+                                element: 3,
+                                x: h.x,
+                                y: h.y,
+                                x2: tx,
+                                y2: ty,
+                                radius: 0.14,
+                                ..Default::default()
+                            });
+                            self.apply_enemy_damage(ei, h.damage, 3, false);
+                        }
+                    }
+                    if h.age < h.duration {
+                        keep.push(h);
+                    }
+                }
+                8 => {
+                    // Enemy Mortar / Frost-Mine blast + radial shrapnel
+                    if h.age >= h.duration {
+                        self.run.fx.push(FxEvent {
+                            kind: 3,
+                            element: h.element,
+                            x: h.x,
+                            y: h.y,
+                            radius: h.radius,
+                            ..Default::default()
+                        });
+                        if (self.x - h.x).hypot(self.y - h.y) <= h.radius + PLAYER_RADIUS * 0.45 {
+                            slam_hit = slam_hit.max(h.damage);
+                        }
+                        let cnt = if h.element == 6 { 6 } else { 4 };
+                        for k in 0..cnt {
+                            let a = (k as f32 * TAU) / cnt as f32 + 0.4;
+                            self.push_bullet(Bullet {
+                                uid: 0,
+                                enemy: true,
+                                style: if h.element == 6 { 5 } else { 0 },
+                                element: h.element,
+                                x: h.x,
+                                y: h.y,
+                                vx: a.cos() * 4.2,
+                                vy: a.sin() * 4.2,
+                                radius: 0.2,
+                                damage: h.damage * 0.72,
+                                pierce: 1,
+                                age: 0.0,
+                                max_age: 2.2,
+                                boomerang: false,
+                                hit_uids: vec![],
+                                chill: false,
+                                burn: false,
+                                poison: false,
+                                knockback: 0.0,
+                                splash: 0.0,
+                                grazed: false,
+                                homing: false,
+                                accel: 0.0,
+                                curve: 0.0,
+                            });
+                        }
+                    } else {
+                        keep.push(h);
+                    }
+                }
                 _ => {
                     let cur_r = 0.4 + (h.radius - 0.4) * progress;
                     if h.clear_bullets {
@@ -2469,7 +3029,7 @@ impl Game {
                         }
                         e.attack_cd -= dt * cd_rate;
                         if e.attack_cd <= 0.0 {
-                            e.boss_phase = (e.boss_phase + 1) % 3;
+                            e.boss_phase = (e.boss_phase + 1) % 4;
                             match e.boss_phase {
                                 0 => {
                                     e.state = EnemyState::Windup;
@@ -2499,12 +3059,54 @@ impl Game {
                                         clear_bullets: false,
                                     });
                                 }
-                                _ => {
+                                2 => {
                                     e.state = EnemyState::Windup;
                                     e.state_t = 0.5;
                                     e.burst_left = 2;
                                     e.burst_cd = 0.0;
                                     e.attack_cd = 1.9;
+                                }
+                                _ => {
+                                    // Phase 3: Cross-laser beams + 3 mortar rings
+                                    e.attack_cd = 2.4;
+                                    let base_a = dy.atan2(dx);
+                                    for off in [0.0f32, std::f32::consts::FRAC_PI_2] {
+                                        let a = base_a + off;
+                                        new_hazards.push(Hazard {
+                                            kind: 6,
+                                            element: elem,
+                                            x: e.x,
+                                            y: e.y,
+                                            x2: e.x + a.cos() * 12.0,
+                                            y2: e.y + a.sin() * 12.0,
+                                            radius: 0.65,
+                                            damage: base_dmg * 1.2,
+                                            age: 0.0,
+                                            duration: 0.85,
+                                            tick_cd: 0.0,
+                                            triggered: false,
+                                            clear_bullets: false,
+                                        });
+                                    }
+                                    for k in 0..3 {
+                                        let ma = (k as f32 * TAU) / 3.0 + e.spiral_angle;
+                                        let rad = if k == 0 { 0.0 } else { 2.4 };
+                                        new_hazards.push(Hazard {
+                                            kind: 8,
+                                            element: elem,
+                                            x: px + ma.cos() * rad,
+                                            y: py + ma.sin() * rad,
+                                            x2: 0.0,
+                                            y2: 0.0,
+                                            radius: 1.5,
+                                            damage: base_dmg,
+                                            age: 0.0,
+                                            duration: 0.95,
+                                            tick_cd: 0.0,
+                                            triggered: false,
+                                            clear_bullets: false,
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -2542,6 +3144,9 @@ impl Game {
                                         knockback: 0.0,
                                         splash: 0.0,
                                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                                     });
                                 }
                             }
@@ -2586,6 +3191,9 @@ impl Game {
                                         knockback: 0.0,
                                         splash: 0.0,
                                         grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                                     });
                                 }
                             }
@@ -2626,6 +3234,9 @@ impl Game {
                                     knockback: 0.0,
                                     splash: 0.0,
                                     grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                                 });
                             }
                         }
@@ -2703,6 +3314,89 @@ impl Game {
                                         triggered: false,
                                         clear_bullets: false,
                                     });
+                                }
+                                0 if (4.5..=8.2).contains(&dist) => {
+                                    // Kindlet fiery mortar lob
+                                    e.attack_cd = 3.4;
+                                    new_hazards.push(Hazard {
+                                        kind: 8,
+                                        element: 0,
+                                        x: px,
+                                        y: py,
+                                        x2: 0.0,
+                                        y2: 0.0,
+                                        radius: 1.45,
+                                        damage: base_dmg,
+                                        age: 0.0,
+                                        duration: 0.9,
+                                        tick_cd: 0.0,
+                                        triggered: false,
+                                        clear_bullets: false,
+                                    });
+                                }
+                                6 if e.uid % 2 == 0 && dist <= 9.0 => {
+                                    // Frostel delayed frost-mine drop near player
+                                    e.attack_cd = 3.1;
+                                    for side in [-1.1f32, 1.1] {
+                                        new_hazards.push(Hazard {
+                                            kind: 8,
+                                            element: 6,
+                                            x: px + (-dy / dist) * side,
+                                            y: py + (dx / dist) * side,
+                                            x2: 0.0,
+                                            y2: 0.0,
+                                            radius: 1.35,
+                                            damage: base_dmg * 0.95,
+                                            age: 0.0,
+                                            duration: 0.95,
+                                            tick_cd: 0.0,
+                                            triggered: false,
+                                            clear_bullets: false,
+                                        });
+                                    }
+                                }
+                                3 if e.uid % 3 == 0 && dist <= 9.2 => {
+                                    // Zipkit telegraphed lightning laser
+                                    e.attack_cd = 3.3;
+                                    let ang = dy.atan2(dx);
+                                    new_hazards.push(Hazard {
+                                        kind: 6,
+                                        element: 3,
+                                        x: e.x,
+                                        y: e.y,
+                                        x2: e.x + ang.cos() * 9.5,
+                                        y2: e.y + ang.sin() * 9.5,
+                                        radius: 0.52,
+                                        damage: base_dmg * 1.1,
+                                        age: 0.0,
+                                        duration: 0.72,
+                                        tick_cd: 0.0,
+                                        triggered: false,
+                                        clear_bullets: false,
+                                    });
+                                }
+                                7 if e.uid % 3 == 0 && dist <= 9.2 => {
+                                    // Luminel cross-laser telegraph
+                                    e.attack_cd = 3.6;
+                                    let base_a = dy.atan2(dx);
+                                    for off in [0.0f32, std::f32::consts::FRAC_PI_2] {
+                                        let a = base_a + off;
+                                        new_hazards.push(Hazard {
+                                            kind: 6,
+                                            element: 7,
+                                            x: e.x,
+                                            y: e.y,
+                                            x2: e.x + a.cos() * 9.0,
+                                            y2: e.y + a.sin() * 9.0,
+                                            radius: 0.55,
+                                            damage: base_dmg * 1.05,
+                                            age: 0.0,
+                                            duration: 0.85,
+                                            tick_cd: 0.0,
+                                            triggered: false,
+                                            clear_bullets: false,
+                                        });
+                                    }
                                 }
                                 2 if dist < 1.9 => {
                                     e.state = EnemyState::Windup;
@@ -2783,6 +3477,9 @@ impl Game {
                                             knockback: 0.0,
                                             splash: 0.0,
                                             grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
@@ -2823,6 +3520,9 @@ impl Game {
                                             knockback: 0.0,
                                             splash: 0.0,
                                             grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
@@ -2863,6 +3563,9 @@ impl Game {
                                             knockback: 0.0,
                                             splash: 0.0,
                                             grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
@@ -2896,6 +3599,9 @@ impl Game {
                                             knockback: 0.0,
                                             splash: 0.0,
                                             grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
@@ -2936,6 +3642,9 @@ impl Game {
                                 knockback: 0.0,
                                 splash: 0.0,
                                 grazed: false,
+homing: false,
+accel: 0.0,
+curve: 0.0,
                             });
                         }
                         if e.state_t <= 0.0 {

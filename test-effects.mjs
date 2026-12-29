@@ -46,19 +46,30 @@ try {
     "Graze!",
     "Perfect Dash!",
     "Burst!",
+    "Virtual Controls",
+    "Auto",
+    "Always On",
+    "Off",
+    "Haste",
+    "Tag",
+    "✓ Evo Ready",
   ]) {
     assert.notEqual(t(text), text, `Missing Chinese translation for: ${text}`);
   }
+  assert.equal(db.active_skills.length, 12);
 
-  // Headless Three.js check for bullets, hazards, particles, damage popups, and reaction fx (kind 10)
+  // Headless Three.js check for bullets, hazards, beams, particles, popups, and reaction fx
   const scene = new T.Scene();
   const director = effects(scene);
   const instanced = scene.children.filter((c) => c.isInstancedMesh);
-  assert(instanced.length >= 3);
+  assert(instanced.length >= 5);
 
   const bullets = new Float32Array([
     0, 0, 0, 5, 5, 4, 0, 0.28, 0.1,
     0, 2, 7, 7, 5, 0, 4, 0.42, 0.5,
+    0, 4, 5, 8, 5, 3, 2, 0.34, 0.2,
+    0, 5, 6, 9, 5, 4, -1, 0.3, 0.2,
+    0, 6, 0, 6, 7, 2, 3, 0.3, 0.15,
     1, 0, 3, 11, 5, -4, 0, 0.22, 0.3,
   ]);
   const hazards = new Float32Array([
@@ -67,6 +78,10 @@ try {
     2, 4, 10, 6, 1.75, 0.6, 1.75,
     3, 0, 4, 4, 7, 5, 0.7,
     4, 1, 5, 5, 2.8, 0.35, 2.8,
+    5, 2, 9, 7, 2.2, 0.5, 2.2, // Venom Vortex
+    6, 3, 3, 3, 10, 4, 0.65,   // Enemy Beam Telegraph
+    7, 3, 7, 4, 5.5, 0.4, 5.5, // Player Volt Turret
+    8, 6, 6, 9, 1.5, 0.5, 1.5, // Enemy Mortar / Frost-Mine
   ]);
   const fx = new Float32Array([
     9, 0, 7, 6, 0, 0, 3, 42,
@@ -78,10 +93,17 @@ try {
     10, 3, 6, 6, 0, 0, 0, 6, // Graze
     10, 5, 6, 6, 0, 0, 0, 7, // Perfect Dash
     10, 7, 6, 6, 0, 0, 0, 8, // Resonance Burst
+    11, 7, 4, 4, 12, 4, 0.7, 0, // Laser Beam
+    12, 5, 5, 5, 1, 0, 3.0, 0,  // Crescent Slash
+    13, 7, 8, 8, 0, 0, 4.5, 0,  // Boss Shockwave
   ]);
 
   let damagePopups = 0;
   let reactionPopups = 0;
+  let shakeCount = 0;
+  for (let kind = 0; kind <= 6; kind++) {
+    director.emitAmbient(5, 5, kind);
+  }
   for (let frame = 0; frame < 90; frame++) {
     director.sync(
       bullets,
@@ -91,6 +113,9 @@ try {
       (p) => {
         if (p.reaction) reactionPopups++;
         else damagePopups++;
+      },
+      () => {
+        shakeCount++;
       },
     );
     for (const mesh of instanced) {
@@ -106,7 +131,8 @@ try {
   }
   assert.equal(damagePopups, 1);
   assert.equal(reactionPopups, 8);
-  console.log("Chinese data coverage (8 spirits, 24 evos, meta, reactions) and effects test passed");
+  assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
+  console.log("Chinese data coverage (12 skills, 8 spirits, 24 evos, meta, reactions) and effects test passed");
 } finally {
   await vite.close();
 }

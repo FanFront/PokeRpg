@@ -242,6 +242,50 @@
       "pair_passive": 6,
       "evolved_name": "Celestial Cataclysm",
       "evolved_desc": "Critical radiant meteor showers with golden shockwaves"
+    },
+    {
+      "id": 8,
+      "name": "Solar Beam",
+      "kind": 7,
+      "cooldown": 3.0,
+      "power": 26,
+      "desc": "Fires a piercing solar laser through the densest enemy line",
+      "pair_passive": 2,
+      "evolved_name": "Hyper Prism",
+      "evolved_desc": "Twin crossing solar lasers scorch the whole arena"
+    },
+    {
+      "id": 9,
+      "name": "Crescent Cleave",
+      "kind": 5,
+      "cooldown": 2.1,
+      "power": 21,
+      "desc": "Wide sweeping wind slash that cleaves foes and slices enemy bullets",
+      "pair_passive": 0,
+      "evolved_name": "Phantom Tempest",
+      "evolved_desc": "Twin 360° golden crescent slashes shred foes and danmaku"
+    },
+    {
+      "id": 10,
+      "name": "Homing Wisps",
+      "kind": 0,
+      "cooldown": 2.4,
+      "power": 17,
+      "desc": "Launches seeking spirit flames that curve into targets and burst",
+      "pair_passive": 5,
+      "evolved_name": "Phoenix Swarm",
+      "evolved_desc": "Swarm of 8 piercing phoenix wisps erupting in flame bursts"
+    },
+    {
+      "id": 11,
+      "name": "Volt Turret",
+      "kind": 3,
+      "cooldown": 4.4,
+      "power": 16,
+      "desc": "Deploys an electric totem that zaps nearby foes with chain bolts",
+      "pair_passive": 4,
+      "evolved_name": "Tesla Spire",
+      "evolved_desc": "Twin overcharged spires firing rapid lightning arcs and shock rings"
     }
   ],
   "passive_skills": [

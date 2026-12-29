@@ -6,7 +6,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct Engine {
     world: Game,
-    player_buf: [f32; 20],
+    player_buf: [f32; 24],
     enemies_buf: Vec<f32>,
     bullets_buf: Vec<f32>,
     drops_buf: Vec<f32>,
@@ -59,6 +59,10 @@ impl Engine {
             (g.run.resonance / 100.0).clamp(0.0, 1.0),
             g.run.haste_t,
             g.run.shield_hp,
+            g.run.dash_t,
+            g.run.cast_pulse,
+            g.run.dash_dx,
+            g.run.dash_dy,
         ];
 
         // enemies_buf (stride 12)
@@ -67,7 +71,11 @@ impl Engine {
             let flags = (if e.elite { 1 } else { 0 })
                 | (if e.boss { 2 } else { 0 })
                 | (if e.freeze_t > 0.0 { 4 } else { 0 })
-                | (if e.enraged { 8 } else { 0 });
+                | (if e.enraged { 8 } else { 0 })
+                | (if e.burn_t > 0.0 { 16 } else { 0 })
+                | (if e.poison_t > 0.0 { 32 } else { 0 })
+                | (if e.shock_t > 0.0 { 64 } else { 0 })
+                | (if e.wet_t > 0.0 { 128 } else { 0 });
             let state = match e.state {
                 EnemyState::Chase => 0.0,
                 EnemyState::Windup => 1.0,
@@ -151,7 +159,7 @@ impl Engine {
         self.hazards_buf.clear();
         for h in &g.run.hazards {
             let progress = (h.age / h.duration.max(0.01)).clamp(0.0, 1.0);
-            if h.kind == 3 {
+            if h.kind == 3 || h.kind == 6 {
                 self.hazards_buf.extend_from_slice(&[
                     h.kind as f32,
                     h.element as f32,
@@ -163,7 +171,7 @@ impl Engine {
                 ]);
             } else {
                 self.hazards_buf.extend_from_slice(&[
-                    if h.kind == 5 { 0.0 } else { h.kind as f32 },
+                    h.kind as f32,
                     h.element as f32,
                     h.x,
                     h.y,
@@ -200,7 +208,7 @@ impl Engine {
                 seed,
                 ..Default::default()
             },
-            player_buf: [0.0; 20],
+            player_buf: [0.0; 24],
             enemies_buf: vec![],
             bullets_buf: vec![],
             drops_buf: vec![],
