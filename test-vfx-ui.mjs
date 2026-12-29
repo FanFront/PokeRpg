@@ -104,7 +104,23 @@ try {
     assert.ok(names[i] && moveName(m));
     assert.notEqual(moveName(m), names[i]);
   });
-  console.log("Combat effects preferences and bilingual move catalog passed");
+  const { atlasRow } = await vite.ssrLoadModule("/apps/web/src/moveRenderer.ts");
+  for (let id = 0; id <= 96; id++) {
+    if (id < 18) {
+      assert.equal(atlasRow(id, 1), id * 4);
+      assert.equal(atlasRow(id, 2), id * 4);
+      assert.equal(atlasRow(id, 3), id * 4 + 1);
+      assert.equal(atlasRow(id, 4), id * 4 + 1);
+      assert.equal(atlasRow(id, 5), id * 4 + 2);
+      assert.equal(atlasRow(id, 6), id * 4 + 3);
+    } else {
+      const expected = id + 54;
+      assert.ok(expected >= 72 && expected <= 150);
+      assert.equal(atlasRow(id, 1), expected);
+      assert.equal(atlasRow(id, 3), expected);
+    }
+  }
+  console.log("Combat effects preferences, atlasRow mapping and bilingual move catalog passed");
 } finally {
   await vite.close();
 }

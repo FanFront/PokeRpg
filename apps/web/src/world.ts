@@ -647,6 +647,7 @@ export function world(
   canvas.addEventListener("webglcontextrestored", () => {
     lost = false;
     current = -1;
+    moves.reset();
     quality(q);
   });
 
@@ -1174,8 +1175,9 @@ export function world(
     }
 
     // Update bullets, hazards, particles & emit damage popups
-    const power=moves.update(bufs.moves,bufs.paused?0:dt)
-    bloom.strength=prefs.bloom*.46
+    const power = moves.update(bufs.moves, bufs.paused ? 0 : dt);
+    bloom.enabled = prefs.bloom > 0.005;
+    bloom.strength = prefs.bloom * 0.46;
     fxDirector.sync(
       bufs.bullets,
       bufs.hazards,

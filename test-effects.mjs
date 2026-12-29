@@ -12,6 +12,7 @@ const vite = await createServer({
 
 try {
   const { effects } = await vite.ssrLoadModule("/apps/web/src/effects.ts");
+  const { vfxSettings } = await vite.ssrLoadModule("/apps/web/src/vfxSettings.ts");
   const { t } = await vite.ssrLoadModule("/apps/web/src/i18n.ts");
 
   // 100% Simplified Chinese localization coverage across all new & existing content
@@ -265,7 +266,85 @@ try {
   assert.equal(damagePopups, 1);
   assert.equal(reactionPopups, 10);
   assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
-  console.log("Chinese data coverage (18 skills, 12 passives, 10 meta, 34 relics, 6 relic sets, 6 synergies, 16 spirits, 48 forms, 6 enemy types, reactions) and effects test passed");
+
+  // Verify settings genuinely drive effects.ts behavior.
+  const defaults = { ...vfxSettings };
+  try {
+    // 1. adaptive = false MUST NOT throttle particle budget under slow frames (dt = 0.08).
+    vfxSettings.adaptive = false;
+    vfxSettings.particles = 1;
+    const fixedScene = new T.Scene();
+    const fixedVfx = effects(fixedScene);
+    fixedVfx.setQuality(0);
+    for (let i = 0; i < 40; i++) fixedVfx.sync([], [], [], 0.08);
+    fixedVfx.sync([], [], Array(250).fill(normal).flat(), 0.08);
+    const fixedSparks = fixedScene.getObjectByName("combat-particles");
+    assert.equal(fixedSparks.count, Math.floor(780 * 0.75), "adaptive=false must keep full particle budget");
+
+    // 2. adaptive = true MUST throttle particle budget under slow frames without mutating vfxSettings.
+    vfxSettings.adaptive = true;
+    const autoScene = new T.Scene();
+    const autoVfx = effects(autoScene);
+    autoVfx.setQuality(0);
+    for (let i = 0; i < 40; i++) autoVfx.sync([], [], [], 0.08);
+    autoVfx.sync([], [], Array(250).fill(normal).flat(), 0.08);
+    const autoSparks = autoScene.getObjectByName("combat-particles");
+    assert(autoSparks.count < fixedSparks.count * 0.65, `adaptive=true should throttle budget (${autoSparks.count} vs ${fixedSparks.count})`);
+    assert.equal(vfxSettings.particles, 1, "adaptive throttling must never mutate saved preferences");
+    assert.equal(vfxSettings.adaptive, true);
+
+    // 3. particles = 0 hides both combat-particles and env-residuals.
+    vfxSettings.adaptive = false;
+    vfxSettings.particles = 0;
+    const zeroScene = new T.Scene();
+    const zeroVfx = effects(zeroScene);
+    zeroVfx.sync([], [], [2, 0, 5, 5, 0, 0, 2, 0, 3, 1, 6, 6, 0, 0, 2, 0], 1 / 60);
+    assert.equal(zeroScene.getObjectByName("combat-particles").visible, false);
+    assert.equal(zeroScene.getObjectByName("env-residuals").visible, false);
+
+    // 4. ally = 0 hides ally beams, slashes, and lightning bolts while keeping enemy slashes visible.
+    vfxSettings.particles = 1;
+    vfxSettings.ally = 0;
+    vfxSettings.enemy = 1;
+    const visScene = new T.Scene();
+    const visVfx = effects(visScene);
+    visVfx.sync([], [], [
+      11, 7, 1, 1, 5, 1, 0.7, 0, // ally beam
+      12, 5, 1, 1, 1, 0, 2.0, 0, // ally slash
+      1, 3, 1, 1, 3, 3, 0, 0,    // ally bolt
+    ], 1 / 60);
+    const countVisibleShaders = (root) => {
+      let c = 0;
+      root.traverse((o) => {
+        if (o.isMesh && !o.isInstancedMesh && o.visible && o.material?.uniforms?.uColor) c++;
+      });
+      return c;
+    };
+    assert.equal(countVisibleShaders(visScene), 0, "ally=0 must hide ally beam, slash, and bolt");
+    visVfx.sync([], [], [12, 5, 2, 2, 1, 0, 2.0, 1], 1 / 60); // enemy slash
+    assert.equal(countVisibleShaders(visScene), 1, "enemy slash must stay visible when ally=0");
+
+    // 5. ultimate = false suppresses Resonance Burst extra shake, hitstop, and converging streaks.
+    vfxSettings.ally = 1;
+    vfxSettings.ultimate = false;
+    const ultScene = new T.Scene();
+    const ultVfx = effects(ultScene);
+    let ultShakes = 0;
+    ultVfx.sync([], [], [10, 1, 1, 1, 0, 0, 0, 8], 1 / 60, undefined, () => ultShakes++);
+    assert.equal(ultShakes, 0, "ultimate=false must skip Resonance Burst shake");
+    assert.equal(ultScene.getObjectByName("combat-particles").count, 12);
+    // Ensure env-residuals are populated on explosions when particles > 0 and capped at 24.
+    for (let k = 0; k < 30; k++) {
+      ultVfx.sync([], [], [2, k % 8, k, 5, 0, 0, 1.5, 0], 0.01);
+    }
+    const resMesh = ultScene.getObjectByName("env-residuals");
+    assert.equal(resMesh.visible, true);
+    assert(resMesh.count > 0 && resMesh.count <= 24, `residuals count must be capped at 24, got ${resMesh.count}`);
+  } finally {
+    Object.assign(vfxSettings, defaults);
+  }
+
+  console.log("Chinese data coverage (18 skills, 12 passives, 10 meta, 34 relics, 6 relic sets, 6 synergies, 16 spirits, 48 forms, 6 enemy types, reactions) and effects/settings tests passed");
 } finally {
   await vite.close();
 }

@@ -41,6 +41,7 @@ interface ActiveBeam {
   color: string;
   age: number;
   life: number;
+  enemy?: boolean;
 }
 
 interface ActiveSlash {
@@ -52,6 +53,7 @@ interface ActiveSlash {
   age: number;
   life: number;
   dual: boolean;
+  enemy?: boolean;
 }
 
 interface ActiveBolt {
@@ -59,6 +61,18 @@ interface ActiveBolt {
   color: string;
   age: number;
   life: number;
+  enemy?: boolean;
+}
+
+interface GroundResidual {
+  x: number;
+  z: number;
+  radius: number;
+  color: string;
+  elem: number;
+  age: number;
+  life: number;
+  angle: number;
 }
 
 interface FlashLight {
@@ -74,6 +88,7 @@ const HAZARD_CAP = 72;
 const BEAM_CAP = 24;
 const SLASH_CAP = 16;
 const BOLT_CAP = 24;
+const RESIDUAL_CAP = 24;
 const BOLT_SEGS = 10;
 const INK = "#251e38";
 
@@ -654,6 +669,7 @@ export function effects(scene: T.Scene) {
       uniforms: {
         uColor: { value: new T.Color("#88ffe8") },
         uProgress: { value: 0 },
+        uOpacity: { value: 1 },
       },
       vertexShader: `
         varying vec2 vPos;
@@ -665,6 +681,7 @@ export function effects(scene: T.Scene) {
       fragmentShader: `
         uniform vec3 uColor;
         uniform float uProgress;
+        uniform float uOpacity;
         varying vec2 vPos;
         void main() {
           vec2 q = floor(vPos * 14.0) / 14.0;
@@ -675,7 +692,7 @@ export function effects(scene: T.Scene) {
           float edge = smoothstep(0.46, 0.72, r) * (1.0 - smoothstep(0.92, 1.01, r));
           float lead = smoothstep(uProgress - 0.08, uProgress + 0.04, nAng) * edge;
           float fade = 1.0 - uProgress * 0.85;
-          float a = clamp(sweep * edge * 1.15 * fade, 0.0, 1.0);
+          float a = clamp(sweep * edge * 1.15 * fade * uOpacity, 0.0, 1.0);
           if (a < 0.05) discard;
           gl_FragColor = vec4(mix(uColor * 1.4, vec3(1.0, 0.99, 0.92), clamp(lead * 1.3, 0.0, 1.0)), a);
         }
@@ -749,6 +766,88 @@ export function effects(scene: T.Scene) {
     return { mesh, geo, verts, mat };
   });
 
+  // === Lightweight Non-Outlined Environmental Ground Residuals (max 24, <0.55s) ===
+  const resGeo = new T.PlaneGeometry(2, 2);
+  const resModeArr = new Float32Array(RESIDUAL_CAP);
+  const resProgArr = new Float32Array(RESIDUAL_CAP);
+  const resColorArr = new Float32Array(RESIDUAL_CAP * 3);
+  resGeo.setAttribute("aResMode", new T.InstancedBufferAttribute(resModeArr, 1));
+  resGeo.setAttribute("aResProg", new T.InstancedBufferAttribute(resProgArr, 1));
+  resGeo.setAttribute("aResColor", new T.InstancedBufferAttribute(resColorArr, 3));
+  const resMat = new T.ShaderMaterial({
+    vertexShader: `
+      attribute float aResMode;
+      attribute float aResProg;
+      attribute vec3 aResColor;
+      varying vec2 vUv;
+      varying float vMode;
+      varying float vProg;
+      varying vec3 vColor;
+      void main() {
+        vUv = uv;
+        vMode = aResMode;
+        vProg = aResProg;
+        vColor = aResColor;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      varying float vMode;
+      varying float vProg;
+      varying vec3 vColor;
+      void main() {
+        vec2 q = vUv * 2.0 - 1.0;
+        float r = length(q);
+        if (r > 1.0) discard;
+        float a = atan(q.y, q.x);
+        float fade = (1.0 - vProg) * (1.0 - vProg);
+        float mask = 0.0;
+        vec3 col = vColor;
+        if (vMode < 0.5) {
+          // Scorch ember mark (soft fading center)
+          mask = (1.0 - smoothstep(0.0, 0.9, r)) * 0.34;
+          col = mix(vec3(0.08, 0.04, 0.03), vColor, (1.0 - vProg) * 0.55 * (1.0 - smoothstep(0.0, 0.55, r)));
+        } else if (vMode < 1.5) {
+          // Soft water ripple
+          float ring = 0.25 + vProg * 0.65;
+          mask = exp(-pow((r - ring) * 6.5, 2.0)) * 0.3;
+        } else if (vMode < 3.5 && vMode > 2.5) {
+          // Brief electric illumination glow
+          mask = (1.0 - smoothstep(0.0, 0.85, r)) * 0.28;
+        } else if (vMode > 3.5 && vMode < 4.5) {
+          // Subtle rock scuff / crack dust
+          float spoke = smoothstep(0.35, 0.95, abs(sin(a * 3.0))) * (1.0 - smoothstep(0.15, 0.88, r));
+          mask = spoke * 0.28;
+          col = mix(vec3(0.22, 0.18, 0.16), vColor, 0.35);
+        } else if (vMode > 4.5 && vMode < 5.5) {
+          // Wind dust swirl
+          float swirl = smoothstep(0.2, 0.9, sin(a * 2.0 + r * 5.0 - vProg * 8.0)) * (1.0 - smoothstep(0.25, 0.95, r));
+          mask = swirl * 0.22;
+        } else if (vMode > 5.5 && vMode < 6.5) {
+          // Frost rime shimmer
+          float hex = max(abs(q.x), abs(q.x) * 0.5 + abs(q.y) * 0.866);
+          mask = (1.0 - smoothstep(0.15, 0.85, hex)) * 0.3;
+        } else {
+          // Leaf/astral soft blush
+          mask = (1.0 - smoothstep(0.0, 0.85, r)) * 0.24;
+        }
+        float alpha = mask * fade;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const residualMesh = new T.InstancedMesh(resGeo, resMat, RESIDUAL_CAP);
+  residualMesh.name = "env-residuals";
+  residualMesh.frustumCulled = false;
+  residualMesh.renderOrder = 2;
+  residualMesh.count = 0;
+  scene.add(residualMesh);
+
   const lights: FlashLight[] = Array.from({ length: 4 }, () => {
     const light = new T.PointLight(0xffffff, 0, 6.5);
     light.position.set(0, -100, 0);
@@ -770,6 +869,24 @@ export function effects(scene: T.Scene) {
   const activeBeams: ActiveBeam[] = [];
   const activeSlashes: ActiveSlash[] = [];
   const activeBolts: ActiveBolt[] = [];
+  const residuals: GroundResidual[] = [];
+  let residualCursor = 0;
+
+  function addResidual(x: number, z: number, radius: number, elem: number, life = 0.45) {
+    if (prefs.particles <= 0) return;
+    const item: GroundResidual = {
+      x,
+      z,
+      radius: Math.min(2.6, Math.max(0.45, radius)),
+      color: colorFor(elem),
+      elem: Math.floor(elem),
+      age: 0,
+      life,
+      angle: Math.random() * TAU,
+    };
+    if (residuals.length < RESIDUAL_CAP) residuals.push(item);
+    else residuals[residualCursor++ % RESIDUAL_CAP] = item;
+  }
   const mat4 = new T.Matrix4();
   const quat = new T.Quaternion();
   const euler = new T.Euler();
@@ -1004,7 +1121,7 @@ export function effects(scene: T.Scene) {
     }
   }
 
-  function lightning(x1: number, z1: number, x2: number, z2: number, colorHex: string, elem = 3) {
+  function lightning(x1: number, z1: number, x2: number, z2: number, colorHex: string, elem = 3, enemy = false) {
     const dx = x2 - x1;
     const dz = z2 - z1;
     const sky = Math.abs(dz) > 2.0 && Math.abs(dx) < 0.25;
@@ -1018,8 +1135,9 @@ export function effects(scene: T.Scene) {
       pts.push([px, py, pz]);
     }
     if (activeBolts.length >= BOLT_CAP) activeBolts.shift();
-    activeBolts.push({ pts, color: colorHex, age: 0, life: 0.2 });
+    activeBolts.push({ pts, color: colorHex, age: 0, life: 0.2, enemy });
     burst(x2, z2, colorHex, 9, 3.4, 0.16, 0.22, 1.5, 1, 0, elem === 6 ? 7 : 4);
+    addResidual(x2, z2, 0.9, elem, 0.36);
     flashLight(x2, z2, colorHex, 4.8, 0.18);
   }
 
@@ -1031,6 +1149,7 @@ export function effects(scene: T.Scene) {
     radius: number,
     colorHex: string,
     elem: number,
+    enemy = false,
   ) {
     const angle = Math.atan2(dz, dx);
     if (activeSlashes.length >= SLASH_CAP) activeSlashes.shift();
@@ -1043,6 +1162,7 @@ export function effects(scene: T.Scene) {
       age: 0,
       life: 0.28,
       dual: elem === 7, // Gold/Light evolved slash renders twin opposing arcs
+      enemy,
     });
     burst(x + dx * radius * 0.5, z + dz * radius * 0.5, colorHex, 8, 3.6, 0.18, 0.22, 0.8, 1, 0, elemTile(elem));
     flashLight(x + dx * radius * 0.45, z + dz * radius * 0.45, colorHex, 4.4, 0.2);
@@ -1165,7 +1285,7 @@ export function effects(scene: T.Scene) {
         bulletEnemyMesh.setColorAt(ebi, col.set("#fffbe8").multiplyScalar(1.8));
         ebi++;
 
-        if (emitTrail && particles.length < PARTICLE_CAP - 120 && Math.random() < 0.2) {
+        if (emitTrail && particles.length < PARTICLE_CAP - 120 && Math.random() < 0.2 * prefs.trails) {
           addParticle({
             x: bx, y: by - 0.04, z: bz, vx: -vx * 0.08, vy: 0.12, vz: -vz * 0.08,
             size: rad * 0.72, color: "#ff5c8a", age: 0, life: 0.15,
@@ -1211,7 +1331,7 @@ export function effects(scene: T.Scene) {
         else if (isLance) lbi += 2;
         else obi += 2;
 
-        if (emitTrail && age > 0 && particles.length < budget * 0.5) {
+        if (emitTrail && age > 0 && particles.length < budget * 0.5 && Math.random() < prefs.trails) {
           addParticle({
             x: bx - vx * 0.018, y: by - 0.02, z: bz - vz * 0.018,
             vx: -vx * 0.12, vy: 0.18 + Math.random() * 0.25, vz: -vz * 0.12,
@@ -1418,14 +1538,16 @@ export function effects(scene: T.Scene) {
         dissolve(x, z, tint, priority, priority ? 0 : (kills++ % 5) * 0.018);
         priority = false;
       } else if (kind === 1) {
-        lightning(x, z, x2, z2, tint, elem);
+        lightning(x, z, x2, z2, tint, elem, value > 0.5);
       } else if (kind === 2) {
         ringBurst(x, z, radius, "#ff5c47", 22, 2);
         burst(x, z, "#ff8745", 12, 3.8, 0.2, 0.3, 2.2, 1);
+        addResidual(x, z, Math.max(0.8, radius * 0.72), 0, 0.52);
         flashLight(x, z, "#ff683b", 4.8, 0.22);
       } else if (kind === 3) {
         ringBurst(x, z, radius, tint, 20, 2);
         burst(x, z, tint, 16, 4.2, 0.22, 0.36, 2.6, 0, 0, elemTile(elem));
+        addResidual(x, z, Math.max(0.8, radius * 0.65), elem, 0.48);
         flashLight(x, z, tint, 5.8, 0.26);
       } else if (kind === 4) {
         ringBurst(x, z, radius, tint, 26, 2);
@@ -1457,11 +1579,12 @@ export function effects(scene: T.Scene) {
         if (rId >= 1 && rId <= 5) {
           burst(x, z, tint, 9, 4.8, 0.2, 0.24, 2, 1, 0, elemTile(elem));
           burst(x, z, colorFor(x2), 12, 3.8, 0.19, 0.32, 3, 0, 0.075, elemTile(x2));
+          addResidual(x, z, 1.1, elem, 0.42);
           flashLight(x, z, tint, 4.8, 0.22);
           if (onShake) onShake(0.28);
         } else if (rId === 7 || rId === 8) {
           if (rId === 7) ringBurst(x, z, 1.6, tint, 18);
-          else {
+          else if (prefs.ultimate) {
             priority = true;
             requestedHold = Math.max(requestedHold, 0.07);
             for (let j = 0; j < 28; j++) {
@@ -1481,6 +1604,9 @@ export function effects(scene: T.Scene) {
             burst(x, z, "#fff3b8", 18, 4, 0.15, 0.65, 3, 0, 0.21, 14);
             onShake?.(0.58);
             priority = false;
+          } else {
+            // Respect Ultimate Cinematics = Off: skip extra hitstop, camera shake & speed lines.
+            burst(x, z, tint, 12, 5.2, 0.18, 0.28, 2.2, 1, 0, 8);
           }
         } else if (rId === 9) {
           priority = true;
@@ -1506,13 +1632,13 @@ export function effects(scene: T.Scene) {
       } else if (kind === 11) {
         const w = Math.max(0.32, radius);
         if (activeBeams.length >= BEAM_CAP) activeBeams.shift();
-        activeBeams.push({ x1: x, z1: z, x2, z2, width: w, color: tint, age: 0, life: 0.3 });
+        activeBeams.push({ x1: x, z1: z, x2, z2, width: w, color: tint, age: 0, life: 0.3, enemy: value > 0.5 });
         burst(x, z, tint, 6, 2.8, 0.18, 0.2, 1.2, 0, 0, 8);
         burst(x2, z2, tint, 6, 3.2, 0.18, 0.22, 1.4, 1, 0, elemTile(elem));
         flashLight((x + x2) * 0.5, (z + z2) * 0.5, tint, 5.5, 0.24);
         if (onShake) onShake(0.35);
       } else if (kind === 12) {
-        crescentSlash(x, z, x2, z2, Math.max(1.2, radius), tint, elem);
+        crescentSlash(x, z, x2, z2, Math.max(1.2, radius), tint, elem, value > 0.5);
       } else if (kind === 13) {
         const r = Math.max(2.2, radius);
         ringBurst(x, z, r, tint, 36, 2);
@@ -1532,12 +1658,15 @@ export function effects(scene: T.Scene) {
 
     // 4a. Advance scrolling laser beams
     let bActive = 0;
+    let bSlotIdx = 0;
     for (let i = 0; i < activeBeams.length; i++) {
       const bm = activeBeams[i];
       bm.age += step;
       if (bm.age >= bm.life) continue;
       activeBeams[bActive++] = bm;
-      const slot = beamSlots[Math.min(bActive - 1, BEAM_CAP - 1)];
+      const opacity = bm.enemy ? prefs.enemy : prefs.ally;
+      if (opacity <= 0.005 || bSlotIdx >= BEAM_CAP) continue;
+      const slot = beamSlots[bSlotIdx++];
       const t = 1 - bm.age / bm.life;
       const dx = bm.x2 - bm.x1;
       const dz = bm.z2 - bm.z1;
@@ -1549,10 +1678,10 @@ export function effects(scene: T.Scene) {
       slot.mesh.scale.set(len, bm.width * (0.7 + 0.55 * t), 1);
       slot.mat.uniforms.uColor.value.set(bm.color);
       slot.mat.uniforms.uTime.value = animClock;
-      slot.mat.uniforms.uFade.value = t;
+      slot.mat.uniforms.uFade.value = t * opacity;
     }
     activeBeams.length = bActive;
-    for (let i = bActive; i < BEAM_CAP; i++) beamSlots[i].mesh.visible = false;
+    for (let i = bSlotIdx; i < BEAM_CAP; i++) beamSlots[i].mesh.visible = false;
 
     // 4b. Advance curved crescent slash arcs
     let sActive = 0;
@@ -1562,6 +1691,8 @@ export function effects(scene: T.Scene) {
       sl.age += step;
       if (sl.age >= sl.life) continue;
       activeSlashes[sActive++] = sl;
+      const opacity = sl.enemy ? prefs.enemy : prefs.ally;
+      if (opacity <= 0.005) continue;
       const p = sl.age / sl.life;
       const passes = sl.dual ? [0, Math.PI] : [0];
       for (const off of passes) {
@@ -1573,6 +1704,7 @@ export function effects(scene: T.Scene) {
         slot.mesh.scale.setScalar(sl.radius * (0.85 + p * 0.25));
         slot.mat.uniforms.uColor.value.set(sl.color);
         slot.mat.uniforms.uProgress.value = p;
+        slot.mat.uniforms.uOpacity.value = opacity;
       }
     }
     activeSlashes.length = sActive;
@@ -1580,12 +1712,15 @@ export function effects(scene: T.Scene) {
 
     // 4c. Advance connected jagged lightning strips
     let lActive = 0;
+    let lSlotIdx = 0;
     for (let i = 0; i < activeBolts.length; i++) {
       const bl = activeBolts[i];
       bl.age += step;
       if (bl.age >= bl.life) continue;
       activeBolts[lActive++] = bl;
-      const slot = boltSlots[Math.min(lActive - 1, BOLT_CAP - 1)];
+      const opacity = bl.enemy ? prefs.enemy : prefs.ally;
+      if (opacity <= 0.005 || lSlotIdx >= BOLT_CAP) continue;
+      const slot = boltSlots[lSlotIdx++];
       const fade = 1 - bl.age / bl.life;
       const hw = 0.2 * (0.65 + 0.55 * fade);
       for (let k = 0; k <= BOLT_SEGS; k++) {
@@ -1607,11 +1742,45 @@ export function effects(scene: T.Scene) {
       }
       (slot.geo.attributes.position as T.BufferAttribute).needsUpdate = true;
       slot.mat.uniforms.uColor.value.set(bl.color);
-      slot.mat.uniforms.uFade.value = fade;
+      slot.mat.uniforms.uFade.value = fade * opacity;
       slot.mesh.visible = true;
     }
     activeBolts.length = lActive;
-    for (let i = lActive; i < BOLT_CAP; i++) boltSlots[i].mesh.visible = false;
+    for (let i = lSlotIdx; i < BOLT_CAP; i++) boltSlots[i].mesh.visible = false;
+
+    // 4d. Advance capped non-outlined environmental ground residuals
+    let rWrite = 0;
+    const resModeAttr = resGeo.attributes.aResMode as T.InstancedBufferAttribute;
+    const resProgAttr = resGeo.attributes.aResProg as T.InstancedBufferAttribute;
+    const resColorAttr = resGeo.attributes.aResColor as T.InstancedBufferAttribute;
+    for (let i = 0; i < residuals.length; i++) {
+      const res = residuals[i];
+      res.age += step;
+      if (res.age >= res.life) continue;
+      residuals[rWrite] = res;
+      const p = res.age / res.life;
+      euler.set(-Math.PI / 2, 0, res.angle);
+      quat.setFromEuler(euler);
+      const sc = res.radius * (res.elem === 1 ? 0.75 + p * 0.55 : 1.0);
+      mat4.compose(pos.set(res.x, 0.032, res.z), quat, scale.set(sc, sc, 1));
+      residualMesh.setMatrixAt(rWrite, mat4);
+      resModeArr[rWrite] = res.elem;
+      resProgArr[rWrite] = p;
+      col.set(res.color);
+      resColorArr[rWrite * 3] = col.r;
+      resColorArr[rWrite * 3 + 1] = col.g;
+      resColorArr[rWrite * 3 + 2] = col.b;
+      rWrite++;
+    }
+    residuals.length = rWrite;
+    residualMesh.count = rWrite;
+    residualMesh.visible = rWrite > 0 && prefs.particles > 0;
+    if (residualMesh.visible) {
+      residualMesh.instanceMatrix.needsUpdate = true;
+      resModeAttr.needsUpdate = true;
+      resProgAttr.needsUpdate = true;
+      resColorAttr.needsUpdate = true;
+    }
 
     // 5. Advance and render pixel-atlas particles
     // Freeze only the visual layer. Input, bullets and telegraphs stay live.
@@ -1664,7 +1833,7 @@ export function effects(scene: T.Scene) {
     }
     particles.length = write;
     particleMesh.count = visible;
-    particleMesh.visible = visible > 0 && prefs.particles>0;
+    particleMesh.visible = visible > 0 && prefs.particles > 0;
     particleMesh.instanceMatrix.needsUpdate = true;
     tileAttr.needsUpdate = true;
     tintAttr.needsUpdate = true;
