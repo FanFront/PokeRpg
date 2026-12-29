@@ -254,6 +254,7 @@ impl Engine {
     }
 
     pub fn send(&mut self, c: Command) -> Vec<String> {
+        self.world.run.fx.clear();
         let ev = self.world.act(c);
         self.pack();
         ev

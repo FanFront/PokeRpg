@@ -613,6 +613,27 @@ mod tests {
     }
 
     #[test]
+    fn impact_events_distinguish_direct_damage_dots_and_deaths() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        g.run.enemies.clear();
+        g.spawn_enemy_at(4, g.x + 2.5, g.y, false, false, false);
+        g.run.enemies[0].hp = 400.0;
+        g.run.fx.clear();
+        g.apply_enemy_damage(0, 10.0, 0, false);
+        let hit = g.run.fx.iter().find(|f| f.kind == 0).unwrap();
+        let popup = g.run.fx.iter().find(|f| f.kind == 9).unwrap();
+        assert_eq!(hit.value, popup.radius);
+        assert_eq!((hit.x2, hit.y2), (2.5, 0.0));
+        g.run.fx.clear();
+        g.apply_enemy_damage(0, 10.0, 0, true);
+        assert!(!g.run.fx.iter().any(|f| f.kind == 0));
+        g.run.enemies[0].hp = 0.0;
+        g.cleanup_dead_enemies(&mut vec![]);
+        assert_eq!(g.run.fx.iter().filter(|f| f.kind == 14).count(), 1);
+    }
+
+    #[test]
     fn elemental_reactions_graze_perfect_dash_and_ultimate() {
         let mut g = start_with_starter(0);
         g.act(EnterWild);

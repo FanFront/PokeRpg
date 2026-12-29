@@ -158,6 +158,61 @@ try {
       }
     }
   }
+  // Render independently of popup callbacks and keep hostile projectiles above sparks.
+  const arena = new T.Scene();
+  const vfx = effects(arena);
+  vfx.setQuality(0);
+  const sparks = arena.getObjectByName("combat-particles");
+  const normal = [0, 0, 1, 1, 1, 0, 0.45, 0];
+  const crit = [...normal.slice(0, 7), 1];
+  const breakFx = [10, 7, 1, 1, 0, 0, 0, 9];
+  const render = (events = [], dt = 1 / 60) => vfx.sync([], [], events, dt);
+  const drain = () => {
+    for (let i = 0; i < 75; i++) render();
+    assert.equal(sparks.count, 0);
+  };
+  for (let elem = 0; elem < 8; elem++) {
+    render([0, elem, ...normal.slice(2)]);
+    assert.equal(sparks.count, 6);
+    drain();
+  }
+  render(crit);
+  assert(sparks.count > 6);
+  const initial = sparks.instanceMatrix.array.slice(0, 16);
+  vfx.sync(bullets.slice(-9), [], [], 1 / 60);
+  assert.deepEqual(sparks.instanceMatrix.array.slice(0, 16), initial);
+  assert(
+    arena.children.some(
+      (m) => m.isInstancedMesh && m.count === 2 && m.renderOrder > sparks.renderOrder,
+    ),
+  );
+  for (let i = 0; i < 6; i++) render(crit);
+  assert.notDeepEqual(sparks.instanceMatrix.array.slice(0, 16), initial);
+  drain();
+  // A break wins over simultaneous crits, regardless of event order.
+  for (const events of [[...crit, ...crit, ...breakFx], [...breakFx, ...crit, ...crit]]) {
+    render(events);
+    const first = sparks.instanceMatrix.array.slice(0, 16);
+    render([], 0.05);
+    assert.deepEqual(sparks.instanceMatrix.array.slice(0, 16), first);
+    render([], 0.015);
+    assert.notDeepEqual(sparks.instanceMatrix.array.slice(0, 16), first);
+    drain();
+  }
+  render(Array(250).fill(normal).flat());
+  const busy = sparks.count;
+  render(breakFx);
+  assert(sparks.count > busy && sparks.count <= 780);
+  drain();
+  render([10, 1, 1, 1, 0, 0, 0, 8]);
+  assert.equal(sparks.count, 28);
+  for (let i = 0; i < 15; i++) render();
+  assert(sparks.count > 28);
+  drain();
+  render([14, 5, 1, 1, 0, 0, 2.2, 1]);
+  assert(sparks.count > 40);
+  drain();
+
   assert.equal(damagePopups, 1);
   assert.equal(reactionPopups, 10);
   assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
