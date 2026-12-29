@@ -169,7 +169,7 @@ pub struct DropItem {
 pub struct FxEvent {
     /// 0=HitSparks, 1=Lightning, 2=SlashArc, 3=Explosion, 4=NovaRing,
     /// 5=EggPickup, 6=SpiritSwap, 7=LevelUp, 8=PickupSparkle, 9=DamageNumber,
-    /// 10=Reaction/Graze/Dash/Ult Callout, 11=Beam, 12=CrescentSlash, 13=BossShockwave
+    /// 10=Reaction/Graze/Dash/Ult Callout, 11=Beam, 12=CrescentSlash, 13=BossShockwave, 14=EnemyDeath
     pub kind: u8,
     pub element: usize,
     pub x: f32,
@@ -4351,31 +4351,37 @@ curve: 0.0,
         let crit_mult = stats.crit_mult + (if is_broken && has_rel3 { 0.45 } else { 0.0 });
         let crit = !is_dot && randf(&mut self.seed) < crit_chance.min(0.98);
         let dmg = (raw * mult * break_mult * hunter_mult * burn_mult * if crit { crit_mult } else { 1.0 }).max(1.0);
-        let (ex, ey, react_id) = {
+        let (ex, ey, react_id, partner) = {
             let e = &mut self.run.enemies[ei];
             e.hp = (e.hp - dmg).max(0.0);
             e.hit_flash = 1.0;
 
             let mut react = 0u8;
+            let mut partner = 0;
             if !is_dot && e.reaction_cd <= 0.0 {
                 if (elem == 0 && e.wet_t > 0.0) || (elem == 1 && e.burn_t > 0.0) {
                     react = 1; // Vaporize
+                    partner = 1 - elem;
                     e.wet_t = 0.0;
                     e.burn_t = 0.0;
                 } else if (elem == 0 && e.shock_t > 0.0) || (elem == 3 && e.burn_t > 0.0) {
                     react = 2; // Overload
+                    partner = 3 - elem;
                     e.shock_t = 0.0;
                     e.burn_t = 0.0;
                 } else if (elem == 1 && e.shock_t > 0.0) || (elem == 3 && e.wet_t > 0.0) {
                     react = 3; // Electro-Charge
+                    partner = 4 - elem;
                     e.shock_t = 0.0;
                     e.wet_t = 0.0;
                 } else if elem == 2 && (e.wet_t > 0.0 || e.shock_t > 0.0) {
                     react = 4; // Bloom
+                    partner = if e.wet_t > 0.0 { 1 } else { 3 };
                     e.wet_t = 0.0;
                     e.shock_t = 0.0;
                 } else if (elem == 4 || elem == 0) && (e.freeze_t > 0.0 || e.chill_t > 0.0) {
                     react = 5; // Shatter
+                    partner = 6;
                     e.freeze_t = 0.0;
                     e.chill_t = 0.0;
                     e.chill_stacks = 0;
@@ -4395,7 +4401,7 @@ curve: 0.0,
                     _ => {}
                 }
             }
-            (e.x, e.y, react)
+            (e.x, e.y, react, partner)
         };
 
         // Strip 1 Break shield on weakness hit (respects ICD)
@@ -4428,8 +4434,11 @@ curve: 0.0,
                 element: elem,
                 x: ex,
                 y: ey,
+                // Outward impact direction and flags share the existing FX stride.
+                x2: ex - self.x,
+                y2: ey - self.y,
                 radius: 0.45,
-                ..Default::default()
+                value: flags,
             });
         }
 
@@ -4484,6 +4493,7 @@ curve: 0.0,
                 element: elem,
                 x: ex,
                 y: ey,
+                x2: partner as f32, // Secondary element for the reaction afterglow
                 value: react_id as f32,
                 ..Default::default()
             });
@@ -4776,7 +4786,8 @@ curve: 0.0,
                 }
             }
             self.run.fx.push(FxEvent {
-                kind: 3,
+                kind: 14, // Enemy disintegration
+                value: if e.boss { 1.0 } else { 0.0 },
                 element: data().species[e.species].kind,
                 x: e.x,
                 y: e.y,

@@ -431,9 +431,17 @@ function back() {
   open(panel ? "" : "Menu");
 }
 
+// Commands run between ticks. Copy their transient events before tick clears them.
+const commandFx: number[] = [];
+const emptyFx = new Float32Array(0);
+
 function send(c: Command) {
   const before = hud;
   const events = core.send(c);
+  if (core.fx_len()) {
+    const fx = new Float32Array(wasm.memory.buffer, core.fx_ptr(), core.fx_len());
+    for (const n of fx) commandFx.push(n);
+  }
   hud = readHud();
   if (events[0] === "Choose") {
     return open("Choose a companion");
@@ -583,6 +591,14 @@ const view = world(
     const beforeWon = hud.won;
     const events = paused ? [] : core.tick(dt, mx, my, dash);
     const bufs = getBuffers();
+    if (paused) bufs.fx = emptyFx;
+    if (commandFx.length) {
+      const combined = new Float32Array(commandFx.length + bufs.fx.length);
+      combined.set(commandFx);
+      combined.set(bufs.fx, commandFx.length);
+      commandFx.length = 0;
+      bufs.fx = combined;
+    }
 
     const now = performance.now();
     if (events.length || bufs.player[14] > 0.5 || now - lastHudPush > 90) {

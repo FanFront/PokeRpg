@@ -26,7 +26,8 @@ interface Particle {
   spin: number;
   gravity: number;
   drag: number;
-  shape: number; // 0 = square/spark, 1 = streak, 2 = ring-mote
+  brightness?: number;
+  shape: number; // 0 = square/spark, 1 = streak, 2 = ring-mote, 3 = ray, 4 = leaf
 }
 
 interface ActiveBeam {
@@ -84,8 +85,9 @@ export function effects(scene: T.Scene) {
     toneMapped: false,
   });
   const particleMesh = new T.InstancedMesh(quadGeo, particleMat, PARTICLE_CAP);
+  particleMesh.name = "combat-particles";
   particleMesh.frustumCulled = false;
-  particleMesh.renderOrder = 14;
+  particleMesh.renderOrder = 9;
   particleMesh.count = 0;
   scene.add(particleMesh);
 
@@ -271,11 +273,161 @@ export function effects(scene: T.Scene) {
   let animClock = 0;
   let trailFrame = 0;
 
+  // Reserve the last quarter of the pool for crits, breaks and finishers.
+  let qualityCap = PARTICLE_CAP;
+  let budget = PARTICLE_CAP;
+  let frameTime = 1 / 60;
+  let priority = false;
+  let hold = 0;
+  let cooldown = 0;
+  let lastHold = 0;
+
+  function setQuality(q: number) {
+    qualityCap = q <= 0 ? 780 : q === 1 ? 1700 : PARTICLE_CAP;
+    budget = qualityCap;
+  }
+
   function addParticle(p: Particle) {
-    if (particles.length >= PARTICLE_CAP) {
-      particles.shift();
-    }
+    if (particles.length >= (priority ? budget : budget * 0.75)) return;
     particles.push(p);
+  }
+
+  function cross(x: number, z: number, tint: string, size: number, delay = 0) {
+    for (let i = 0; i < 4; i++) {
+      addParticle({
+        x,
+        y: 0.76,
+        z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        drag: 0,
+        gravity: 0,
+        angle: ((i % 2) * Math.PI) / 2 + 0.18,
+        spin: 0,
+        color: i < 2 ? tint : "#fffdea",
+        size: size * (i < 2 ? 1 : 0.7),
+        age: -delay,
+        life: i < 2 ? 0.14 : 0.105,
+        shape: 3,
+      });
+    }
+  }
+
+  function impact(x: number, z: number, dx: number, dz: number, elem: number, flags: number) {
+    if (particles.length >= budget * (priority ? 1 : 0.75)) return;
+    const tint = colorFor(elem);
+    const crit = (flags & 1) !== 0;
+    const heading = Math.atan2(dz, dx);
+    if (crit) {
+      cross(x, z, "#ffab38", 0.42);
+      burst(x, z, "#ffda69", 10, 6.8, 0.16, 0.2, 2, 1);
+    }
+    if (flags & 2) ringBurst(x, z, 0.92, tint, 12);
+    // Element IDs follow vale.json. Keep silhouettes distinct even in monochrome.
+    const count = crit ? 9 : 6;
+    for (let i = 0; i < count; i++) {
+      const a = heading + (Math.random() - 0.5) * 1.9;
+      const speed = 2 + Math.random() * 3;
+      const p: Particle = {
+        x,
+        y: 0.56,
+        z,
+        vx: Math.cos(a) * speed,
+        vz: Math.sin(a) * speed,
+        vy: Math.random() * 2,
+        size: 0.09 + Math.random() * 0.065,
+        color: i % 3 ? tint : "#fffad9",
+        angle: -a,
+        spin: 0,
+        gravity: 5,
+        drag: 3,
+        age: 0,
+        life: 0.19 + Math.random() * 0.12,
+        shape: 1,
+      };
+      switch (elem) {
+        case 0: // embers accelerate upwards
+          p.gravity = -9;
+          p.drag = 6;
+          p.shape = i % 2;
+          break;
+        case 1: // droplets
+          p.vy += 1.6;
+          p.gravity = 25;
+          p.life = 0.34;
+          p.shape = 0;
+          break;
+        case 2: // tumbling leaves
+          p.spin = i % 2 ? 10 : -10;
+          p.life = 0.39;
+          p.shape = 4;
+          break;
+        case 3: // forked electric strokes
+          p.angle += i % 2 ? 0.85 : -0.85;
+          p.life = 0.15;
+          p.size *= 1.4;
+          break;
+        case 4: // heavy chips
+          p.gravity = 22;
+          p.spin = 5;
+          p.size *= 1.35;
+          p.shape = 0;
+          break;
+        case 5: // sweeping wind
+          p.vx *= 1.6;
+          p.vz *= 1.6;
+          p.spin = 3;
+          p.shape = 3;
+          break;
+        case 6: // upright slivers
+          p.angle = Math.PI / 2 + (Math.random() - 0.5);
+          p.vy += 2;
+          p.gravity = 17;
+          break;
+        case 7:
+          p.vy += 1;
+          p.angle = Math.PI / 4;
+          p.shape = 0;
+          break;
+      }
+      addParticle(p);
+    }
+  }
+
+  function dissolve(x: number, z: number, tint: string, boss: boolean, delay: number) {
+    if (!boss && particles.length >= budget * 0.75) return;
+    const n = boss ? 9 : 5;
+    const pitch = boss ? 0.21 : 0.17;
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) {
+        const dx = col - (n - 1) / 2;
+        if (Math.hypot(dx, row - (n - 1) / 2) > n / 2) continue;
+        addParticle({
+          x: x + dx * pitch,
+          y: 0.18 + row * pitch,
+          z,
+          vx: dx * (0.6 + Math.random()),
+          vy: 1 + 3 * Math.random(),
+          vz: Math.random() - 0.5,
+          color: (row + col) % 4 ? tint : "#fff8da",
+          size: pitch * 0.86,
+          shape: 0,
+          brightness: 0.65,
+          angle: 0,
+          spin: dx,
+          drag: 2,
+          gravity: 6,
+          age: -delay - row * 0.012,
+          life: 0.24 + Math.random() * 0.18,
+        });
+      }
+    }
+    if (boss) {
+      ringBurst(x, z, 3.4, "#ffdc72", 42);
+      cross(x, z, tint, 0.72, 0.12);
+      burst(x, z, "#ffdd89", 30, 7, 0.19, 0.45, 4, 1, 0.13);
+    }
   }
 
   function burst(
@@ -288,6 +440,7 @@ export function effects(scene: T.Scene) {
     life: number,
     up = 2.0,
     shape = 0,
+    delay = 0,
   ) {
     for (let i = 0; i < count; i++) {
       const a = (i * TAU) / count + Math.random() * 0.4;
@@ -301,7 +454,7 @@ export function effects(scene: T.Scene) {
         vz: Math.sin(a) * spd,
         size: size * (0.7 + Math.random() * 0.6),
         color: i % 4 === 0 ? "#fff8d2" : colorHex,
-        age: 0,
+        age: -delay,
         life: life * (0.7 + Math.random() * 0.5),
         angle: shape === 1 ? -a : a,
         spin: shape === 1 ? 0 : (Math.random() - 0.5) * 8,
@@ -547,7 +700,12 @@ export function effects(scene: T.Scene) {
     const step = Math.min(Math.max(dt, 0), 0.1);
     animClock += step;
     trailFrame++;
-    const emitTrail = trailFrame % 3 === 0;
+    frameTime += (step - frameTime) * 0.06;
+    budget = Math.round(qualityCap * Math.min(1, 0.024 / Math.max(0.016, frameTime)));
+    const emitTrail = trailFrame % (frameTime > 0.028 ? 4 : 2) === 0 && particles.length < budget * 0.5;
+    cooldown = Math.max(0, cooldown - step);
+    let requestedHold = 0;
+    let kills = 0;
 
     // 1. Update bullets + shadows split into orb / blade / lance instanced layers
     let obi = 0;
@@ -636,11 +794,11 @@ export function effects(scene: T.Scene) {
         else obi += 2;
 
         // Throttled pixel trails for fireballs, wisps, boomerangs, ice shards
-        if (emitTrail && particles.length < PARTICLE_CAP - 100 && (style === 6 || style === 4 || style === 5 || (style === 0 && elem === 0))) {
+        if (emitTrail && age > 0 && particles.length < budget * 0.5) {
           addParticle({
-            x: bx + (Math.random() - 0.5) * 0.12,
+            x: bx - vx * 0.018,
             y: by - 0.02,
-            z: bz + (Math.random() - 0.5) * 0.12,
+            z: bz - vz * 0.018,
             vx: -vx * 0.12,
             vy: 0.18 + Math.random() * 0.25,
             vz: -vz * 0.12,
@@ -652,7 +810,8 @@ export function effects(scene: T.Scene) {
             spin: 0,
             gravity: 0,
             drag: 2.2,
-            shape: style === 5 ? 1 : 0,
+            shape: style === 4 ? 4 : 1,
+            brightness: 0.8,
           });
         }
       }
@@ -869,7 +1028,21 @@ export function effects(scene: T.Scene) {
       const value = fx[i + 7];
       const tint = colorFor(elem);
       if (kind === 0) {
-        burst(x, z, tint, 7, 3.2, 0.13, 0.23, 1.6, 1);
+        priority = (value & 1) !== 0;
+        if (priority) {
+          requestedHold = Math.max(requestedHold, 0.03);
+          onShake?.(0.24);
+        }
+        impact(x, z, x2, z2, elem, value);
+        priority = false;
+      } else if (kind === 14) {
+        priority = value === 1;
+        if (priority) {
+          requestedHold = 0.09;
+          onShake?.(0.76);
+        }
+        dissolve(x, z, tint, priority, priority ? 0 : (kills++ % 5) * 0.018);
+        priority = false;
       } else if (kind === 1) {
         lightning(x, z, x2, z2, tint);
       } else if (kind === 2) {
@@ -908,18 +1081,53 @@ export function effects(scene: T.Scene) {
       } else if (kind === 10) {
         const rId = Math.round(value);
         if (rId >= 1 && rId <= 5) {
-          burst(x, z, tint, 14, 4.0, 0.17, 0.36, 3.0, 1);
+          burst(x, z, tint, 9, 4.8, 0.16, 0.24, 2, 1);
+          burst(x, z, colorFor(x2), 12, 3.8, 0.15, 0.32, 3, 0, 0.075);
           flashLight(x, z, tint, 4.8, 0.22);
           if (onShake) onShake(0.28);
         } else if (rId === 7 || rId === 8) {
-          ringBurst(x, z, rId === 8 ? 3.4 : 1.6, tint, rId === 8 ? 36 : 18, 2);
-          if (rId === 8 && onShake) onShake(0.65);
+          if (rId === 7) ringBurst(x, z, 1.6, tint, 18);
+          else {
+            priority = true;
+            requestedHold = Math.max(requestedHold, 0.07);
+            for (let j = 0; j < 28; j++) {
+              const angle = (TAU * j) / 28;
+              const dx = Math.cos(angle) * 2.6,
+                dz = Math.sin(angle) * 2.6;
+              addParticle({
+                x: x + dx,
+                y: 0.68,
+                z: z + dz,
+                vx: -dx / 0.14,
+                vy: 0,
+                vz: -dz / 0.14,
+                age: 0,
+                life: 0.14,
+                angle: -angle,
+                spin: 0,
+                gravity: 0,
+                drag: 0,
+                shape: 1,
+                size: 0.17,
+                color: j % 2 ? tint : "#fff6d2",
+              });
+            }
+            cross(x, z, tint, 0.75, 0.13);
+            burst(x, z, tint, 36, 8, 0.19, 0.42, 3, 1, 0.14);
+            burst(x, z, "#fff3b8", 18, 4, 0.12, 0.65, 3, 0, 0.21);
+            onShake?.(0.58);
+            priority = false;
+          }
         } else if (rId === 9) {
-          // BREAK! golden shatter burst
+          priority = true;
+          requestedHold = Math.max(requestedHold, 0.055);
+          ringBurst(x, z, 2.1, "#fffad2", 25);
+          burst(x, z, "#ffb636", 20, 5.5, 0.24, 0.42, 4.5, 0, 0.05);
           ringBurst(x, z, 4.2, "#ffe575", 42, 2);
           burst(x, z, "#fff6c4", 28, 5.2, 0.22, 0.5, 3.4, 1);
           flashLight(x, z, "#ffe275", 7.2, 0.4);
-          if (onShake) onShake(0.72);
+          onShake?.(0.62);
+          priority = false;
         } else if (rId === 10) {
           // Assist Burst! bright elemental shockwave
           ringBurst(x, z, 3.8, tint, 36, 2);
@@ -955,17 +1163,7 @@ export function effects(scene: T.Scene) {
         const segs = 10;
         for (let s = 0; s <= segs; s++) {
           const f = s / segs;
-          burst(
-            x + (x2 - x) * f,
-            z + (z2 - z) * f,
-            tint,
-            2,
-            2.4,
-            0.14,
-            0.2,
-            1.4,
-            1,
-          );
+          burst(x + (x2 - x) * f, z + (z2 - z) * f, tint, 2, 2.4, 0.14, 0.2, 1.4, 1);
         }
         flashLight((x + x2) * 0.5, (z + z2) * 0.5, tint, 5.5, 0.24);
         if (onShake) onShake(0.35);
@@ -1032,33 +1230,51 @@ export function effects(scene: T.Scene) {
     }
 
     // 5. Advance and render particles
+    // Freeze only the visual layer. Input, bullets and telegraphs stay live.
+    const motion = Math.max(0, step - hold);
+    hold = Math.max(0, hold - step);
+    if (requestedHold && (cooldown === 0 || requestedHold > lastHold)) {
+      hold = Math.max(hold, requestedHold);
+      lastHold = requestedHold;
+      cooldown = 0.28;
+    }
+    let visible = 0;
     let write = 0;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
-      p.age += step;
+      p.age += motion;
+      if (p.age < 0) {
+        particles[write++] = p;
+        continue;
+      }
+      const delta = Math.min(motion, p.age);
       if (p.age >= p.life) continue;
-      const damp = p.drag > 0 ? Math.exp(-p.drag * step) : 1;
+      const damp = p.drag > 0 ? Math.exp(-p.drag * delta) : 1;
       p.vx *= damp;
       p.vz *= damp;
-      p.vy -= p.gravity * step;
-      p.x += p.vx * step;
-      p.y = Math.max(0.08, p.y + p.vy * step);
-      p.z += p.vz * step;
-      p.angle += p.spin * step;
+      p.vy -= p.gravity * delta;
+      p.x += p.vx * delta;
+      p.y = Math.max(0.08, p.y + p.vy * delta);
+      p.z += p.vz * delta;
+      p.angle += p.spin * delta;
       const t = 1 - p.age / p.life;
-      const s = p.size * (p.shape === 2 ? 0.65 + (1 - t) * 0.75 : 0.35 + 0.65 * t);
-      const sx = p.shape === 1 ? s * 2.4 : s;
-      const sy = p.shape === 1 ? s * 0.52 : s;
+      const s = p.size * (p.shape === 2 ? 0.65 + (1 - t) * 0.75 : 0.12 + 0.88 * t);
+      const sx = p.shape === 3 ? s * 6 : p.shape === 1 ? s * 2.4 : p.shape === 4 ? s * 1.6 : s;
+      const sy = p.shape === 3 ? s * 0.31 : p.shape === 1 ? s * 0.52 : s;
       euler.set(-0.28, 0, p.angle);
       quat.setFromEuler(euler);
       mat4.compose(pos.set(p.x, p.y, p.z), quat, scale.set(sx, sy, 1));
-      particleMesh.setMatrixAt(write, mat4);
-      particleMesh.setColorAt(write, col.set(p.color).multiplyScalar(1.38 * t + 0.32));
+      particleMesh.setMatrixAt(visible, mat4);
+      particleMesh.setColorAt(
+        visible,
+        col.set(p.color).multiplyScalar((p.brightness ?? 1) * (1.38 * t + 0.32)),
+      );
+      visible++;
       particles[write++] = p;
     }
     particles.length = write;
-    particleMesh.count = write;
-    particleMesh.visible = write > 0;
+    particleMesh.count = visible;
+    particleMesh.visible = visible > 0;
     particleMesh.instanceMatrix.needsUpdate = true;
     if (particleMesh.instanceColor) particleMesh.instanceColor.needsUpdate = true;
 
@@ -1076,5 +1292,5 @@ export function effects(scene: T.Scene) {
     }
   }
 
-  return { sync, emitAmbient };
+  return { sync, emitAmbient, setQuality };
 }

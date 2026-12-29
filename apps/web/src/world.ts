@@ -596,6 +596,7 @@ export function world(
 
   function quality(n: number) {
     q = n;
+    fxDirector.setQuality(n);
     renderer.shadowMap.enabled = n > 0;
     renderer.shadowMap.type = n === 2 ? T.PCFSoftShadowMap : T.PCFShadowMap;
     sun.shadow.map?.dispose();
@@ -650,7 +651,7 @@ export function world(
   let statusCd = 0;
 
   function addTrauma(amount: number) {
-    trauma = Math.min(1, trauma + amount);
+    trauma = Math.max(trauma, Math.min(0.8, amount));
   }
 
   function tick(t: number) {
