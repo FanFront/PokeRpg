@@ -134,7 +134,9 @@ function batch(
       r = 0,
       half = 0,
     ) {
-      if (mesh.count >= capacity || opacity <= 0.001) return;
+      if (mesh.count >= capacity) return;
+      if (tile >= 0 && opacity <= 0.001) return;
+      if (tile < 0 && tile > -0.001) return;
       const i = mesh.count++;
       const c = Math.cos(a);
       const s = Math.sin(a);
@@ -531,6 +533,9 @@ export function moveRenderer() {
     }
 
     if (hit && progress > 0.35) return;
+    const debug = uniforms.debugHitboxes.value > 0.5;
+    const effectiveOutline = debug ? Math.max(outlineOpacity, 0.01) : outlineOpacity;
+    if (effectiveOutline <= 0.005) return;
     const outline = enemy ? (isBoss ? bossDanger : danger) : friendly;
     const pad = 0.24;
     outline.add(
@@ -539,8 +544,8 @@ export function moveRenderer() {
       2 * (half + r + pad),
       2 * (r + pad),
       a,
-      -outlineOpacity,
-      enemy ? (isBoss ? 2 : 1) : 0,
+      -effectiveOutline,
+      enemy ? (isBoss ? 2 : 1) : -1,
       stage === 0 ? progress : -1,
       sector ? v : 0,
       r,
