@@ -45,7 +45,7 @@ pnpm tauri android build --ci --apk --debug --target aarch64
 pnpm tauri build
 ```
 
-The Android initializer patches the generated project for immersive landscape. The GitHub build workflow targets web assets and an ARM64 debug APK. Debug signing is for testing only. Production signing and store publication are separate.
+The Android initializer patches the generated project for immersive landscape. Branch builds upload web assets and an ARM64 debug APK to GitHub Actions. Store publication is separate.
 
 ## Architecture and status
 
@@ -54,3 +54,20 @@ The Android initializer patches the generated project for immersive landscape. T
 - **apps/web** uses React 19 for menus and an independent Three.js loop with instanced scenery, pixel art, day/night lighting, bloom, tilt-shift and camera transitions. IndexedDB backs browser saves. **apps/tauri** uses the same web build with native file storage and haptics.
 
 This is the scoped v0.1 slice. It includes early resonance, status effects, field guide and storage. It uses custom tile grids and procedural art. It does not yet include editor import, full asset packing, depth-based bokeh, the expanded evolution and ability systems, later regions, localization, multiplayer or store releases. Physical Android performance, lifecycle and signing still require device validation.
+
+## Publish an Android APK
+
+Push a version tag on the commit you want to distribute. For example, run `git tag v0.1.0-beta.2` and `git push origin v0.1.0-beta.2`. A manual Actions run on an existing version tag also works. Branch pushes only produce CI artifacts.
+
+The workflow runs the tests and builds an ARM64 release APK. A separate job aligns, signs and verifies the APK, then attaches it and its SHA-256 checksum to [GitHub Releases](https://github.com/FanFront/PokeRpg/releases). Download the signed APK from the release page. The intermediate Actions artifact is for the signing job. Use a new tag for each release. Bump the Android app version before shipping updates.
+
+For a consistent signing identity across updates, configure all four repository Actions secrets before tagging.
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded Android signing keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Signing key alias |
+| `ANDROID_KEY_PASSWORD` | Signing key password |
+
+Keep the keystore backed up outside the repository. If all four secrets are absent, CI creates a temporary key and marks the release as a **prerelease**. Such builds may require uninstalling a previous build. Export saves first. Incomplete signing configuration fails the job. Tags with a hyphen also publish as prereleases. Existing releases are never overwritten.
