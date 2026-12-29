@@ -7,7 +7,7 @@ const b = await chromium.launch({
 try {
   const p = await b.newPage({
     viewport: { width: 800, height: 500 },
-    deviceScaleFactor: 0.75,
+    deviceScaleFactor: 0.65,
   });
   const errors = [];
   p.on("pageerror", (e) => {
@@ -44,7 +44,9 @@ try {
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.context().setOffline(true);
   await p.reload();
-  await p.locator(".battle").waitFor();
+  await p.locator(".battle, h1").first().waitFor();
+  console.log("Restored", await p.locator("body").innerText());
+  assert.equal(await p.locator(".battle").count(), 1);
   await p.setViewportSize({ width: 390, height: 760 });
   await shot("phone");
   await p.setViewportSize({ width: 800, height: 500 });

@@ -127,6 +127,8 @@ async function send(c: Command) {
   clearTimeout(timer);
   if (before.foe || after.foe) {
     busy = true;
+    // Persist the authoritative turn while the previous state is being animated.
+    const checkpoint = save();
     // Keep the pre-turn scene visible until every hit has landed, including KOs.
     g = before.foe ? before : after;
     if (before.foe && typeof c === "object" && "Switch" in c && cues.length) {
@@ -168,18 +170,18 @@ async function send(c: Command) {
         await sleep(940 / speed);
       }
     }
+    await checkpoint;
     g = after;
     busy = false;
     note = "";
     render();
+    return;
   } else {
     g = after;
     if (events[0] === "Choose") return open("Choose a companion");
     toast(events.join(" "));
   }
   if (
-    (!before.foe && g.foe) ||
-    before.foe ||
     before.map !== g.map ||
     g.team.length !== before.team.length ||
     before.done !== g.done

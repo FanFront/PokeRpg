@@ -444,7 +444,7 @@ export function world(
         m.scale.setScalar(Math.min(2.1, aspect * 2.04));
         m.position.set(
           x + s * spread,
-          y + 1.2 + Math.sin(t * 0.005 + s) * 0.055,
+          y + 0.09 + m.scale.y * 0.52 + Math.sin(t * 0.005 + s) * 0.055,
           z - s * 0.36 * aspect,
         );
       }
@@ -462,7 +462,7 @@ export function world(
     }
     const focus = hero.position.clone();
     focus.z -= g.map == 1 ? 0 : 1.15 * (1 - zoom);
-    focus.y += zoom * 0.32;
+    focus.y += zoom * (0.32 - (1 - aspect) * 0.78);
     const dist = (g.map == 1 ? 12 : 16.5) * (1 - zoom) + zoom * 8.6;
     cam.position
       .copy(focus)
