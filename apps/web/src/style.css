@@ -1460,3 +1460,10 @@ h2:lang(zh-CN) {
   font-family: "Songti SC", "Noto Serif CJK SC", serif;
   letter-spacing: 0.06em;
 }
+.silhouette {
+  filter: brightness(0) drop-shadow(0 0 2px #ffda8644);
+  opacity: 0.72;
+}
+.roster-card.locked .silhouette {
+  opacity: 0.85;
+}

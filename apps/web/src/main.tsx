@@ -40,7 +40,7 @@ import init, { Engine, type Command } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
 import { world, type FrameBuffers } from "./world";
 import type { DamagePopup } from "./effects";
-import { spirit, egg as eggArt } from "./art";
+import { spirit, egg as eggArt, preloadSprites } from "./art";
 import * as pal from "./platform";
 import { language, setLocale, t, palette } from "./i18n";
 import "./style.css";
@@ -142,6 +142,7 @@ interface HudSnapshot {
 }
 
 const wasm = await init();
+await preloadSprites();
 const core = new Engine(Math.floor(Math.random() * 4294967296));
 const readHud = (): HudSnapshot => JSON.parse(core.hud());
 
@@ -186,13 +187,20 @@ function setTouchMode(next: TouchMode) {
 }
 applyTouchModeClass();
 
-// Pre-baked portraits: 8 species × 3 evolution stages + 8 egg icons
-const evoPortraits = db.species.map((_, sp) =>
-  [0, 1, 2].map((evo) => spirit(sp, false, evo).toDataURL()),
-);
+// Pre-baked egg icons & lazy portrait cache: 8 species × 3 evo stages × normal/shiny
+const portraitCache = new Map<string, string>();
 const eggIcons = db.species.map((_, sp) => eggArt(sp).toDataURL());
-const portrait = (sp: number, evo = 0) =>
-  evoPortraits[Math.min(7, Math.max(0, sp))][Math.min(2, Math.max(0, evo))];
+const portrait = (sp: number, evo = 0, shiny = false) => {
+  const s = Math.min(7, Math.max(0, sp));
+  const e = Math.min(2, Math.max(0, evo));
+  const k = `${s}_${e}_${shiny ? 1 : 0}`;
+  let url = portraitCache.get(k);
+  if (!url) {
+    url = spirit(s, false, e, shiny).toDataURL();
+    portraitCache.set(k, url);
+  }
+  return url;
+};
 
 // Reaction callout labels
 const REACTION_TEXT: Record<number, string> = {
@@ -531,7 +539,7 @@ function spiritCard(m: TeamView) {
   const sp = db.species[m.id];
   return (
     <div className="card">
-      <img src={portrait(m.id, m.evo)} alt={t(sp.evolutions[m.evo])} />
+      <img src={portrait(m.id, m.evo, m.shiny)} alt={t(sp.evolutions[m.evo])} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <strong>{(m.shiny ? "✦ " : "") + t(sp.evolutions[m.evo])}</strong> ·{" "}
         {t("Lv")} {m.level} <small>{"★".repeat(m.stars)}</small>
@@ -674,6 +682,7 @@ function SanctuaryContent() {
                 >
                   <div className="roster-top">
                     <img
+                      className={rec.unlocked ? "" : "silhouette"}
                       src={portrait(i, rec.evo)}
                       alt={rec.unlocked ? t(sp.evolutions[rec.evo]) : "???"}
                     />
@@ -822,7 +831,7 @@ function panelContent() {
         <div className="menu-banner">
           {lead && leadSp ? (
             <img
-              src={portrait(lead.id, lead.evo)}
+              src={portrait(lead.id, lead.evo, lead.shiny)}
               alt={t(leadSp.evolutions[lead.evo])}
             />
           ) : (
@@ -1030,7 +1039,11 @@ function panelContent() {
       disabled={!choose}
       onClick={() => send({ Choose: i })}
     >
-      <img src={portrait(i, hud.meta.roster[i]?.evo || 0)} alt={t(s.name)} />
+      <img
+        className={!choose && !hud.seen[i] ? "silhouette" : ""}
+        src={portrait(i, hud.meta.roster[i]?.evo || 0)}
+        alt={t(s.name)}
+      />
       <div>
         <strong style={{ color: s.color }}>
           {choose || hud.seen[i] ? t(s.name) : "???"}
@@ -1225,7 +1238,7 @@ function WildHud() {
               className="active-hud-card"
               style={{ "--element": palette[actSp.kind] } as React.CSSProperties}
             >
-              <img src={portrait(act.id, act.evo)} alt={t(actSp.evolutions[act.evo])} />
+              <img src={portrait(act.id, act.evo, act.shiny)} alt={t(actSp.evolutions[act.evo])} />
               <div className="active-hud-info">
                 <div className="active-hud-title">
                   <strong>{t(actSp.evolutions[act.evo])}</strong>
@@ -1274,7 +1287,7 @@ function WildHud() {
               >
                 <span className="slot-key">{i + 1}</span>
                 <span className="slot-stars">{"★".repeat(m.stars)}</span>
-                <img src={portrait(m.id, m.evo)} alt={t(db.species[m.id].name)} />
+                <img src={portrait(m.id, m.evo, m.shiny)} alt={t(db.species[m.id].name)} />
                 <div className="mini-bar">
                   <div
                     style={{
@@ -1396,7 +1409,7 @@ function WildHud() {
                   ratio={1 - hud.switch_cd_ratio}
                   color={hud.switch_cd_ratio > 0 ? "#8ef4de99" : "#ffe28a"}
                 />
-                <img src={portrait(nextM.id, nextM.evo)} alt={t(db.species[nextM.id].name)} />
+                <img src={portrait(nextM.id, nextM.evo, nextM.shiny)} alt={t(db.species[nextM.id].name)} />
               </button>
             )}
             <button

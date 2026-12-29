@@ -86,334 +86,128 @@ export function actor(id: string, face = 0, walk = 0) {
   }
   return canvas;
 }
-export function spirit(i: number, flip = false, evo = 0) {
-  const { canvas, rect: r, oval: o } = paint(64, 64);
-  const ink = "#251e38",
-    cream = "#fff1c9",
-    c = db.species[i]?.color || "#ff8455";
-  const shade = [
-    "#bd4037",
-    "#2c71ae",
-    "#398053",
-    "#d07432",
-    "#994d43",
-    "#6d4bb0",
-    "#2b8cc4",
-    "#c9922c",
-  ][i];
-  const light = [
-    "#ffbd6b",
-    "#a9faff",
-    "#d7f87e",
-    "#fff597",
-    "#ffcc93",
-    "#edccff",
-    "#d6f9ff",
-    "#fff9b8",
-  ][i];
-  // Integer scanlines keep the diagonals sharp at every camera distance.
-  function poly(color: string, ...xy: number[]) {
-    for (let y = 0; y < 64; y++) {
-      const xs: number[] = [];
-      for (let j = 0; j < xy.length; j += 2) {
-        const k = (j + 2) % xy.length,
-          ay = xy[j + 1],
-          by = xy[k + 1];
-        if (ay > y != by > y)
-          xs.push(Math.round(xy[j] + ((y - ay) * (xy[k] - xy[j])) / (by - ay)));
-      }
-      xs.sort((a, b) => a - b);
-      for (let j = 0; j < xs.length; j += 2)
-        r(color, xs[j], y, xs[j + 1] - xs[j] + 1);
-    }
-  }
-  function gem(x: number, y: number, w: number, h: number, base = c) {
-    o(ink, x, y, w, h);
-    o(shade, x, y, w - 2, h - 2);
-    o(base, x - 1, y - 2, w - 3, h - 3);
-  }
-  function shine(x: number, y: number) {
-    r(cream, x - 1, y - 3, 2, 7);
-    r("#fff", x - 3, y - 1, 7, 2);
-  }
-  if (i === 0) {
-    poly(
-      ink,
-      36,
-      55,
-      44,
-      36,
-      53,
-      30,
-      54,
-      18,
-      62,
-      27,
-      59,
-      28,
-      63,
-      34,
-      60,
-      47,
-      54,
-      53,
-    );
-    poly(
-      shade,
-      37,
-      53,
-      45,
-      37,
-      54,
-      32,
-      55,
-      22,
-      60,
-      27,
-      56,
-      29,
-      61,
-      35,
-      58,
-      46,
-      53,
-      51,
-    );
-    poly("#ffb935", 43, 49, 48, 38, 56, 32, 55, 27, 60, 35, 56, 44, 51, 48);
-    poly(cream, 46, 47, 51, 38, 56, 35, 54, 42);
-  }
-  if (i === 1) {
-    gem(49, 44, 11, 9);
-    gem(55, 34, 7, 10);
-    gem(56, 48, 7, 6);
-    gem(33, 15, 8, 12);
-  }
-  if (i === 2) {
-    for (const x of [17, 42]) {
-      gem(x, 16, 12, 10);
-      r(light, x - 5, 10, 7, 2);
-    }
-    gem(30, 11, 8, 10);
-    gem(30, 16, 6, 6, "#ffb953");
-  }
-  if (i === 5 || i === 1) {
-    for (const s of [-1, 1])
-      for (let j = 0; j < 3; j++) {
-        const x = 31 + 22 * s,
-          y = 29 + 6 * j;
-        gem(x, y, 10 - j, 6, j == 2 ? cream : c);
-        r(light, x - 4, y - 3, 8, 2);
-      }
-  }
-  if (i === 3 || i === 0 || i === 5) {
-    for (const sign of [-1, 1]) {
-      const x = 31 + sign * 13,
-        tip = i === 3 ? 1 : i === 0 ? 6 : 10;
-      const ear = (col: string, d: number) =>
-        poly(
-          col,
-          x - 9 + d,
-          26,
-          x + sign * 7 - d,
-          tip + 2 * d,
-          x + sign * 12 - d * sign,
-          tip + 5 + 2 * d,
-          x + 10 - d,
-          29,
-        );
-      ear(ink, 0);
-      ear(c, 2);
-      poly(i == 3 ? ink : shade, x - 5, 23, x + sign * 7, tip + 8, x + 6, 25);
-    }
-  }
-  gem(30, 46, 17, 13);
-  o(cream, 30, 48, 10, 8);
-  for (let x of [19, 41]) {
-    gem(x, 55, 8, 5, i === 5 ? "#efa551" : c);
-    r(light, x - 3, 53, 5);
-  }
-  gem(30, 32, 21, 16);
-  if (i === 4) {
-    poly(
-      ink,
-      9,
-      39,
-      8,
-      24,
-      15,
-      14,
-      28,
-      14,
-      34,
-      9,
-      46,
-      14,
-      53,
-      22,
-      51,
-      38,
-      43,
-      45,
-      20,
-      45,
-    );
-    poly(
-      shade,
-      11,
-      37,
-      10,
-      25,
-      16,
-      16,
-      28,
-      16,
-      34,
-      11,
-      45,
-      16,
-      51,
-      23,
-      49,
-      37,
-      42,
-      43,
-      20,
-      43,
-    );
-    poly(
-      c,
-      11,
-      34,
-      11,
-      25,
-      16,
-      17,
-      28,
-      17,
-      34,
-      12,
-      45,
-      17,
-      41,
-      24,
-      49,
-      28,
-      43,
-      39,
-      20,
-      39,
-    );
-    poly(light, 13, 24, 17, 17, 28, 17, 24, 22);
-    poly(light, 30, 17, 34, 12, 44, 17, 35, 19);
-    for (const x of [10, 50]) gem(x, 45, 8, 8);
-  } else {
-    o(cream, 30, 39, 14, 6);
-    for (const s of [-1, 1]) {
-      const x = 30 + 15 * s;
-      poly(
-        cream,
-        x - s * 11,
-        40,
-        x + s * 4,
-        33,
-        x + s * 2,
-        39,
-        x + s * 5,
-        39,
-        x - s * 3,
-        43,
+const spriteCache = new Map<string, HTMLImageElement>();
+const SHINY_HUE_SHIFT = [195, 145, -85, 240, 160, -115, 85, 155];
+
+/** Preload all 24 HD-2D 48×48 spirit PNGs from /sprites/s{sp}_e{evo}.png. */
+export async function preloadSprites(): Promise<void> {
+  if (typeof Image === "undefined") return;
+  const tasks: Promise<void>[] = [];
+  for (let sp = 0; sp < db.species.length; sp++) {
+    for (let evo = 0; evo < 3; evo++) {
+      const key = `${sp}_${evo}`;
+      if (spriteCache.has(key)) continue;
+      tasks.push(
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.decoding = "sync";
+          img.onload = () => {
+            spriteCache.set(key, img);
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = `/sprites/s${sp}_e${evo}.png`;
+        }),
       );
     }
   }
-  if (i === 0 || i === 3)
-    poly(light, 21, 20, 34, 17, 29, 23, 36, 22, 28, 29, 29, 24, 23, 25);
-  if (i === 5) shine(30, 23);
-  if (i === 2) for (let x of [25, 30, 35]) o(light, x, 23, 2, 2);
-  r(light, 18, 22, 5, 2);
-  r(cream, 21, 21, 4);
-  for (let x of [21, 39]) {
-    o(ink, x, 32, 4, 5);
-    r(shade, x - 2, 34, 5, 2);
-    r(light, x, 35, 2);
-    r("#fff", x - 2, 29, 3, 3);
-    r("#fff", x + 1, 33);
-    r("#fa856d", x + (x < 30 ? -6 : 1), 37, 5, 2);
-    if (i === 4) r(ink, x - 4, 27, 8, 2);
+  await Promise.all(tasks);
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  h = ((h % 360) + 360) % 360;
+  if (s === 0) {
+    const v = Math.round(l * 255);
+    return [v, v, v];
   }
-  if (i === 5) poly("#e48c49", 26, 36, 34, 36, 30, 41);
-  else {
-    r(ink, 28, 36, 5, 2);
-    r(ink, 30, 38, 1, 2);
-    r(ink, 27, 40, 3);
-    r(ink, 31, 40, 3);
-  }
-  if (i === 3) {
-    shine(55, 20);
-    shine(9, 47);
-  }
-  if (i === 1)
-    for (let x of [7, 53]) {
-      o("#a6e3ff", x, 14, 3, 3);
-      r("#fff", x - 1, 12, 2);
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0,
+    g = 0,
+    b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return [
+    Math.round((r + m) * 255),
+    Math.round((g + m) * 255),
+    Math.round((b + m) * 255),
+  ];
+}
+
+export function spirit(i: number, flip = false, evo = 0, shiny = false) {
+  const sp = Math.min(db.species.length - 1, Math.max(0, i));
+  const stage = Math.min(2, Math.max(0, evo));
+  const { canvas, rect: r, oval: o } = paint(48, 48);
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+
+  const img = spriteCache.get(`${sp}_${stage}`);
+  if (img) {
+    if (flip) {
+      ctx.save();
+      ctx.translate(48, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, 48, 48);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, 0, 0, 48, 48);
     }
-  if (i === 6) {
-    // Frostel: ice crystal ears, frosty whiskers & crown shard
-    poly(ink, 24, 18, 30, 3, 36, 18);
-    poly("#7de0ff", 26, 17, 30, 6, 34, 17);
-    poly("#fff", 28, 15, 30, 8, 31, 15);
-    for (const s of [-1, 1]) {
-      poly(ink, 30 + s * 14, 24, 30 + s * 25, 11, 30 + s * 22, 28);
-      poly("#a8f1ff", 30 + s * 16, 23, 30 + s * 23, 14, 30 + s * 20, 26);
-      r("#fff", 30 + s * 19, 36, 5, 1);
-      r("#7de0ff", 30 + s * 20, 39, 4, 1);
+    if (shiny) {
+      const shift = SHINY_HUE_SHIFT[sp] ?? 160;
+      const data = ctx.getImageData(0, 0, 48, 48);
+      const p = data.data;
+      for (let k = 0; k < p.length; k += 4) {
+        if (p[k + 3] < 128) continue;
+        const rr = p[k],
+          gg = p[k + 1],
+          bb = p[k + 2];
+        const lum = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+        // Preserve crisp #251e38 dark plum outlines
+        if (lum < 58) continue;
+        const [h, s, l] = rgbToHsl(rr, gg, bb);
+        const [nr, ng, nb] = hslToRgb(
+          h + shift,
+          Math.min(1, s * 1.18 + 0.04),
+          Math.min(0.95, l * 1.03),
+        );
+        p[k] = nr;
+        p[k + 1] = ng;
+        p[k + 2] = nb;
+      }
+      ctx.putImageData(data, 0, 0);
     }
-    shine(10, 18);
-    shine(52, 46);
+    return canvas;
   }
-  if (i === 7) {
-    // Luminel: radiant feathered wings, golden sun crest & sparkles
-    for (const s of [-1, 1]) {
-      poly(ink, 30 + s * 16, 35, 30 + s * 30, 20, 30 + s * 29, 38, 30 + s * 18, 45);
-      poly("#ffe478", 30 + s * 18, 34, 30 + s * 28, 23, 30 + s * 27, 36, 30 + s * 19, 42);
-      poly("#fff9d6", 30 + s * 20, 33, 30 + s * 27, 25, 30 + s * 25, 34);
-    }
-    poly(ink, 23, 14, 30, 2, 37, 14, 30, 19);
-    poly("#ffd84d", 25, 13, 30, 5, 35, 13, 30, 17);
-    r("#fff", 29, 8, 2, 6);
-    shine(9, 16);
-    shine(53, 16);
-  }
-  // Stage 1 evolution crest & mantle
-  if (evo >= 1) {
-    for (const s of [-1, 1]) {
-      poly(ink, 30 + s * 8, 17, 30 + s * 15, 5, 30 + s * 18, 18);
-      poly(light, 30 + s * 10, 16, 30 + s * 14, 8, 30 + s * 16, 17);
-    }
-    r(ink, 19, 44, 22, 4);
-    r(light, 20, 45, 20, 2);
-  }
-  // Stage 2 ultimate evolution radiant crown, halo & aurora sparkles
-  if (evo >= 2) {
-    for (let a = 0; a < 12; a++) {
-      const ang = (a * Math.PI * 2) / 12;
-      const hx = 30 + Math.cos(ang) * 23;
-      const hy = 29 + Math.sin(ang) * 22;
-      r(a % 2 ? light : "#ffe675", hx - 1, hy - 1, 2, 2);
-    }
-    poly(ink, 21, 10, 25, 2, 30, 7, 35, 2, 39, 10, 36, 15, 24, 15);
-    poly("#ffdf63", 23, 9, 26, 4, 30, 9, 34, 4, 37, 9, 34, 13, 26, 13);
-    r("#fff", 29, 6, 2, 4);
-    shine(54, 12);
-    shine(8, 12);
-  }
-  if (flip) {
-    const a = paint(64, 64);
-    const c = a.canvas.getContext("2d")!;
-    c.translate(64, 0);
-    c.scale(-1, 1);
-    c.drawImage(canvas, 0, 0);
-    return a.canvas;
-  }
+
+  // Fallback silhouette when running before preload / in SSR
+  const ink = "#251e38";
+  const c = db.species[sp]?.color || "#ff8455";
+  o(ink, 24, 28, 12, 12);
+  o(c, 24, 28, 10, 10);
+  r(ink, 20, 25, 2, 3);
+  r(ink, 27, 25, 2, 3);
   return canvas;
 }
 export function egg(species: number) {

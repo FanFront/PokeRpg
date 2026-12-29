@@ -100,9 +100,9 @@ export function world(
     return m;
   }
 
-  function spiritMat(species: number, flip: boolean, evo = 0) {
-    const k = `mon:${species}:${flip ? 1 : 0}:${evo}`;
-    return mat(k, () => spirit(species, flip, evo));
+  function spiritMat(species: number, flip: boolean, evo = 0, shiny = false) {
+    const k = `mon:${species}:${flip ? 1 : 0}:${evo}:${shiny ? 1 : 0}`;
+    return mat(k, () => spirit(species, flip, evo, shiny));
   }
 
   const fxDirector = effects(scene);
@@ -652,6 +652,7 @@ export function world(
     const castPulse = p[21] || 0;
     const dashDx = p[22] || 0;
     const dashDy = p[23] || 0;
+    const activeShiny = (p[24] || 0) > 0.5;
     const wild = map === 2;
 
     if (hitFlash > 0.5) {
@@ -686,14 +687,14 @@ export function world(
       heroShadow.visible = true;
 
       const sMat = activeSprite.material as T.MeshLambertMaterial;
-      const texMat = spiritMat(activeSpecies, !lastFlip, activeEvo);
+      const texMat = spiritMat(activeSpecies, lastFlip, activeEvo, activeShiny);
       if (sMat.map !== texMat.map) {
         sMat.map = texMat.map;
         sMat.needsUpdate = true;
       }
       const blinking = invuln > 0 && Math.floor(t / 75) % 2 === 0;
-      const baseSc = 1.3 + activeEvo * 0.12;
-      const walkSquash = moving ? Math.sin(t * 0.026) * 0.075 : Math.sin(t * 0.006) * 0.025;
+      const baseSc = 1.38 + activeEvo * 0.14;
+      const walkSquash = moving ? Math.sin(t * 0.026) * 0.075 : Math.sin(t * 0.006) * 0.032;
       const dashStretch = dashT > 0.01 ? 0.24 : 0;
       const castPop = castPulse * 0.14;
       const sx = baseSc * (1 + walkSquash + dashStretch + castPop * 0.7);
@@ -703,9 +704,23 @@ export function world(
       activeSprite.rotation.z =
         dashT > 0.01 ? -dashDx * 0.26 : moving ? (lastFlip ? 0.07 : -0.07) * Math.abs(Math.sin(t * 0.013)) : 0;
       sMat.opacity = blinking ? 0.55 : 1.0;
+      const shinyGlow = activeShiny ? 0.2 + 0.15 * Math.sin(t * 0.008) : 0;
+      sMat.color.set(0xffffff);
       sMat.emissive
-        .set(hitFlash > 0.1 ? 0xffffff : dashT > 0.01 ? 0xffe896 : blinking ? 0xffd578 : 0x000000)
-        .multiplyScalar(hitFlash > 0.1 ? hitFlash * 2.5 : dashT > 0.01 ? 0.7 : blinking ? 0.55 : 0);
+        .set(
+          hitFlash > 0.1
+            ? 0xffffff
+            : dashT > 0.01
+              ? 0xffe896
+              : blinking
+                ? 0xffd578
+                : activeShiny
+                  ? 0xfff3a8
+                  : 0x000000,
+        )
+        .multiplyScalar(
+          hitFlash > 0.1 ? hitFlash * 2.5 : dashT > 0.01 ? 0.7 : blinking ? 0.55 : shinyGlow,
+        );
       activeSprite.position.set(px, 0.68 + activeEvo * 0.06 + bob + dashT * 0.15, pz);
       heroShadow.position.set(px, 0.03, pz + 0.08);
       heroShadow.scale.setScalar(1.05 + activeEvo * 0.1);
@@ -772,8 +787,8 @@ export function world(
           compX += (dx / d) * (d - 0.95) * (1 - Math.exp(-8 * dt));
           compZ += (dz / d) * (d - 0.95) * (1 - Math.exp(-8 * dt));
         }
-        companion.material = spiritMat(activeSpecies, dx < -0.05, activeEvo);
-        companion.scale.setScalar(0.95 + activeEvo * 0.1);
+        companion.material = spiritMat(activeSpecies, dx < -0.05, activeEvo, activeShiny);
+        companion.scale.setScalar(1.05 + activeEvo * 0.12);
         companion.position.set(compX, 0.56 + Math.sin(t * 0.005) * 0.04, compZ);
         companionShadow.position.set(compX, 0.03, compZ + 0.08);
       } else {
@@ -875,18 +890,28 @@ export function world(
         else if (wet) fxDirector.emitAmbient(ex, ez, 5);
       }
 
+      slot.spriteMat.color.set(boss || elite || frozen ? 0xffffff : 0xffe0e8);
       slot.shadow.visible = true;
       slot.shadow.position.set(ex, 0.025, ez + 0.08);
       slot.shadow.scale.setScalar(sc * 0.9);
 
-      slot.ring.visible = boss || elite || windup || frozen;
-      if (slot.ring.visible) {
-        slot.ring.position.set(ex, 0.032, ez);
-        slot.ring.scale.setScalar(sc * 0.95);
-        slot.ringMat.color.set(
-          frozen ? 0x70efff : enraged ? 0xff295d : boss ? 0xff4ad8 : windup ? 0xff473b : 0xffb347,
-        );
-      }
+      slot.ring.visible = true;
+      slot.ring.position.set(ex, 0.032, ez);
+      slot.ring.scale.setScalar(boss || elite || windup || frozen ? sc * 0.95 : sc * 0.72);
+      slot.ringMat.opacity = boss || elite || windup || frozen ? 0.65 : 0.36;
+      slot.ringMat.color.set(
+        frozen
+          ? 0x70efff
+          : enraged
+            ? 0xff295d
+            : boss
+              ? 0xff4ad8
+              : windup
+                ? 0xff473b
+                : elite
+                  ? 0xffb347
+                  : 0xff475e,
+      );
 
       const showHp = (hpRatio < 0.999 || elite || boss) && hpRatio > 0;
       slot.hpBg.visible = slot.hpFill.visible = showHp;

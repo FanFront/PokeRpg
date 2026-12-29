@@ -6,7 +6,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct Engine {
     world: Game,
-    player_buf: [f32; 24],
+    player_buf: [f32; 25],
     enemies_buf: Vec<f32>,
     bullets_buf: Vec<f32>,
     drops_buf: Vec<f32>,
@@ -21,6 +21,11 @@ impl Engine {
         let active_mon = g.active_mon();
         let active_species = active_mon.map(|m| m.id as f32).unwrap_or(-1.0);
         let active_evo = active_mon.map(|m| m.evo as f32).unwrap_or(0.0);
+        let active_shiny = if active_mon.map(|m| m.shiny).unwrap_or(false) {
+            1.0
+        } else {
+            0.0
+        };
         let hp_ratio = active_mon
             .map(|m| (m.hp as f32 / m.max.max(1) as f32).clamp(0.0, 1.0))
             .unwrap_or(1.0);
@@ -63,6 +68,7 @@ impl Engine {
             g.run.cast_pulse,
             g.run.dash_dx,
             g.run.dash_dy,
+            active_shiny,
         ];
 
         // enemies_buf (stride 12)
@@ -208,7 +214,7 @@ impl Engine {
                 seed,
                 ..Default::default()
             },
-            player_buf: [0.0; 24],
+            player_buf: [0.0; 25],
             enemies_buf: vec![],
             bullets_buf: vec![],
             drops_buf: vec![],
