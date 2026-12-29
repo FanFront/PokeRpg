@@ -8,6 +8,7 @@ pub enum RunStatus {
     Exploring,
     Fighting,
     LevelUp,
+    RelicDraft,
     Victory,
     Defeat,
 }
@@ -87,6 +88,18 @@ pub struct Enemy {
     pub spiral_angle: f32,
     pub burst_left: u8,
     pub burst_cd: f32,
+    #[serde(default)]
+    pub shield: u8,
+    #[serde(default)]
+    pub shield_max: u8,
+    #[serde(default)]
+    pub weak_mask: u8,
+    #[serde(default)]
+    pub break_t: f32,
+    #[serde(default)]
+    pub shield_icd: f32,
+    #[serde(default)]
+    pub treasure: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -216,6 +229,38 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub bench_regen_acc: [f32; 6],
     #[serde(default)]
+    pub assist_charge: [f32; 6],
+    #[serde(default)]
+    pub relics: Vec<usize>,
+    #[serde(default)]
+    pub relic_choices: Vec<usize>,
+    #[serde(default)]
+    pub ult_cdr_t: f32,
+    #[serde(default)]
+    pub move_ramp: f32,
+    #[serde(default)]
+    pub bulwark_cd: f32,
+    #[serde(default)]
+    pub skill_cast_count: u32,
+    #[serde(default)]
+    pub event_cd: f32,
+    #[serde(default)]
+    pub shrine_active: bool,
+    #[serde(default)]
+    pub shrine_x: f32,
+    #[serde(default)]
+    pub shrine_y: f32,
+    #[serde(default)]
+    pub shrine_prog: f32,
+    #[serde(default)]
+    pub shrine_elem: usize,
+    #[serde(default)]
+    pub phenomenon: u8,
+    #[serde(default)]
+    pub phenomenon_t: f32,
+    #[serde(default)]
+    pub mini_boss_count: u8,
+    #[serde(default)]
     pub enemies: Vec<Enemy>,
     #[serde(default)]
     pub bullets: Vec<Bullet>,
@@ -255,7 +300,7 @@ impl Default for SurvivorRun {
             moving: false,
             spawn_cd: 0.6,
             elite_cd: 38.0,
-            next_boss_time: 145.0,
+            next_boss_time: 480.0,
             boss_kills: 0,
             mini_boss_spawned: false,
             resonance: 0.0,
@@ -275,6 +320,22 @@ impl Default for SurvivorRun {
             dmg_acc: 0.0,
             regen_acc: 0.0,
             bench_regen_acc: [0.0; 6],
+            assist_charge: [0.0; 6],
+            relics: vec![],
+            relic_choices: vec![],
+            ult_cdr_t: 0.0,
+            move_ramp: 0.0,
+            bulwark_cd: 12.0,
+            skill_cast_count: 0,
+            event_cd: 35.0,
+            shrine_active: false,
+            shrine_x: 0.0,
+            shrine_y: 0.0,
+            shrine_prog: 0.0,
+            shrine_elem: 0,
+            phenomenon: 0,
+            phenomenon_t: 0.0,
+            mini_boss_count: 0,
             enemies: vec![],
             bullets: vec![],
             hazards: vec![],
@@ -334,6 +395,11 @@ pub struct BossView {
     pub hp: f32,
     pub max_hp: f32,
     pub enraged: bool,
+    pub shield: u8,
+    pub shield_max: u8,
+    pub weak_mask: u8,
+    pub broken: bool,
+    pub mini_boss: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -372,6 +438,14 @@ pub struct HudSnapshot {
     pub collected_eggs_total: u32,
     pub graze_count: u32,
     pub threat_tier: u8,
+    pub assist_charge: [f32; 6],
+    pub relics: Vec<usize>,
+    pub relic_choices: Vec<usize>,
+    pub synergies: Vec<usize>,
+    pub phenomenon: u8,
+    pub phenomenon_t: f32,
+    pub shrine: Option<[f32; 3]>,
+    pub treasure_pos: Option<[f32; 2]>,
     pub boss: Option<BossView>,
     pub meta: MetaSnapshot,
 }
@@ -478,6 +552,207 @@ impl Game {
         30 + lvl * 22 + lvl * lvl * 3
     }
 
+    pub fn relic_count(&self, id: usize) -> usize {
+        self.run.relics.iter().filter(|&&r| r == id).count()
+    }
+
+    pub fn active_synergies(&self) -> Vec<usize> {
+        let db = data();
+        let mut elem_mask: u8 = 0;
+        let mut count = 0u32;
+        for m in &self.team {
+            let k = db.species[m.id].kind.min(7);
+            let bit = 1u8 << k;
+            if elem_mask & bit == 0 {
+                elem_mask |= bit;
+                count += 1;
+            }
+        }
+        let has = |k: usize| (elem_mask & (1u8 << k)) != 0;
+        let mut out = Vec::new();
+        // 0: Elemental Flux — 3+ distinct elements
+        if count >= 3 {
+            out.push(0);
+        }
+        // 1: Blazing Gale — Flame (0) + Wind (5) / Leaf (2)
+        if has(0) && (has(5) || has(2)) {
+            out.push(1);
+        }
+        // 2: Storm Surge — Volt (3) + Tide (1) / Frost (6)
+        if has(3) && (has(1) || has(6)) {
+            out.push(2);
+        }
+        // 3: Verdant Bastion — Leaf (2) + Tide (1) / Stone (4)
+        if has(2) && (has(1) || has(4)) {
+            out.push(3);
+        }
+        // 4: Aurora Sanctum — Light (7) + Frost (6) / Flame (0)
+        if has(7) && (has(6) || has(0)) {
+            out.push(4);
+        }
+        // 5: Prismatic Harmony — 5+ distinct elements
+        if count >= 5 {
+            out.push(5);
+        }
+        out
+    }
+
+    pub fn open_relic_draft(&mut self) {
+        let total = data().relics.len();
+        if total == 0 {
+            return;
+        }
+        let mut unowned: Vec<usize> = (0..total).filter(|id| !self.run.relics.contains(id)).collect();
+        let mut pool = if unowned.len() >= 3 {
+            unowned
+        } else {
+            // Allow duplicates if fewer than 3 unowned remain
+            let mut p: Vec<usize> = (0..total).collect();
+            p.retain(|id| !unowned.contains(id));
+            unowned.extend(p);
+            unowned
+        };
+        let mut choices = Vec::new();
+        while choices.len() < 3 && !pool.is_empty() {
+            let idx = roll(&mut self.seed, pool.len() as u32) as usize;
+            choices.push(pool.swap_remove(idx));
+        }
+        self.run.relic_choices = choices;
+        if self.run.status == RunStatus::Fighting || self.run.status == RunStatus::LevelUp {
+            self.run.status = RunStatus::RelicDraft;
+        }
+    }
+
+    pub(crate) fn damage_break_shield(&mut self, ei: usize, amount: u8, bypass_icd: bool) {
+        if ei >= self.run.enemies.len() || amount == 0 {
+            return;
+        }
+        let (x, y, elem, already_broken, shield_max) = {
+            let e = &mut self.run.enemies[ei];
+            if e.hp <= 0.0 || e.shield_max == 0 || e.break_t > 0.0 {
+                return;
+            }
+            if !bypass_icd && e.shield_icd > 0.0 {
+                return;
+            }
+            if !bypass_icd {
+                e.shield_icd = 0.25;
+            }
+            e.shield = e.shield.saturating_sub(amount);
+            if e.shield == 0 {
+                e.break_t = 4.0;
+                e.state = EnemyState::Chase;
+                e.state_t = 0.0;
+                e.burst_left = 0;
+                e.vx = 0.0;
+                e.vy = 0.0;
+                (e.x, e.y, data().species[e.species].kind, true, e.shield_max)
+            } else {
+                (e.x, e.y, data().species[e.species].kind, false, e.shield_max)
+            }
+        };
+        if already_broken {
+            // Clear nearby enemy bullets on BREAK!
+            self.run.bullets.retain(|b| !b.enemy || (b.x - x).hypot(b.y - y) > 4.5);
+            self.run.fx.push(FxEvent {
+                kind: 13,
+                element: 7,
+                x,
+                y,
+                radius: 4.5,
+                value: 1.0,
+                ..Default::default()
+            });
+            self.run.fx.push(FxEvent {
+                kind: 10,
+                element: 7,
+                x,
+                y: y - 0.6,
+                value: 9.0, // BREAK!
+                ..Default::default()
+            });
+            // Drop bonus rewards on break
+            let shard_val = if shield_max >= 12 { 10 } else if shield_max >= 8 { 6 } else { 3 };
+            self.run.earned_shards += shard_val;
+            let drop_n = if shield_max >= 8 { 4 } else { 2 };
+            for _ in 0..drop_n {
+                let ang = randf(&mut self.seed) * TAU;
+                self.spawn_drop(0, 12, x + ang.cos() * 0.6, y + ang.sin() * 0.6, 1);
+            }
+            self.run.fx.push(FxEvent {
+                kind: 0,
+                element: elem,
+                x,
+                y,
+                radius: 2.0,
+                ..Default::default()
+            });
+        }
+    }
+
+    pub fn spawn_treasure_wisp(&mut self) {
+        let ang = randf(&mut self.seed) * TAU;
+        let dist = 7.5;
+        let mut wx = self.x + ang.cos() * dist;
+        let mut wy = self.y + ang.sin() * dist;
+        let map_ref = &data().maps[self.map];
+        resolve_tile_collisions(map_ref, &mut wx, &mut wy, 0.45, true);
+        let hp = 120.0 + self.run.elapsed * 0.8 + self.run.wave as f32 * 22.0;
+        self.serial += 1;
+        self.run.enemies.push(Enemy {
+            uid: self.serial,
+            species: 7, // Luminel golden spirit
+            x: wx,
+            y: wy,
+            vx: 0.0,
+            vy: 0.0,
+            hp,
+            max_hp: hp,
+            elite: false,
+            mini_boss: false,
+            boss: false,
+            enraged: false,
+            affix: 0,
+            state: EnemyState::Chase,
+            state_t: 18.0, // Flee countdown
+            attack_cd: 99.0,
+            touch_cd: 99.0,
+            orbit_cd: 0.0,
+            hit_flash: 0.0,
+            slow_t: 0.0,
+            burn_t: 0.0,
+            poison_t: 0.0,
+            wet_t: 0.0,
+            shock_t: 0.0,
+            chill_t: 0.0,
+            chill_stacks: 0,
+            freeze_t: 0.0,
+            reaction_cd: 0.0,
+            dot_cd: 0.0,
+            face: 1.0,
+            aim_x: 0.0,
+            aim_y: 0.0,
+            boss_phase: 0,
+            spiral_angle: 0.0,
+            burst_left: 0,
+            burst_cd: 0.0,
+            shield: 0,
+            shield_max: 0,
+            weak_mask: 0,
+            break_t: 0.0,
+            shield_icd: 0.0,
+            treasure: true,
+        });
+        self.run.fx.push(FxEvent {
+            kind: 4,
+            element: 7,
+            x: wx,
+            y: wy,
+            radius: 2.2,
+            ..Default::default()
+        });
+    }
+
     pub fn stats(&self) -> Stats {
         let db = data();
         let active_mon = self.active_mon();
@@ -531,19 +806,39 @@ impl Game {
             0
         };
 
+        let syns = self.active_synergies();
+        let has_syn = |s: usize| syns.contains(&s);
+        let has_rel = |r: usize| self.relic_count(r) > 0;
+
         let haste_cdr = if self.run.haste_t > 0.0 { 0.72 } else { 1.0 };
+        let ult_cdr = if self.run.ult_cdr_t > 0.0 { 0.5 } else { 1.0 };
+        let syn_cdr = if has_syn(2) { 0.88 } else { 1.0 };
+        let ramp_bonus = if has_rel(9) { 0.30 * self.run.move_ramp.clamp(0.0, 1.0) } else { 0.0 };
+        let ramp_cdr = 1.0 / (1.0 + ramp_bonus);
         let tag_spd = if self.run.tag_buff_t > 0.0 { 1.18 } else { 1.0 };
         let tag_crit = if self.run.tag_buff_t > 0.0 { 0.20 } else { 0.0 };
+        let phen_spd = if self.run.phenomenon == 3 && self.run.phenomenon_t > 0.0 { 1.25 } else { 1.0 };
+        let phen_cdr = if self.run.phenomenon == 3 && self.run.phenomenon_t > 0.0 { 0.75 } else { 1.0 };
+        let harm = if has_syn(5) { 1.15 } else { 1.0 };
 
         let mut hp_regen = 1.5 * hp_lv;
         let mut dmg_taken_mult = (1.0 - 0.07 * luck_lv - 0.08 * m_rev).max(0.4);
         let mut crit_chance = 0.08 + 0.09 * crit_lv + tag_crit;
+        if has_syn(1) {
+            crit_chance += 0.25;
+        }
         let mut move_speed =
-            (4.4 + (sp_spd - 10.0) * 0.08) * (1.0 + 0.10 * spd_lv + 0.06 * m_spd) * tag_spd;
+            (4.4 + (sp_spd - 10.0) * 0.08) * (1.0 + 0.10 * spd_lv + 0.06 * m_spd + ramp_bonus) * tag_spd * phen_spd * harm;
         let mut xp_mult = 1.0 + 0.12 * mag_lv + 0.10 * m_mag;
-        let mut reaction_mult = 1.0;
+        let mut reaction_mult = if has_syn(0) { 1.30 } else { 1.0 };
         let mut shatter_mult = 1.0;
         let mut res_mult = 1.0;
+        if has_syn(4) {
+            res_mult += 0.30;
+        }
+        if has_rel(5) {
+            res_mult += 0.35;
+        }
 
         // Spirit passive traits scaled by evolution stage
         match sp_id {
@@ -562,25 +857,29 @@ impl Game {
             _ => {}
         }
 
+        let bulwark_dmg = if has_rel(12) && self.run.shield_hp > 0.0 { 1.25 } else { 1.0 };
+        let syn_hp = if has_syn(3) { 1.20 } else { 1.0 };
+        let syn_bench = if has_syn(3) { 2.0 } else { 1.0 };
+        let chalice_mult = if has_rel(4) { 1.35 } else { 1.0 };
         let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
         let tier = &data().threat_tiers[tier_idx];
 
         Stats {
-            dmg_mult: star_mult * evo_atk * (1.0 + 0.16 * atk_lv + 0.12 * m_atk + self.run.bonus_dmg),
+            dmg_mult: star_mult * evo_atk * (1.0 + 0.16 * atk_lv + 0.12 * m_atk + self.run.bonus_dmg) * bulwark_dmg * harm,
             move_speed,
-            cdr: ((1.0 - 0.09 * cdr_lv).max(0.45)) * haste_cdr,
-            max_hp_mult: (1.0 + 0.20 * hp_lv) * (1.0 + 0.12 * m_hp),
-            hp_regen,
+            cdr: ((1.0 - 0.09 * cdr_lv).max(0.45)) * haste_cdr * ult_cdr * syn_cdr * ramp_cdr * phen_cdr,
+            max_hp_mult: (1.0 + 0.20 * hp_lv) * (1.0 + 0.12 * m_hp) * syn_hp * harm,
+            hp_regen: hp_regen * harm,
             pickup_radius: 2.35 * (1.0 + 0.38 * mag_lv + 0.18 * m_mag),
-            xp_mult,
+            xp_mult: xp_mult * harm,
             area_mult: 1.0 + 0.12 * proj_lv,
             extra_proj,
-            crit_chance: crit_chance.min(0.90),
+            crit_chance: crit_chance.min(0.95),
             crit_mult: 1.5 + 0.15 * crit_lv,
-            egg_bonus: (0.05 * luck_lv + 0.04 * m_greed) * tier.egg_mult,
-            shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult,
+            egg_bonus: (0.05 * luck_lv + 0.04 * m_greed) * tier.egg_mult * chalice_mult,
+            shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult * chalice_mult,
             dmg_taken_mult,
-            bench_heal_rate: 1.6 + 1.0 * luck_lv,
+            bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench,
             dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv - 0.06 * m_spd)).max(1.05),
             reaction_mult,
             shatter_mult,
@@ -600,6 +899,13 @@ impl Game {
             .map(|m| data().species[m.id].kind.min(7))
             .unwrap_or(0);
         let tier = self.meta.selected_threat.min(self.meta.threat_unlocked);
+        let syns = self.active_synergies();
+        let start_shield = if syns.contains(&4) { 20.0 } else { 0.0 };
+        let mut start_relics = Vec::new();
+        if syns.contains(&5) && !data().relics.is_empty() {
+            let rid = roll(&mut self.seed, data().relics.len() as u32) as usize;
+            start_relics.push(rid);
+        }
         self.run = SurvivorRun {
             status: RunStatus::Fighting,
             active_skills: vec![SkillSlot {
@@ -612,6 +918,9 @@ impl Game {
             invuln: 1.0,
             rerolls_left: self.meta.upgrades[6],
             revives_left: if self.meta.upgrades[7] > 0 { 1 } else { 0 },
+            shield_hp: start_shield,
+            assist_charge: [50.0; 6],
+            relics: start_relics,
             threat_tier: tier,
             ..Default::default()
         };
@@ -643,41 +952,79 @@ impl Game {
             if self.run.switch_cd > 0.0 {
                 return vec![];
             }
+            let assist_ready = i < 6 && self.run.assist_charge[i] >= 100.0;
+            if assist_ready {
+                self.run.assist_charge[i] = 0.0;
+            }
             self.active = i;
             self.run.switch_cd = 0.6;
-            self.run.invuln = self.run.invuln.max(0.45);
+            self.run.invuln = self.run.invuln.max(if assist_ready { 0.85 } else { 0.45 });
             self.run.dmg_acc = 0.0;
             if self.run.tag_cd <= 0.0 {
                 self.run.tag_buff_t = 2.5;
                 self.run.tag_cd = 3.5;
             }
+            // Relic 2: Assist Emblem — switching grants +15 shield
+            if self.relic_count(2) > 0 {
+                self.run.shield_hp = (self.run.shield_hp + 15.0).min(80.0);
+            }
             let elem = data().species[self.team[i].id].kind;
-            let dmg = 14.0 * self.stats().dmg_mult;
+            let radius = if assist_ready { 5.5 } else { 3.2 };
+            let dmg = (if assist_ready { 38.0 } else { 14.0 }) * self.stats().dmg_mult;
             self.run.fx.push(FxEvent {
                 kind: 6,
                 element: elem,
                 x: self.x,
                 y: self.y,
-                radius: 3.2,
+                radius,
                 ..Default::default()
             });
+            if assist_ready {
+                self.run.fx.push(FxEvent {
+                    kind: 13,
+                    element: elem,
+                    x: self.x,
+                    y: self.y,
+                    radius,
+                    value: 1.0,
+                    ..Default::default()
+                });
+                self.run.fx.push(FxEvent {
+                    kind: 10,
+                    element: elem,
+                    x: self.x,
+                    y: self.y - 0.55,
+                    value: 10.0, // Assist Burst!
+                    ..Default::default()
+                });
+                // Clear nearby bullets on Assist Burst
+                let (px, py) = (self.x, self.y);
+                self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 4.2);
+            }
             let (px, py) = (self.x, self.y);
             let mut hits = vec![];
             for (ei, e) in self.run.enemies.iter().enumerate() {
                 let d = (e.x - px).hypot(e.y - py);
-                if d <= 3.2 && e.hp > 0.0 {
+                if d <= radius && e.hp > 0.0 {
                     hits.push((ei, e.x - px, e.y - py, d.max(0.05)));
                 }
             }
             for (ei, dx, dy, d) in hits {
                 let push = 1.6 / d;
                 if !self.run.enemies[ei].boss {
-                    self.run.enemies[ei].vx += dx * push * 4.5;
-                    self.run.enemies[ei].vy += dy * push * 4.5;
+                    self.run.enemies[ei].vx += dx * push * (if assist_ready { 6.5 } else { 4.5 });
+                    self.run.enemies[ei].vy += dy * push * (if assist_ready { 6.5 } else { 4.5 });
+                }
+                if assist_ready {
+                    self.damage_break_shield(ei, 2, true);
                 }
                 self.apply_enemy_damage(ei, dmg, elem, false);
             }
-            return vec![format!("Go, {}!", self.team[i].display_name())];
+            return vec![if assist_ready {
+                format!("Assist Burst · {}!", self.team[i].display_name())
+            } else {
+                format!("Go, {}!", self.team[i].display_name())
+            }];
         }
         self.active = i;
         vec![format!("Go, {}!", self.team[i].display_name())]
@@ -698,6 +1045,17 @@ impl Game {
     }
 
     pub fn pick_upgrade(&mut self, idx: usize) -> Vec<String> {
+        if self.run.status == RunStatus::RelicDraft {
+            let Some(&rid) = self.run.relic_choices.get(idx) else {
+                return vec![];
+            };
+            self.run.relics.push(rid);
+            self.run.relic_choices.clear();
+            self.run.status = RunStatus::Fighting;
+            self.run.invuln = self.run.invuln.max(0.9);
+            let name = data().relics[rid].name.clone();
+            return vec![format!("✦ {name}")];
+        }
         if self.run.status != RunStatus::LevelUp {
             return vec![];
         }
@@ -715,7 +1073,7 @@ impl Game {
             UpgradeKind::Active => {
                 if let Some(slot) = self.run.active_skills.iter_mut().find(|s| s.id == choice.id) {
                     slot.level = (slot.level + 1).min(5);
-                } else if self.run.active_skills.len() < 4 {
+                } else if self.run.active_skills.len() < 6 {
                     self.run.active_skills.push(SkillSlot {
                         id: choice.id,
                         level: 1,
@@ -728,7 +1086,7 @@ impl Game {
             UpgradeKind::Passive => {
                 if let Some(slot) = self.run.passive_skills.iter_mut().find(|p| p.id == choice.id) {
                     slot.level = (slot.level + 1).min(5);
-                } else if self.run.passive_skills.len() < 4 {
+                } else if self.run.passive_skills.len() < 6 {
                     self.run.passive_skills.push(PassiveSlot {
                         id: choice.id,
                         level: 1,
@@ -754,7 +1112,15 @@ impl Game {
     }
 
     pub fn reroll_upgrade(&mut self) -> Vec<String> {
-        if self.run.status != RunStatus::LevelUp || self.run.rerolls_left == 0 {
+        if self.run.rerolls_left == 0 {
+            return vec![];
+        }
+        if self.run.status == RunStatus::RelicDraft {
+            self.run.rerolls_left -= 1;
+            self.open_relic_draft();
+            return vec!["Choices rerolled!".into()];
+        }
+        if self.run.status != RunStatus::LevelUp {
             return vec![];
         }
         self.run.rerolls_left -= 1;
@@ -775,6 +1141,9 @@ impl Game {
         let ult_dmg = 42.0 * stats.dmg_mult;
         self.run.resonance = 0.0;
         self.run.invuln = self.run.invuln.max(1.3);
+        if self.relic_count(5) > 0 {
+            self.run.ult_cdr_t = 4.0;
+        }
         let (px, py) = (self.x, self.y);
         // Clear enemy bullets in wide radius
         self.run
@@ -1054,6 +1423,36 @@ curve: 0.0,
         } else {
             0
         };
+        let shield_max: u8 = if boss {
+            12
+        } else if mini_boss {
+            8
+        } else if elite {
+            4
+        } else {
+            0
+        };
+        let mut weak_mask: u8 = 0;
+        if shield_max > 0 {
+            let def_kind = data().species[species.min(7)].kind;
+            for atk_k in 0..8usize {
+                if type_mult(atk_k, def_kind) > 1.0 {
+                    weak_mask |= 1u8 << atk_k;
+                }
+            }
+            let target_cnt = if boss || mini_boss { 3 } else { 2 };
+            let mut cur_cnt = weak_mask.count_ones();
+            let mut guard = 0;
+            while cur_cnt < target_cnt && guard < 24 {
+                guard += 1;
+                let k = roll(&mut self.seed, 8) as usize;
+                let bit = 1u8 << k;
+                if weak_mask & bit == 0 && k != def_kind {
+                    weak_mask |= bit;
+                    cur_cnt += 1;
+                }
+            }
+        }
         self.run.enemies.push(Enemy {
             uid: self.serial,
             species: species.min(7),
@@ -1095,6 +1494,12 @@ curve: 0.0,
             spiral_angle: 0.0,
             burst_left: 0,
             burst_cd: 0.0,
+            shield: shield_max,
+            shield_max,
+            weak_mask,
+            break_t: 0.0,
+            shield_icd: 0.0,
+            treasure: false,
         });
     }
 
@@ -1155,10 +1560,15 @@ curve: 0.0,
             &mut self.run.tag_cd,
             &mut self.run.graze_cd,
             &mut self.run.perfect_dash_cd,
+            &mut self.run.ult_cdr_t,
+            &mut self.run.phenomenon_t,
         ] {
             if *t_ref > 0.0 {
                 *t_ref = (*t_ref - dt).max(0.0);
             }
+        }
+        if self.run.phenomenon_t <= 0.0 && self.run.phenomenon != 0 {
+            self.run.phenomenon = 0;
         }
         if self.run.hit_flash > 0.0 {
             self.run.hit_flash = (self.run.hit_flash - dt * 5.0).max(0.0);
@@ -1199,11 +1609,14 @@ curve: 0.0,
         };
         self.run.moving = moving;
         if moving {
+            self.run.move_ramp = (self.run.move_ramp + dt * 0.45).min(1.0);
             if vx.abs() > vy.abs() {
                 self.face = if vx < 0.0 { 1 } else { 2 };
             } else {
                 self.face = if vy < 0.0 { 3 } else { 0 };
             }
+        } else {
+            self.run.move_ramp = (self.run.move_ramp - dt * 0.85).max(0.0);
         }
 
         let map_ref = &data().maps[self.map];
@@ -1257,16 +1670,121 @@ curve: 0.0,
         }
 
         // === Wild Survivor Simulation ===
+        let prev_elapsed = self.run.elapsed;
         self.run.elapsed += dt;
         if self.run.elapsed > self.best_time {
             self.best_time = self.run.elapsed;
         }
-        self.run.wave = 1 + (self.run.elapsed / 35.0) as u32;
+        let prev_wave = self.run.wave;
+        self.run.wave = 1 + (self.run.elapsed / 40.0) as u32;
+        if self.run.wave > prev_wave && self.relic_count(10) > 0 {
+            // Relic 10: Horn of Plenty — heal 15% squad HP & magnetize XP gems
+            for m in &mut self.team {
+                if m.hp > 0 {
+                    let h = ((m.max as f32) * 0.15).ceil() as i32;
+                    m.hp = (m.hp + h).min(m.max);
+                }
+            }
+            for d in &mut self.run.drops {
+                if d.kind == 0 {
+                    d.magnet = true;
+                }
+            }
+        }
         if self.run.wave > self.meta.best_wave {
             self.meta.best_wave = self.run.wave;
         }
         // Passive gentle resonance trickle
         self.run.resonance = (self.run.resonance + dt * 1.4 * stats.res_mult).min(100.0);
+
+        // Assist Switch passive charge for bench spirits
+        let syns = self.active_synergies();
+        let assist_mult = (if syns.contains(&0) { 1.25 } else { 1.0 })
+            * (if self.relic_count(2) > 0 { 1.50 } else { 1.0 });
+        for i in 0..self.team.len().min(6) {
+            if i != self.active && self.team[i].hp > 0 {
+                self.run.assist_charge[i] = (self.run.assist_charge[i] + 10.0 * dt * assist_mult).min(100.0);
+            }
+        }
+
+        // Relic 12: Basalt Bulwark — gain 20 shield every 12s
+        if self.relic_count(12) > 0 {
+            self.run.bulwark_cd -= dt;
+            if self.run.bulwark_cd <= 0.0 {
+                self.run.bulwark_cd = 12.0;
+                self.run.shield_hp = (self.run.shield_hp + 20.0).min(80.0);
+                self.run.fx.push(FxEvent {
+                    kind: 4,
+                    element: 4,
+                    x: self.x,
+                    y: self.y,
+                    radius: 1.5,
+                    ..Default::default()
+                });
+            }
+        }
+
+        // Elemental Shrine charging
+        if self.run.shrine_active {
+            let d = (self.x - self.run.shrine_x).hypot(self.y - self.run.shrine_y);
+            if d <= 2.3 {
+                self.run.shrine_prog = (self.run.shrine_prog + dt / 4.5).min(1.0);
+                if self.run.shrine_prog >= 1.0 {
+                    self.run.shrine_active = false;
+                    self.run.shrine_prog = 0.0;
+                    for m in &mut self.team {
+                        if m.hp > 0 {
+                            let h = ((m.max as f32) * 0.25).ceil() as i32;
+                            m.hp = (m.hp + h).min(m.max);
+                        }
+                    }
+                    self.run.fx.push(FxEvent {
+                        kind: 13,
+                        element: self.run.shrine_elem,
+                        x: self.run.shrine_x,
+                        y: self.run.shrine_y,
+                        radius: 4.5,
+                        ..Default::default()
+                    });
+                    self.open_relic_draft();
+                    events.push("Elemental Shrine!".into());
+                }
+            }
+        }
+
+        // Phenomenon: Starfall Storm periodic meteors on random alive enemies (every 1.5s)
+        if self.run.phenomenon == 1
+            && self.run.phenomenon_t > 0.0
+            && ((prev_elapsed / 1.5) as u32) != ((self.run.elapsed / 1.5) as u32)
+        {
+            let alive_indices: Vec<usize> = self
+                .run
+                .enemies
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.hp > 0.0)
+                .map(|(i, _)| i)
+                .collect();
+            if !alive_indices.is_empty() && self.run.hazards.len() < 40 {
+                let pick = alive_indices[roll(&mut self.seed, alive_indices.len() as u32) as usize];
+                let (ex, ey) = (self.run.enemies[pick].x, self.run.enemies[pick].y);
+                self.run.hazards.push(Hazard {
+                    kind: 1,
+                    element: 7,
+                    x: ex,
+                    y: ey,
+                    x2: 0.0,
+                    y2: 0.0,
+                    radius: 1.9,
+                    damage: 34.0 * stats.dmg_mult,
+                    age: 0.0,
+                    duration: 0.75,
+                    tick_cd: 0.0,
+                    triggered: false,
+                    clear_bullets: false,
+                });
+            }
+        }
 
         if stats.hp_regen > 0.0 && self.active < self.team.len() && self.team[self.active].hp > 0 {
             self.run.regen_acc += (stats.hp_regen / stats.max_hp_mult) * dt;
@@ -1305,12 +1823,13 @@ curve: 0.0,
 
     fn tick_spawning(&mut self, dt: f32, events: &mut Vec<String>) {
         let wave = self.run.wave;
-        let normal_count = self.run.enemies.iter().filter(|e| !e.boss).count();
-        let cap = (12 + wave * 6).min(50) as usize;
+        let normal_count = self.run.enemies.iter().filter(|e| !e.boss && !e.treasure).count();
+        let cap = (12 + wave * 6).min(52) as usize;
         self.run.spawn_cd -= dt;
         if self.run.spawn_cd <= 0.0 && normal_count < cap {
             let tier_bonus = self.run.threat_tier as f32 * 0.08;
-            let interval = (1.55 - (wave as f32 - 1.0) * 0.14 - tier_bonus).max(0.48);
+            let blood_bonus = if self.run.phenomenon == 2 && self.run.phenomenon_t > 0.0 { 0.25 } else { 0.0 };
+            let interval = (1.55 - (wave as f32 - 1.0) * 0.14 - tier_bonus - blood_bonus).max(0.42);
             self.run.spawn_cd = interval;
             let sp = self.pick_wave_species(wave);
             if let Some((sx, sy)) = self.find_spawn_pos() {
@@ -1325,9 +1844,50 @@ curve: 0.0,
                 self.spawn_enemy_at(sp, sx, sy, true, false, false);
             }
         }
-        if !self.run.mini_boss_spawned && self.run.elapsed >= 85.0 {
+        // Dynamic Wild Events every 48..58s
+        self.run.event_cd -= dt;
+        if self.run.event_cd <= 0.0 {
+            self.run.event_cd = 48.0 + randf(&mut self.seed) * 10.0;
+            let ev_roll = roll(&mut self.seed, 3);
+            if ev_roll == 0 && !self.run.shrine_active {
+                let ang = randf(&mut self.seed) * TAU;
+                let mut sx = self.x + ang.cos() * 7.2;
+                let mut sy = self.y + ang.sin() * 7.2;
+                resolve_tile_collisions(&data().maps[self.map], &mut sx, &mut sy, 0.8, true);
+                self.run.shrine_active = true;
+                self.run.shrine_x = sx;
+                self.run.shrine_y = sy;
+                self.run.shrine_prog = 0.0;
+                self.run.shrine_elem = roll(&mut self.seed, 8) as usize;
+                self.run.fx.push(FxEvent {
+                    kind: 4,
+                    element: self.run.shrine_elem,
+                    x: sx,
+                    y: sy,
+                    radius: 2.8,
+                    ..Default::default()
+                });
+                events.push("Elemental Shrine!".into());
+            } else if ev_roll == 1 && !self.run.enemies.iter().any(|e| e.treasure) {
+                self.spawn_treasure_wisp();
+                events.push("Treasure Wisp!".into());
+            } else {
+                let ph = 1 + (roll(&mut self.seed, 3) as u8);
+                self.run.phenomenon = ph;
+                self.run.phenomenon_t = 25.0;
+                let label = match ph {
+                    1 => "Starfall Storm!",
+                    2 => "Blood Moon!",
+                    _ => "Tailwind Surge!",
+                };
+                events.push(label.into());
+            }
+        }
+        // 8-minute Multi-Boss pacing: Mini-Boss I @ 150s, Mini-Boss II @ 330s, Boss @ 480s
+        if self.run.mini_boss_count == 0 && self.run.elapsed >= 150.0 {
+            self.run.mini_boss_count = 1;
             self.run.mini_boss_spawned = true;
-            let sp = 6; // Frostel mini-boss!
+            let sp = 6; // Frostel
             let (sx, sy) = self
                 .find_spawn_pos()
                 .unwrap_or(((self.x + 7.5).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
@@ -1338,6 +1898,22 @@ curve: 0.0,
                 x: sx,
                 y: sy,
                 radius: 3.5,
+                ..Default::default()
+            });
+            events.push(format!("Boss {} appeared!", data().species[sp].name));
+        } else if self.run.mini_boss_count == 1 && self.run.elapsed >= 330.0 {
+            self.run.mini_boss_count = 2;
+            let sp = 4; // Craglet
+            let (sx, sy) = self
+                .find_spawn_pos()
+                .unwrap_or(((self.x + 7.5).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
+            self.spawn_enemy_at(sp, sx, sy, true, true, false);
+            self.run.fx.push(FxEvent {
+                kind: 13,
+                element: data().species[sp].kind,
+                x: sx,
+                y: sy,
+                radius: 3.8,
                 ..Default::default()
             });
             events.push(format!("Boss {} appeared!", data().species[sp].name));
@@ -1901,6 +2477,12 @@ curve: 0.0,
             cd -= dt;
             if cd <= 0.0 {
                 let fired = self.cast_active_skill(id, lv, skill_dmg, stats);
+                if fired {
+                    self.run.skill_cast_count += 1;
+                    if self.relic_count(11) > 0 && self.run.skill_cast_count % 4 == 0 {
+                        self.cast_active_skill(id, lv, skill_dmg * 0.95, stats);
+                    }
+                }
                 cd = if fired {
                     def.cooldown * stats.cdr * if evolved { 0.8 } else { 1.0 }
                 } else {
@@ -2961,9 +3543,16 @@ curve: 0.0,
                 &mut e.chill_t,
                 &mut e.freeze_t,
                 &mut e.reaction_cd,
+                &mut e.shield_icd,
             ] {
                 if *tr > 0.0 {
                     *tr = (*tr - dt).max(0.0);
+                }
+            }
+            if e.break_t > 0.0 {
+                e.break_t = (e.break_t - dt).max(0.0);
+                if e.break_t <= 0.0 && e.shield_max > 0 {
+                    e.shield = if e.boss && e.enraged { 14 } else { e.shield_max };
                 }
             }
             if e.hit_flash > 0.0 {
@@ -2987,14 +3576,32 @@ curve: 0.0,
                 }
             }
 
-            // Frozen enemies cannot act or move!
+            // Frozen or Broken enemies cannot act or move!
             let damp = (-8.0 * dt).exp();
             e.vx *= damp;
             e.vy *= damp;
-            if e.freeze_t > 0.0 {
+            if e.freeze_t > 0.0 || e.break_t > 0.0 {
                 e.x += e.vx * dt;
                 e.y += e.vy * dt;
                 resolve_tile_collisions(map, &mut e.x, &mut e.y, if e.boss { 0.72 } else { 0.36 }, true);
+                continue;
+            }
+
+            // Treasure Wisp flees away from the player for 18s
+            if e.treasure {
+                e.state_t -= dt;
+                if e.state_t <= 0.0 {
+                    e.hp = 0.0;
+                    continue;
+                }
+                let fdx = e.x - px;
+                let fdy = e.y - py;
+                let fd = fdx.hypot(fdy).max(0.05);
+                let spd = 3.2;
+                e.x += (fdx / fd) * spd * dt + e.vx * dt;
+                e.y += (fdy / fd) * spd * dt + e.vy * dt;
+                e.face = if fdx >= 0.0 { 1.0 } else { -1.0 };
+                resolve_tile_collisions(map, &mut e.x, &mut e.y, 0.36, true);
                 continue;
             }
 
@@ -3718,10 +4325,32 @@ curve: 0.0,
             return;
         }
         let stats = self.stats();
-        let def_kind = data().species[self.run.enemies[ei].species].kind;
+        let (def_kind, is_broken, is_weak, is_boss_or_elite, is_burn_dot) = {
+            let e = &self.run.enemies[ei];
+            let dk = data().species[e.species].kind;
+            let weak = (e.weak_mask & (1u8 << elem.min(7))) != 0;
+            (dk, e.break_t > 0.0, weak, e.boss || e.mini_boss || e.elite, is_dot && elem == 0)
+        };
         let mult = type_mult(elem, def_kind);
-        let crit = !is_dot && randf(&mut self.seed) < stats.crit_chance;
-        let dmg = (raw * mult * if crit { stats.crit_mult } else { 1.0 }).max(1.0);
+        let has_syn1 = self.active_synergies().contains(&1);
+        let has_syn2 = self.active_synergies().contains(&2);
+        let has_rel0 = self.relic_count(0) > 0;
+        let has_rel3 = self.relic_count(3) > 0;
+        let has_rel6 = self.relic_count(6) > 0;
+        let has_rel7 = self.relic_count(7) > 0;
+        let has_rel13 = self.relic_count(13) > 0;
+
+        let break_mult = if is_broken { 1.75 } else { 1.0 };
+        let hunter_mult = if has_rel13 && is_boss_or_elite { 1.35 } else { 1.0 };
+        let burn_mult = if is_burn_dot {
+            1.0 + (if has_syn1 { 0.25 } else { 0.0 }) + (if has_rel6 { 0.35 } else { 0.0 })
+        } else {
+            1.0
+        };
+        let crit_chance = stats.crit_chance + (if is_broken && has_rel3 { 0.40 } else { 0.0 });
+        let crit_mult = stats.crit_mult + (if is_broken && has_rel3 { 0.45 } else { 0.0 });
+        let crit = !is_dot && randf(&mut self.seed) < crit_chance.min(0.98);
+        let dmg = (raw * mult * break_mult * hunter_mult * burn_mult * if crit { crit_mult } else { 1.0 }).max(1.0);
         let (ex, ey, react_id) = {
             let e = &mut self.run.enemies[ei];
             e.hp = (e.hp - dmg).max(0.0);
@@ -3769,7 +4398,21 @@ curve: 0.0,
             (e.x, e.y, react)
         };
 
-        let flags = (if crit { 1.0 } else { 0.0 }) + (if mult > 1.0 { 2.0 } else { 0.0 });
+        // Strip 1 Break shield on weakness hit (respects ICD)
+        if !is_dot && is_weak {
+            self.damage_break_shield(ei, 1, false);
+        }
+
+        // Relic 6: Wildfire Seed — burning hits spread burn to nearby foes
+        if !is_dot && has_rel6 && (elem == 0 || self.run.enemies[ei].burn_t > 0.0) {
+            for j in 0..self.run.enemies.len() {
+                if j != ei && self.run.enemies[j].hp > 0.0 && (self.run.enemies[j].x - ex).hypot(self.run.enemies[j].y - ey) <= 2.6 {
+                    self.run.enemies[j].burn_t = self.run.enemies[j].burn_t.max(2.5);
+                }
+            }
+        }
+
+        let flags = (if crit { 1.0 } else { 0.0 }) + (if mult > 1.0 || is_broken { 2.0 } else { 0.0 });
         self.run.fx.push(FxEvent {
             kind: 9,
             element: elem,
@@ -3792,6 +4435,50 @@ curve: 0.0,
 
         if react_id > 0 {
             self.run.resonance = (self.run.resonance + 5.0 * stats.res_mult).min(100.0);
+            // Assist Switch +20 charge on elemental reaction
+            let assist_gain = 20.0 * (if self.active_synergies().contains(&0) { 1.25 } else { 1.0 })
+                * (if self.relic_count(2) > 0 { 1.50 } else { 1.0 });
+            for i in 0..self.team.len().min(6) {
+                if i != self.active && self.team[i].hp > 0 {
+                    self.run.assist_charge[i] = (self.run.assist_charge[i] + assist_gain).min(100.0);
+                }
+            }
+            // Elemental reaction strips 1 Break shield (+1 extra with Dawn Prism)
+            self.damage_break_shield(ei, if has_rel0 { 2 } else { 1 }, true);
+
+            // Relic 7: Permafrost Core — Shatter launches 6 homing frost shards
+            if react_id == 5 && has_rel7 {
+                for k in 0..6 {
+                    let ang = (k as f32 / 6.0) * TAU;
+                    self.push_bullet(Bullet {
+                        uid: 0,
+                        enemy: false,
+                        style: 1,
+                        element: 6,
+                        x: ex,
+                        y: ey,
+                        vx: ang.cos() * 7.2,
+                        vy: ang.sin() * 7.2,
+                        radius: 0.24,
+                        damage: dmg * 0.55,
+                        pierce: 0,
+                        age: 0.0,
+                        max_age: 1.8,
+                        boomerang: false,
+                        hit_uids: vec![],
+                        chill: true,
+                        burn: false,
+                        poison: false,
+                        knockback: 0.5,
+                        splash: 0.0,
+                        grazed: false,
+                        homing: true,
+                        accel: 0.0,
+                        curve: 0.0,
+                    });
+                }
+            }
+
             self.run.fx.push(FxEvent {
                 kind: 10,
                 element: elem,
@@ -3807,11 +4494,12 @@ curve: 0.0,
                 4 => dmg * 0.55 * stats.reaction_mult,
                 _ => dmg * 0.8 * stats.shatter_mult * stats.reaction_mult,
             };
+            let aoe_mult = (if has_syn2 { 1.35 } else { 1.0 }) * (if has_rel0 { 1.40 } else { 1.0 });
             let aoe = match react_id {
                 2 => 2.1,
                 4 | 5 => 1.8,
                 _ => 1.5,
-            };
+            } * aoe_mult;
             if react_id == 3 {
                 // Chain Electro-Charge lightning to nearby enemies
                 let mut chained = 0;
@@ -3821,7 +4509,7 @@ curve: 0.0,
                     }
                     let tx = self.run.enemies[j].x;
                     let ty = self.run.enemies[j].y;
-                    if (tx - ex).hypot(ty - ey) <= 3.6 {
+                    if (tx - ex).hypot(ty - ey) <= 3.6 * aoe_mult {
                         self.run.enemies[j].hp = (self.run.enemies[j].hp - bonus).max(0.0);
                         self.run.enemies[j].hit_flash = 0.8;
                         self.run.fx.push(FxEvent {
@@ -3895,6 +4583,19 @@ curve: 0.0,
         let display_dmg = after_armor.round().max(1.0);
         self.run.invuln = 0.65;
         self.run.hit_flash = 1.0;
+        if self.relic_count(8) > 0 {
+            let (px, py) = (self.x, self.y);
+            self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 4.2);
+            self.run.resonance = (self.run.resonance + 25.0).min(100.0);
+            self.run.fx.push(FxEvent {
+                kind: 4,
+                element: 2,
+                x: px,
+                y: py,
+                radius: 4.2,
+                ..Default::default()
+            });
+        }
         self.run.fx.push(FxEvent {
             kind: 9,
             element: 0,
@@ -3977,6 +4678,9 @@ curve: 0.0,
                 alive.push(e);
                 continue;
             }
+            if e.treasure && e.state_t <= 0.0 {
+                continue;
+            }
             self.run.kills += 1;
             self.total_kills += 1;
             self.seen[e.species] = self.seen[e.species].max(1);
@@ -3996,7 +4700,9 @@ curve: 0.0,
             }
 
             // Shards banked directly to meta!
-            let base_shards = if e.boss {
+            let base_shards = if e.treasure {
+                60.0
+            } else if e.boss {
                 70.0
             } else if e.mini_boss {
                 35.0
@@ -4010,7 +4716,7 @@ curve: 0.0,
             self.meta.total_shards_earned += s_gain;
             self.run.earned_shards += s_gain;
 
-            let xp_tier = if e.boss {
+            let xp_tier = if e.boss || e.treasure {
                 2
             } else if e.elite {
                 1
@@ -4019,6 +4725,8 @@ curve: 0.0,
             };
             let xp_val = if e.boss {
                 160
+            } else if e.treasure {
+                110
             } else if e.mini_boss {
                 90
             } else if e.elite {
@@ -4031,6 +4739,8 @@ curve: 0.0,
             let unlocked = self.meta.roster[e.species].unlocked;
             let egg_chance = if e.boss {
                 1.0
+            } else if e.treasure {
+                0.65
             } else if e.mini_boss {
                 0.85
             } else if e.elite {
@@ -4050,6 +4760,9 @@ curve: 0.0,
                     e.y + (randf(&mut self.seed) - 0.5) * 0.4,
                     0,
                 ));
+            }
+            if e.treasure || e.mini_boss || (e.elite && !e.boss && randf(&mut self.seed) < 0.35) {
+                drops.push((4, 0, e.x + 0.35, e.y - 0.35, 1));
             }
             if e.boss {
                 drops.push((2, 0, e.x + 0.5, e.y, 0));
@@ -4122,6 +4835,13 @@ curve: 0.0,
             }
             let collect_r = if d.kind == 0 { 0.65 } else { 0.78 };
             if dist <= collect_r {
+                if self.relic_count(4) > 0 {
+                    if let Some(m) = self.team.get_mut(self.active) {
+                        if m.hp > 0 && m.hp < m.max {
+                            m.hp = (m.hp + 1).min(m.max);
+                        }
+                    }
+                }
                 match d.kind {
                     0 => {
                         let gain = ((d.value as f32) * stats.xp_mult).round().max(1.0) as u32;
@@ -4168,6 +4888,19 @@ curve: 0.0,
                             radius: 0.9,
                             ..Default::default()
                         });
+                    }
+                    4 => {
+                        // Relic Chest!
+                        self.run.fx.push(FxEvent {
+                            kind: 7,
+                            element: 7,
+                            x: self.x,
+                            y: self.y,
+                            radius: 2.0,
+                            ..Default::default()
+                        });
+                        self.open_relic_draft();
+                        events.push("Relic Blessing!".into());
                     }
                     _ => {
                         magnet_all = true;
@@ -4243,7 +4976,7 @@ curve: 0.0,
                         next_level: s.level + 1,
                     });
                 }
-            } else if self.run.active_skills.len() < 4 {
+            } else if self.run.active_skills.len() < 6 {
                 actives.push(UpgradeChoice {
                     kind: UpgradeKind::Active,
                     id,
@@ -4262,7 +4995,7 @@ curve: 0.0,
                         next_level: p.level + 1,
                     });
                 }
-            } else if self.run.passive_skills.len() < 4 {
+            } else if self.run.passive_skills.len() < 6 {
                 passives.push(UpgradeChoice {
                     kind: UpgradeKind::Passive,
                     id,
@@ -4338,12 +5071,34 @@ curve: 0.0,
                 }
             })
             .collect();
-        let boss = self.run.enemies.iter().find(|e| e.boss).map(|b| BossView {
-            species: b.species,
-            hp: b.hp,
-            max_hp: b.max_hp,
-            enraged: b.enraged,
-        });
+        let boss = self
+            .run
+            .enemies
+            .iter()
+            .find(|e| e.boss)
+            .or_else(|| self.run.enemies.iter().find(|e| e.mini_boss))
+            .map(|b| BossView {
+                species: b.species,
+                hp: b.hp,
+                max_hp: b.max_hp,
+                enraged: b.enraged,
+                shield: b.shield,
+                shield_max: b.shield_max,
+                weak_mask: b.weak_mask,
+                broken: b.break_t > 0.0,
+                mini_boss: b.mini_boss && !b.boss,
+            });
+        let shrine = if self.run.shrine_active {
+            Some([self.run.shrine_x, self.run.shrine_y, self.run.shrine_prog])
+        } else {
+            None
+        };
+        let treasure_pos = self
+            .run
+            .enemies
+            .iter()
+            .find(|e| e.treasure && e.hp > 0.0)
+            .map(|e| [e.x, e.y]);
         HudSnapshot {
             map: self.map,
             minutes: (self.minutes as u32) % 1440,
@@ -4379,6 +5134,14 @@ curve: 0.0,
             collected_eggs_total: self.run.collected_eggs.iter().sum(),
             graze_count: self.run.graze_count,
             threat_tier: self.run.threat_tier,
+            assist_charge: self.run.assist_charge,
+            relics: self.run.relics.clone(),
+            relic_choices: self.run.relic_choices.clone(),
+            synergies: self.active_synergies(),
+            phenomenon: self.run.phenomenon,
+            phenomenon_t: self.run.phenomenon_t,
+            shrine,
+            treasure_pos,
             boss,
             meta: self.meta_snapshot(),
         }

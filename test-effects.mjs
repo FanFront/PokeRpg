@@ -36,6 +36,8 @@ try {
     ...db.passive_skills.flatMap((s) => [s.name, s.desc]),
     ...db.meta_upgrades.flatMap((u) => [u.name, u.desc]),
     ...db.threat_tiers.flatMap((x) => [x.name, x.desc]),
+    ...db.relics.flatMap((r) => [r.name, r.desc]),
+    ...db.synergies.flatMap((s) => [s.name, s.req, s.desc]),
     ...db.maps.map((m) => m.name),
     ...Object.values(db.dialogue),
     "Vaporize!",
@@ -46,6 +48,22 @@ try {
     "Graze!",
     "Perfect Dash!",
     "Burst!",
+    "BREAK!",
+    "Assist Burst!",
+    "Relic Blessing",
+    "Elemental Shrine",
+    "Treasure Wisp",
+    "Starfall Storm",
+    "Blood Moon",
+    "Tailwind Surge",
+    "Synergies",
+    "Relics",
+    "Shrine",
+    "Treasure",
+    "Broken!",
+    "BROKEN +75% DMG",
+    "Assist Ready",
+    "MINI-BOSS",
     "Virtual Controls",
     "Auto",
     "Always On",
@@ -63,6 +81,8 @@ try {
     assert.notEqual(t(text), text, `Missing Chinese translation for: ${text}`);
   }
   assert.equal(db.active_skills.length, 12);
+  assert.equal(db.relics.length, 14);
+  assert.equal(db.synergies.length, 6);
 
   // Headless Three.js check for bullets, hazards, beams, particles, popups, and reaction fx
   const scene = new T.Scene();
@@ -88,6 +108,7 @@ try {
     6, 3, 3, 3, 10, 4, 0.65,   // Enemy Beam Telegraph
     7, 3, 7, 4, 5.5, 0.4, 5.5, // Player Volt Turret
     8, 6, 6, 9, 1.5, 0.5, 1.5, // Enemy Mortar / Frost-Mine
+    9, 7, 5, 8, 2.2, 0.5, 2.2, // Elemental Shrine
   ]);
   const fx = new Float32Array([
     9, 0, 7, 6, 0, 0, 3, 42,
@@ -99,6 +120,8 @@ try {
     10, 3, 6, 6, 0, 0, 0, 6, // Graze
     10, 5, 6, 6, 0, 0, 0, 7, // Perfect Dash
     10, 7, 6, 6, 0, 0, 0, 8, // Resonance Burst
+    10, 7, 6, 6, 0, 0, 0, 9, // BREAK!
+    10, 5, 6, 6, 0, 0, 0, 10, // Assist Burst!
     11, 7, 4, 4, 12, 4, 0.7, 0, // Laser Beam
     12, 5, 5, 5, 1, 0, 3.0, 0,  // Crescent Slash
     13, 7, 8, 8, 0, 0, 4.5, 0,  // Boss Shockwave
@@ -136,9 +159,9 @@ try {
     }
   }
   assert.equal(damagePopups, 1);
-  assert.equal(reactionPopups, 8);
+  assert.equal(reactionPopups, 10);
   assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
-  console.log("Chinese data coverage (12 skills, 8 spirits, 24 evos, meta, reactions) and effects test passed");
+  console.log("Chinese data coverage (12 skills, 14 relics, 6 synergies, 8 spirits, 24 evos, meta, reactions) and effects test passed");
 } finally {
   await vite.close();
 }

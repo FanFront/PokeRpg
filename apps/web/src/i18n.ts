@@ -376,6 +376,96 @@ register(
     "强力精英与冰光集群 · 晶尘 +120%，掉蛋 +80%",
   ],
 );
+register(
+  db.relics.map((r) => r.name),
+  [
+    "晨曦棱镜",
+    "雷鸣怀表",
+    "连携徽章",
+    "破盾重锤",
+    "鎏金圣杯",
+    "星光沙漏",
+    "野火之种",
+    "永冻核心",
+    "荆棘王冠",
+    "疾风羽翎",
+    "丰饶号角",
+    "双子之戒",
+    "玄武壁垒",
+    "猎手契约",
+  ],
+);
+register(
+  db.relics.map((r) => r.desc),
+  [
+    "元素反应范围 +40%，触发反应额外削减 1 层破防盾",
+    "极限闪避时，所有主动技能剩余冷却缩短 30%",
+    "连携充能速度 +50%；切换精灵获得 +15 护盾",
+    "对已破防敌人暴击率 +40%，暴击伤害 +45%",
+    "微光晶尘与掉蛋 +35%；拾取掉落物恢复 1 点生命",
+    "共鸣充能 +35%；释放爆发技后 4 秒内技能冷却减半",
+    "命中灼烧敌人时蔓延灼烧，灼烧伤害 +35%",
+    "触发碎冰反应时，发射 6 枚追踪冰晶",
+    "受伤时清除周围弹幕并获得 +25% 共鸣充能",
+    "持续移动最多叠加 +30% 移动速度与攻击速度",
+    "每个新波次恢复全队 15% 生命并磁吸全场经验晶",
+    "每第 4 次主动技能施放自动触发双重施法",
+    "每 12 秒获得 20 点护盾；持有护盾时攻击力 +25%",
+    "对精英、小首领与首领伤害 +35%",
+  ],
+);
+register(
+  db.synergies.map((s) => s.name),
+  ["元素流转", "烈焰疾风", "雷暴涌动", "苍翠壁垒", "极光圣域", "棱彩谐律"],
+);
+register(
+  db.synergies.map((s) => s.req),
+  [
+    "3 种及以上不同属性",
+    "火 + 风或草",
+    "雷 + 水或冰",
+    "草 + 水或岩",
+    "光 + 冰或火",
+    "5 种不同属性",
+  ],
+);
+register(
+  db.synergies.map((s) => s.desc),
+  [
+    "元素反应伤害 +30%，连携充能速度 +25%",
+    "暴击率 +25%，灼烧伤害 +25%",
+    "普攻与技能冷却 -12%，反应范围 +35%",
+    "生命上限 +20%，后排回复速度翻倍",
+    "共鸣充能 +30%，开局获得 +20 护盾",
+    "全属性 +15%，开局随机获赠 1 件遗物",
+  ],
+);
+
+Object.assign(zh, {
+  "BREAK!": "破防！",
+  "Assist Burst!": "连携爆发！",
+  "Relic Blessing": "遗物赐福",
+  "Relic Blessing!": "获得遗物赐福！",
+  "Choose 1 Relic Blessing": "选择 1 件遗物祝福",
+  "Elemental Shrine": "元素祭坛",
+  "Elemental Shrine!": "元素祭坛降临！",
+  "Treasure Wisp": "宝藏妖精",
+  "Treasure Wisp!": "宝藏妖精现身！",
+  "Starfall Storm": "星陨风暴",
+  "Starfall Storm!": "星陨风暴降临！",
+  "Blood Moon": "血月狂潮",
+  "Blood Moon!": "血月狂潮降临！",
+  "Tailwind Surge": "疾风赐福",
+  "Tailwind Surge!": "疾风赐福降临！",
+  Synergies: "羁绊",
+  Relics: "遗物",
+  Shrine: "祭坛",
+  Treasure: "宝藏",
+  "Broken!": "已破防！",
+  "BROKEN +75% DMG": "已破防 · 伤害 +75%",
+  "Assist Ready": "连携就绪",
+  "MINI-BOSS": "小首领",
+});
 
 for (const s of db.species) {
   const z = zh[s.name];
@@ -396,6 +486,10 @@ for (const s of db.species) {
 export function t(s: string) {
   if (language === "en") return s;
   if (zh[s]) return zh[s];
+  const assist = s.match(/^Assist Burst · (.+)!$/);
+  if (assist) return `连携爆发 · ${zh[assist[1]] || assist[1]}！`;
+  const relic = s.match(/^✦ (.+)$/);
+  if (relic) return `✦ 获得遗物：${zh[relic[1]] || relic[1]}`;
   const evolved = s.match(/^(.+) evolved into (.+)!$/);
   if (evolved) return `${zh[evolved[1]] || evolved[1]}进化成了${zh[evolved[2]] || evolved[2]}！`;
   const go = s.match(/^Go, (.+)!$/);

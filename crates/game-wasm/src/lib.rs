@@ -71,7 +71,7 @@ impl Engine {
             active_shiny,
         ];
 
-        // enemies_buf (stride 12)
+        // enemies_buf (stride 15)
         self.enemies_buf.clear();
         for e in &g.run.enemies {
             let flags = (if e.elite { 1 } else { 0 })
@@ -87,6 +87,13 @@ impl Engine {
                 EnemyState::Windup => 1.0,
                 EnemyState::Charge => 2.0,
             };
+            let extra = if e.break_t > 0.0 {
+                1.0
+            } else if e.treasure {
+                2.0
+            } else {
+                0.0
+            };
             self.enemies_buf.extend_from_slice(&[
                 e.uid as f32,
                 e.species as f32,
@@ -100,6 +107,9 @@ impl Engine {
                 e.face,
                 e.aim_x,
                 e.aim_y,
+                e.shield as f32,
+                e.weak_mask as f32,
+                extra,
             ]);
         }
 
@@ -186,6 +196,18 @@ impl Engine {
                     h.radius,
                 ]);
             }
+        }
+
+        if g.run.shrine_active {
+            self.hazards_buf.extend_from_slice(&[
+                9.0,
+                g.run.shrine_elem as f32,
+                g.run.shrine_x,
+                g.run.shrine_y,
+                2.2,
+                g.run.shrine_prog,
+                2.2,
+            ]);
         }
 
         // fx_buf (stride 8)

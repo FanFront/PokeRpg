@@ -803,6 +803,43 @@ export function effects(scene: T.Scene) {
         slot.inner.scale.setScalar(radius * progress);
         slot.innerMat.color.set(warnColor);
         slot.innerMat.opacity = 0.2 + 0.34 * progress;
+      } else if (kind === 9) {
+        // Elemental Shrine: glowing outer ring, charging progress disc, light pillar, rising motes
+        const radius = Math.max(0.5, x2);
+        const progress = Math.min(1, Math.max(0, y2));
+        const sc = colorFor(elem);
+        const pulse = 0.96 + Math.sin(animClock * 5) * 0.05;
+        slot.outer.visible = slot.inner.visible = slot.beam.visible = true;
+        slot.outer.position.set(hx, 0.058, hz);
+        slot.outer.scale.setScalar(radius * pulse);
+        slot.outerMat.color.set(sc).multiplyScalar(1.45);
+        slot.outerMat.opacity = 0.85;
+        slot.inner.position.set(hx, 0.046, hz);
+        slot.inner.scale.setScalar(Math.max(0.15, radius * progress));
+        slot.innerMat.color.set(sc).lerp(new T.Color("#fff3a8"), 0.35);
+        slot.innerMat.opacity = 0.22 + 0.4 * progress;
+        slot.beam.position.set(hx, 1.8, hz);
+        slot.beam.scale.set(0.42 + progress * 0.5, 1.15, 1);
+        if (emitTrail && particles.length < PARTICLE_CAP - 80 && Math.random() < 0.35) {
+          const a = Math.random() * TAU;
+          addParticle({
+            x: hx + Math.cos(a) * radius * 0.75,
+            y: 0.2,
+            z: hz + Math.sin(a) * radius * 0.75,
+            vx: 0,
+            vy: 1.5 + progress * 1.4,
+            vz: 0,
+            size: 0.14,
+            color: sc,
+            age: 0,
+            life: 0.55,
+            angle: a,
+            spin: 2,
+            gravity: -0.5,
+            drag: 0.5,
+            shape: 2,
+          });
+        }
       } else {
         // Tide Nova expanding ring (kind 4)
         const radius = Math.max(0.2, val);
@@ -877,6 +914,18 @@ export function effects(scene: T.Scene) {
         } else if (rId === 7 || rId === 8) {
           ringBurst(x, z, rId === 8 ? 3.4 : 1.6, tint, rId === 8 ? 36 : 18, 2);
           if (rId === 8 && onShake) onShake(0.65);
+        } else if (rId === 9) {
+          // BREAK! golden shatter burst
+          ringBurst(x, z, 4.2, "#ffe575", 42, 2);
+          burst(x, z, "#fff6c4", 28, 5.2, 0.22, 0.5, 3.4, 1);
+          flashLight(x, z, "#ffe275", 7.2, 0.4);
+          if (onShake) onShake(0.72);
+        } else if (rId === 10) {
+          // Assist Burst! bright elemental shockwave
+          ringBurst(x, z, 3.8, tint, 36, 2);
+          burst(x, z, tint, 24, 4.8, 0.2, 0.44, 3.1, 1);
+          flashLight(x, z, tint, 6.2, 0.34);
+          if (onShake) onShake(0.5);
         }
         if (onPopup) {
           onPopup({

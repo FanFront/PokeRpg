@@ -234,7 +234,7 @@ export function egg(species: number) {
   r("#ffec91", 21, 9, 5, 1);
   return canvas;
 }
-export function pickup(kind: 0 | 1 | 2 | 3, tier = 0) {
+export function pickup(kind: 0 | 1 | 2 | 3 | 4, tier = 0) {
   if (kind === 1) return egg(tier % db.species.length);
   const { canvas, rect: r, oval: o } = paint(24, 24);
   const ink = "#251e38";
@@ -258,6 +258,23 @@ export function pickup(kind: 0 | 1 | 2 | 3, tier = 0) {
     r(ink, 11, 5, 3, 3);
     r("#76d44b", 12, 4, 5, 3);
     r("#c8f56a", 13, 4, 3, 1);
+  } else if (kind === 4) {
+    // Relic Chest (gilded antique gold & emerald)
+    r(ink, 4, 7, 16, 13);
+    r("#154b38", 5, 8, 14, 11);
+    r("#1f6b50", 5, 8, 14, 5);
+    // Gold trim & clasp
+    r("#c99738", 5, 12, 14, 2);
+    r("#e8c36a", 5, 8, 14, 1);
+    r("#e8c36a", 5, 18, 14, 1);
+    r("#e8c36a", 5, 8, 1, 11);
+    r("#e8c36a", 18, 8, 1, 11);
+    r(ink, 10, 11, 4, 4);
+    r("#ffe47a", 11, 12, 2, 2);
+    // Sparkling gem highlights
+    r("#fff6c4", 11, 4, 2, 2);
+    r("#fff", 7, 9, 2, 1);
+    r("#7cf5d0", 16, 5, 1, 1);
   } else {
     // Magnet Star
     o(ink, 12, 12, 8, 3);

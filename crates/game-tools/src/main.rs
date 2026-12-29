@@ -7,6 +7,8 @@ fn main() {
     assert_eq!(db.passive_skills.len(), 8);
     assert_eq!(db.meta_upgrades.len(), 8);
     assert_eq!(db.threat_tiers.len(), 3);
+    assert_eq!(db.relics.len(), 14);
+    assert_eq!(db.synergies.len(), 6);
     assert_eq!(db.quests.len(), 7);
     assert_eq!(db.chart.len(), db.types.len());
     for row in &db.chart {
@@ -19,6 +21,12 @@ fn main() {
     }
     for a in &db.active_skills {
         assert!(a.kind < db.types.len() && a.power > 0.0 && a.pair_passive < db.passive_skills.len());
+    }
+    for rl in &db.relics {
+        assert!(rl.kind < db.types.len());
+    }
+    for sy in &db.synergies {
+        assert!(sy.kind < db.types.len());
     }
     for m in &db.maps {
         for r in &m.rows {
@@ -39,11 +47,13 @@ fn main() {
         }
     }
     println!(
-        "Verified {} maps, {} spirits (24 evos), {} active skills, {} passive skills, {} meta upgrades, {} threat tiers",
+        "Verified {} maps, {} spirits (24 evos), {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
         db.maps.len(),
         db.species.len(),
         db.active_skills.len(),
         db.passive_skills.len(),
+        db.relics.len(),
+        db.synergies.len(),
         db.meta_upgrades.len(),
         db.threat_tiers.len()
     );
@@ -73,7 +83,7 @@ fn main() {
             for step in 0..160 {
                 let ang = step as f32 * 0.14;
                 g.tick(0.05, ang.cos(), ang.sin(), step % 55 == 0);
-                if g.run.status == RunStatus::LevelUp {
+                if g.run.status == RunStatus::LevelUp || g.run.status == RunStatus::RelicDraft {
                     g.act(Command::PickUpgrade(step % 3));
                 }
                 if g.run.resonance >= 100.0 {

@@ -63,6 +63,23 @@ pub struct ThreatTierDef {
 }
 
 #[derive(Deserialize)]
+pub struct RelicDef {
+    pub id: usize,
+    pub name: String,
+    pub kind: usize,
+    pub desc: String,
+}
+
+#[derive(Deserialize)]
+pub struct SynergyDef {
+    pub id: usize,
+    pub name: String,
+    pub kind: usize,
+    pub req: String,
+    pub desc: String,
+}
+
+#[derive(Deserialize)]
 pub struct Map {
     pub name: String,
     pub rows: Vec<String>,
@@ -98,6 +115,8 @@ pub struct Registry {
     pub passive_skills: Vec<PassiveSkillDef>,
     pub meta_upgrades: Vec<MetaUpgradeDef>,
     pub threat_tiers: Vec<ThreatTierDef>,
+    pub relics: Vec<RelicDef>,
+    pub synergies: Vec<SynergyDef>,
     pub maps: Vec<Map>,
     pub chart: Vec<Vec<f32>>,
     pub types: Vec<String>,
@@ -720,7 +739,7 @@ mod tests {
     fn boss_unlocks_threat_tier_and_defeat_flow() {
         let mut g = start_with_starter(0);
         g.act(EnterWild);
-        g.run.elapsed = 146.0;
+        g.run.elapsed = 481.0;
         g.tick(0.05, 0.0, 0.0, false);
         let idx = g.run.enemies.iter().position(|e| e.boss).unwrap();
         g.run.enemies[idx].hp = 0.0;
@@ -883,5 +902,191 @@ mod tests {
         g.tick(0.05, 0.0, 0.0, false);
         assert!(g.run.hazards.iter().any(|h| h.kind == 6));
         assert!(g.run.hazards.iter().any(|h| h.kind == 8));
+    }
+
+    #[test]
+    fn break_shield_weakness_assist_and_stun_bonus() {
+        let mut g = start_with_starter(0);
+        g.meta.roster[1].unlocked = true;
+        g.meta.upgrades[5] = 1; // +1 max_squad
+        g.meta.squad = vec![0, 1];
+        g.act(EnterWild);
+        g.run.enemies.clear();
+        g.run.spawn_cd = 99.0;
+        g.run.basic_cd = 99.0;
+        g.run.active_skills.clear();
+
+        g.spawn_enemy_at(4, g.x + 2.0, g.y, true, true, false);
+        g.run.enemies[0].hp = 5000.0;
+        g.run.enemies[0].max_hp = 5000.0;
+        assert_eq!(g.run.enemies[0].shield, 8);
+        let weak_mask = g.run.enemies[0].weak_mask;
+        assert_ne!(weak_mask, 0);
+        let weak_elem = (0..8usize).find(|k| (weak_mask & (1u8 << k)) != 0).unwrap();
+
+        // Hit with weakness element strips 1 Break shield
+        let hp_before_unbroken = g.run.enemies[0].hp;
+        g.apply_enemy_damage(0, 20.0, weak_elem, false);
+        let dmg_unbroken = hp_before_unbroken - g.run.enemies[0].hp;
+        assert_eq!(g.run.enemies[0].shield, 7);
+
+        // Assist Switch at 100% strips 2 Break shields
+        g.run.assist_charge[1] = 100.0;
+        g.run.switch_cd = 0.0;
+        g.run.enemies[0].shield_icd = 0.0;
+        g.switch_spirit(1);
+        assert_eq!(g.run.assist_charge[1], 0.0);
+        assert!(g.run.enemies[0].shield <= 5);
+        assert_eq!(g.run.enemies[0].break_t, 0.0);
+
+        // Place nearby enemy bullet, strip remaining shield -> BREAK! clears bullet & stuns
+        g.run.bullets.push(Bullet {
+            uid: 999,
+            enemy: true,
+            style: 0,
+            element: 0,
+            x: g.x + 2.0,
+            y: g.y,
+            vx: -1.0,
+            vy: 0.0,
+            radius: 0.25,
+            damage: 10.0,
+            pierce: 0,
+            age: 0.0,
+            max_age: 4.0,
+            boomerang: false,
+            hit_uids: vec![],
+            chill: false,
+            burn: false,
+            poison: false,
+            knockback: 0.0,
+            splash: 0.0,
+            grazed: false,
+            homing: false,
+            accel: 0.0,
+            curve: 0.0,
+        });
+        g.damage_break_shield(0, 8, true);
+        assert!(g.run.enemies[0].break_t > 3.5);
+        assert!(!g.run.bullets.iter().any(|b| b.enemy));
+
+        let bx = g.run.enemies[0].x;
+        let by = g.run.enemies[0].y;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!((g.run.enemies[0].x - bx).abs() < 1e-4 && (g.run.enemies[0].y - by).abs() < 1e-4);
+
+        // Broken enemy takes boosted damage (x1.75)
+        let hp_before_broken = g.run.enemies[0].hp;
+        g.apply_enemy_damage(0, 20.0, weak_elem, false);
+        let dmg_broken = hp_before_broken - g.run.enemies[0].hp;
+        assert!(dmg_broken > dmg_unbroken * 1.2);
+    }
+
+    #[test]
+    fn squad_synergies_and_relic_effects() {
+        let mut g = start_with_starter(0);
+        for sp in [0usize, 1, 2, 3, 7] {
+            g.meta.roster[sp].unlocked = true;
+        }
+        g.meta.upgrades[5] = 4; // up to 5 squad members
+        g.meta.squad = vec![0, 1, 2, 3, 7];
+        g.act(EnterWild);
+
+        let syns = g.active_synergies();
+        assert!(syns.contains(&0)); // Elemental Flux (3+)
+        assert!(syns.contains(&5)); // Prismatic Harmony (5 distinct)
+        assert_eq!(g.run.relics.len(), 1); // Starting relic from Prismatic Harmony
+        assert!(g.run.shield_hp >= 20.0); // Aurora Sanctum starting shield
+
+        // RelicDraft flow
+        g.open_relic_draft();
+        assert_eq!(g.run.status, RunStatus::RelicDraft);
+        assert_eq!(g.run.relic_choices.len(), 3);
+        let picked = g.run.relic_choices[0];
+        g.pick_upgrade(0);
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert!(g.run.relics.contains(&picked));
+
+        // Relic 12: Basalt Bulwark (+25% ATK while shielded)
+        g.run.relics = vec![12];
+        g.run.shield_hp = 0.0;
+        let base_atk = g.stats().dmg_mult;
+        g.run.shield_hp = 20.0;
+        let shielded_atk = g.stats().dmg_mult;
+        assert!((shielded_atk / base_atk - 1.25).abs() < 0.02);
+
+        // Relic 13: Hunter's Pact (+35% damage vs elite/boss)
+        g.run.relics = vec![];
+        g.run.enemies.clear();
+        g.spawn_enemy_at(4, g.x + 2.0, g.y, true, false, false);
+        g.run.enemies[0].hp = 5000.0;
+        g.run.enemies[0].max_hp = 5000.0;
+        g.run.enemies[0].weak_mask = 0;
+        g.seed = 42;
+        let hp1 = g.run.enemies[0].hp;
+        g.apply_enemy_damage(0, 100.0, 4, false);
+        let d_normal = hp1 - g.run.enemies[0].hp;
+        g.run.relics = vec![13];
+        g.seed = 42;
+        let hp2 = g.run.enemies[0].hp;
+        g.apply_enemy_damage(0, 100.0, 4, false);
+        let d_hunter = hp2 - g.run.enemies[0].hp;
+        assert!((d_hunter / d_normal - 1.35).abs() < 0.05);
+    }
+
+    #[test]
+    fn shrine_treasure_and_eight_minute_boss_pacing() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        g.run.enemies.clear();
+        g.run.spawn_cd = 99.0;
+        g.run.elite_cd = 99.0;
+        g.run.event_cd = 99.0;
+
+        // Mini-Boss I @ 150s
+        g.run.elapsed = 151.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.mini_boss_count, 1);
+        assert!(g.run.enemies.iter().any(|e| e.mini_boss));
+
+        // Mini-Boss II @ 330s
+        g.run.elapsed = 331.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.mini_boss_count, 2);
+
+        // Final Boss @ 480s
+        g.run.elapsed = 481.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.enemies.iter().any(|e| e.boss));
+
+        // Elemental Shrine charging opens RelicDraft
+        g.run.shrine_active = true;
+        g.run.shrine_x = g.x;
+        g.run.shrine_y = g.y;
+        g.run.shrine_prog = 0.99;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(!g.run.shrine_active);
+        assert_eq!(g.run.status, RunStatus::RelicDraft);
+        g.run.status = RunStatus::Fighting;
+        g.run.relic_choices.clear();
+
+        // Killed Treasure Wisp drops Relic Chest (kind 4)
+        g.run.drops.clear();
+        g.run.enemies.clear();
+        g.spawn_treasure_wisp();
+        assert!(g.run.enemies.iter().any(|e| e.treasure));
+        g.run.enemies[0].hp = 0.0;
+        g.cleanup_dead_enemies(&mut vec![]);
+        assert!(g.run.drops.iter().any(|d| d.kind == 4));
+
+        // Escaped Treasure Wisp grants no Relic Chest or kill count
+        g.run.drops.clear();
+        let kills_before = g.run.kills;
+        g.spawn_treasure_wisp();
+        g.run.enemies[0].state_t = 0.01;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(!g.run.enemies.iter().any(|e| e.treasure));
+        assert!(!g.run.drops.iter().any(|d| d.kind == 4));
+        assert_eq!(g.run.kills, kills_before);
     }
 }

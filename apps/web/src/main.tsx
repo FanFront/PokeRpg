@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 import init, { Engine, type Command } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
-import { world, type FrameBuffers } from "./world";
+import { world, type FrameBuffers, type WorldOverlay } from "./world";
 import type { DamagePopup } from "./effects";
 import { spirit, egg as eggArt, preloadSprites } from "./art";
 import {
@@ -109,6 +109,11 @@ interface BossView {
   hp: number;
   max_hp: number;
   enraged: boolean;
+  shield: number;
+  shield_max: number;
+  weak_mask: number;
+  broken: boolean;
+  mini_boss: boolean;
 }
 
 interface HudSnapshot {
@@ -124,7 +129,7 @@ interface HudSnapshot {
   total_kills: number;
   eggs_hatched: number;
   near_npc: string | null;
-  status: "Exploring" | "Fighting" | "LevelUp" | "Victory" | "Defeat";
+  status: "Exploring" | "Fighting" | "LevelUp" | "RelicDraft" | "Victory" | "Defeat";
   elapsed: number;
   wave: number;
   kills: number;
@@ -146,6 +151,14 @@ interface HudSnapshot {
   collected_eggs_total: number;
   graze_count: number;
   threat_tier: number;
+  assist_charge: number[];
+  relics: number[];
+  relic_choices: number[];
+  synergies: number[];
+  phenomenon: number;
+  phenomenon_t: number;
+  shrine: [number, number, number] | null;
+  treasure_pos: [number, number] | null;
   boss: BossView | null;
   meta: MetaSnapshot;
 }
@@ -229,6 +242,8 @@ const REACTION_TEXT: Record<number, string> = {
   6: "Graze!",
   7: "Perfect Dash!",
   8: "Burst!",
+  9: "BREAK!",
+  10: "Assist Burst!",
 };
 
 // Imperative DOM damage & reaction popup pool
@@ -412,7 +427,7 @@ function openSanctuary(tab: "incubator" | "squad" | "upgrades" = "incubator") {
 }
 
 function back() {
-  if (hud.status === "LevelUp") return;
+  if (hud.status === "LevelUp" || hud.status === "RelicDraft") return;
   open(panel ? "" : "Menu");
 }
 
@@ -486,6 +501,73 @@ function enterGame() {
   }, 240);
 }
 
+// Imperative DOM overlay pool for overhead Break shields & Shrine/Treasure waypoints
+const overlayLayer = document.createElement("div");
+overlayLayer.className = "world-overlay-layer";
+document.body.appendChild(overlayLayer);
+
+const BADGE_POOL = 12;
+const badgeNodes = Array.from({ length: BADGE_POOL }, () => {
+  const el = document.createElement("div");
+  el.className = "break-badge";
+  el.style.display = "none";
+  overlayLayer.appendChild(el);
+  return el;
+});
+const WAYPOINT_POOL = 4;
+const waypointNodes = Array.from({ length: WAYPOINT_POOL }, () => {
+  const el = document.createElement("div");
+  el.className = "event-waypoint";
+  el.style.display = "none";
+  overlayLayer.appendChild(el);
+  return el;
+});
+
+function updateOverlay(data: WorldOverlay) {
+  const show = !onTitle && !panel && hud.map === 2 && hud.status === "Fighting";
+  let bi = 0;
+  if (show) {
+    for (const e of data.enemies) {
+      if (bi >= BADGE_POOL) break;
+      const el = badgeNodes[bi++];
+      el.style.display = "flex";
+      el.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      if (e.broken) {
+        el.className = "break-badge broken";
+        el.textContent = t("Broken!");
+      } else {
+        el.className = "break-badge";
+        const dots = [0, 1, 2, 3, 4, 5, 6, 7]
+          .filter((k) => (e.weakMask & (1 << k)) !== 0)
+          .map((k) => `<span class="wb-dot" style="background:${palette[k]}"></span>`)
+          .join("");
+        el.innerHTML = `<span class="wb-sh">🛡${e.shield}</span>${dots}`;
+      }
+    }
+  }
+  for (; bi < BADGE_POOL; bi++) badgeNodes[bi].style.display = "none";
+
+  let wi = 0;
+  if (show) {
+    for (const w of data.waypoints) {
+      if (wi >= WAYPOINT_POOL) break;
+      const el = waypointNodes[wi++];
+      el.style.display = "flex";
+      el.style.transform = `translate3d(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      el.className = `event-waypoint ${w.kind}` + (w.onScreen ? " on" : " off");
+      if (w.kind === "shrine") {
+        const pct = Math.round(w.progress * 100);
+        el.style.setProperty("--element", palette[w.elem] || "#ffe275");
+        el.textContent = pct > 0 ? `${t("Shrine")} ${pct}%` : t("Shrine");
+      } else {
+        el.style.setProperty("--element", "#ffe26a");
+        el.textContent = `✦ ${t("Treasure")}`;
+      }
+    }
+  }
+  for (; wi < WAYPOINT_POOL; wi++) waypointNodes[wi].style.display = "none";
+}
+
 const view = world(
   document.querySelector("canvas")!,
   (dt) => {
@@ -551,6 +633,7 @@ const view = world(
     return bufs;
   },
   spawnPopup,
+  updateOverlay,
 );
 quality = view.initial;
 view.setTitleCamera(true);
@@ -695,6 +778,26 @@ function SanctuaryContent() {
           <p className="muted">
             {t("Squad")}: <strong>{meta.squad.length}</strong> / {meta.max_squad}
           </p>
+          {hud.synergies.length > 0 && (
+            <div className="sanct-synergies">
+              {hud.synergies.map((sid) => {
+                const s = db.synergies[sid];
+                if (!s) return null;
+                return (
+                  <span
+                    key={"ssyn" + sid}
+                    className="syn-chip"
+                    style={{ "--element": palette[s.kind] } as React.CSSProperties}
+                    title={`${t(s.req)} · ${t(s.desc)}`}
+                  >
+                    <PixelElementIcon kind={s.kind} size={13} />
+                    <strong>{t(s.name)}</strong>
+                    <small>{t(s.desc)}</small>
+                  </span>
+                );
+              })}
+            </div>
+          )}
           <div className="roster-grid">
             {db.species.map((sp, i) => {
               const rec = meta.roster[i];
@@ -1292,21 +1395,96 @@ function WildHud() {
               <Shield /> {Math.round(hud.shield_hp)}
             </span>
           )}
+          {hud.phenomenon > 0 && (
+            <span className={"pill phen-pill phen-" + hud.phenomenon}>
+              <Sparkles />{" "}
+              {t(
+                hud.phenomenon === 1
+                  ? "Starfall Storm"
+                  : hud.phenomenon === 2
+                    ? "Blood Moon"
+                    : "Tailwind Surge",
+              )}{" "}
+              {Math.ceil(hud.phenomenon_t)}s
+            </span>
+          )}
         </div>
+        {(hud.synergies.length > 0 || hud.relics.length > 0) && (
+          <div className="build-strip">
+            {hud.synergies.map((sid) => {
+              const s = db.synergies[sid];
+              if (!s) return null;
+              return (
+                <span
+                  key={"syn" + sid}
+                  className="syn-chip"
+                  style={{ "--element": palette[s.kind] } as React.CSSProperties}
+                  title={`${t(s.name)} (${t(s.req)}): ${t(s.desc)}`}
+                >
+                  <PixelElementIcon kind={s.kind} size={12} />
+                  {t(s.name)}
+                </span>
+              );
+            })}
+            {hud.relics.map((rid, idx) => {
+              const r = db.relics[rid];
+              if (!r) return null;
+              return (
+                <span
+                  key={"rel" + rid + "_" + idx}
+                  className="rel-chip"
+                  style={{ "--element": palette[r.kind] } as React.CSSProperties}
+                  title={`${t(r.name)}: ${t(r.desc)}`}
+                >
+                  <PixelElementIcon kind={r.kind} size={12} />
+                </span>
+              );
+            })}
+          </div>
+        )}
         {hud.boss && (
-          <div className={"boss-bar ornate" + (hud.boss.enraged ? " enraged" : "")}>
+          <div
+            className={
+              "boss-bar ornate" +
+              (hud.boss.enraged ? " enraged" : "") +
+              (hud.boss.broken ? " broken" : "")
+            }
+          >
             <CornerFiligree />
             <strong>
-              <Crown /> {t("Boss")} · {t(db.species[hud.boss.species].name)}
+              <Crown />{" "}
+              {hud.boss.mini_boss ? `${t("MINI-BOSS")} · ` : `${t("Boss")} · `}
+              {t(db.species[hud.boss.species].name)}
               {hud.boss.enraged ? ` · ${t("Enraged")}` : ""}
+              {hud.boss.broken && (
+                <span className="boss-broken-tag">{t("BROKEN +75% DMG")}</span>
+              )}
             </strong>
+            <div className="boss-break-row">
+              {!hud.boss.broken && hud.boss.shield_max > 0 && (
+                <span className="boss-shield-badge">
+                  <Shield /> {hud.boss.shield}/{hud.boss.shield_max}
+                </span>
+              )}
+              {hud.boss.weak_mask > 0 && (
+                <span className="boss-weak-list">
+                  {[0, 1, 2, 3, 4, 5, 6, 7]
+                    .filter((k) => (hud.boss!.weak_mask & (1 << k)) !== 0)
+                    .map((k) => (
+                      <PixelElementIcon key={k} kind={k} size={14} />
+                    ))}
+                </span>
+              )}
+            </div>
             <div className="bar">
               <div
                 style={{
                   width: (100 * hud.boss.hp) / Math.max(1, hud.boss.max_hp) + "%",
-                  background: hud.boss.enraged
-                    ? "linear-gradient(90deg, #ff1e56, #ff9933)"
-                    : "linear-gradient(90deg, #b82947, #ff6b4a, #ffd67a)",
+                  background: hud.boss.broken
+                    ? "linear-gradient(90deg, #ffe066, #fff6b8, #ffb833)"
+                    : hud.boss.enraged
+                      ? "linear-gradient(90deg, #ff1e56, #ff9933)"
+                      : "linear-gradient(90deg, #b82947, #ff6b4a, #ffd67a)",
                 }}
               />
             </div>
@@ -1374,12 +1552,15 @@ function WildHud() {
             const isAct = i === hud.active;
             const healing = !isAct && m.hp > 0 && m.hp < m.max;
             const hpPct = (100 * m.hp) / Math.max(1, m.max);
+            const assistPct = Math.min(100, hud.assist_charge[i] ?? 0);
+            const assistReady = !isAct && m.hp > 0 && assistPct >= 100;
             return (
               <button
                 key={m.uid}
                 className={
                   "spirit-slot" +
                   (isAct ? " current" : "") +
+                  (assistReady ? " assist-ready" : "") +
                   (isAct && (hud.haste_active || hud.tag_active) ? " buffed" : "") +
                   (m.hp <= 0 ? " fainted" : "") +
                   (healing ? " healing" : "")
@@ -1387,10 +1568,18 @@ function WildHud() {
                 style={{ "--element": palette[db.species[m.id].kind] } as React.CSSProperties}
                 disabled={m.hp <= 0}
                 onClick={() => send({ Switch: i })}
-                title={`${t(db.species[m.id].evolutions[m.evo])} [${i + 1}]`}
+                title={
+                  assistReady
+                    ? `${t(db.species[m.id].evolutions[m.evo])} [${i + 1}] · ${t("Assist Ready")}`
+                    : `${t(db.species[m.id].evolutions[m.evo])} [${i + 1}]`
+                }
               >
                 <span className="slot-key">{i + 1}</span>
-                <span className="slot-stars">{"★".repeat(m.stars)}</span>
+                {assistReady ? (
+                  <span className="slot-assist-tag">Q</span>
+                ) : (
+                  <span className="slot-stars">{"★".repeat(m.stars)}</span>
+                )}
                 <img src={portrait(m.id, m.evo, m.shiny)} alt={t(db.species[m.id].name)} />
                 <div className="mini-bar">
                   <div
@@ -1400,16 +1589,21 @@ function WildHud() {
                     }}
                   />
                 </div>
+                {!isAct && m.hp > 0 && (
+                  <div className="assist-bar">
+                    <div style={{ width: assistPct + "%" }} />
+                  </div>
+                )}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Skills + Dash + Resonance Ultimate Dock */}
+      {/* Skills + Dash + Resonance Ultimate Dock (6+6 Slots) */}
       <div className="skill-dock">
-        <div className="skill-row">
-          {Array.from({ length: 4 }, (_, i) => {
+        <div className="skill-row skill-row-6">
+          {Array.from({ length: 6 }, (_, i) => {
             const slot = hud.active_skills[i];
             if (!slot)
               return (
@@ -1434,14 +1628,14 @@ function WildHud() {
                   className="cd-overlay"
                   style={{ height: Math.round(slot.cd_ratio * 100) + "%" }}
                 />
-                {elemIcon(def.kind)}
+                {elemIcon(def.kind, 18)}
                 <small>{evolved ? "★MAX" : `Lv.${slot.level}`}</small>
               </div>
             );
           })}
         </div>
-        <div className="skill-row">
-          {Array.from({ length: 4 }, (_, i) => {
+        <div className="skill-row skill-row-6">
+          {Array.from({ length: 6 }, (_, i) => {
             const slot = hud.passive_skills[i];
             if (!slot)
               return (
@@ -1498,11 +1692,12 @@ function WildHud() {
       {(() => {
         const nextIdx = hud.team.findIndex((m, i) => i !== hud.active && m.hp > 0);
         const nextM = nextIdx >= 0 ? hud.team[nextIdx] : null;
+        const nextAssistReady = nextIdx >= 0 && (hud.assist_charge[nextIdx] ?? 0) >= 100;
         return (
           <>
             {hud.team.length > 1 && nextM && (
               <button
-                className="action wild-switch"
+                className={"action wild-switch" + (nextAssistReady ? " assist-ready" : "")}
                 aria-label={t("Switch Spirit")}
                 onPointerDown={(e) => {
                   e.preventDefault();
@@ -1510,11 +1705,11 @@ function WildHud() {
                 }}
               >
                 <RingSvg
-                  ratio={1 - hud.switch_cd_ratio}
-                  color={hud.switch_cd_ratio > 0 ? "#8ef4de99" : "#ffe28a"}
+                  ratio={nextAssistReady ? 1 : (hud.assist_charge[nextIdx] ?? 0) / 100}
+                  color={nextAssistReady ? "#fff07a" : hud.switch_cd_ratio > 0 ? "#8ef4de99" : "#ffe28a"}
                 />
                 <img src={portrait(nextM.id, nextM.evo, nextM.shiny)} alt={t(db.species[nextM.id].name)} />
-                <span className="act-lbl">{t("Swap")}</span>
+                <span className="act-lbl">{nextAssistReady ? t("Assist Ready") : t("Swap")}</span>
               </button>
             )}
             <button
@@ -1657,6 +1852,53 @@ function WildHud() {
                         {pairOwned ? ` · ${t("✓ Evo Ready")}` : ""}
                       </small>
                     )}
+                    <kbd>{idx + 1}</kbd>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Relic Blessing Draft Modal */}
+      {hud.status === "RelicDraft" && (
+        <div className="shade">
+          <section className="draft-modal relic-modal ornate-panel">
+            <CornerFiligree />
+            <h2>
+              <span>
+                <Crown /> {t("Relic Blessing")} · {t("Choose 1 Relic Blessing")}
+              </span>
+              {hud.rerolls_left > 0 && (
+                <button
+                  className="reroll-btn"
+                  onClick={() => send("RerollUpgrade")}
+                >
+                  <RefreshCw /> {t("Reroll")} ({hud.rerolls_left})
+                </button>
+              )}
+            </h2>
+            <CrestDivider className="tight" />
+            <div className="draft-grid">
+              {hud.relic_choices.map((rid, idx) => {
+                const rel = db.relics[rid];
+                if (!rel) return null;
+                const tint = palette[rel.kind] || "#ffda86";
+                return (
+                  <button
+                    key={"rel" + rid + "_" + idx}
+                    className="draft-card relic tarot"
+                    style={{ "--element": tint } as React.CSSProperties}
+                    onClick={() => send({ PickUpgrade: idx })}
+                  >
+                    <CornerFiligree />
+                    <div className="draft-top">
+                      <span className="draft-badge">{t("Relics")}</span>
+                    </div>
+                    <div className="draft-emblem">{elemIcon(rel.kind, 28)}</div>
+                    <strong>{t(rel.name)}</strong>
+                    <p>{t(rel.desc)}</p>
                     <kbd>{idx + 1}</kbd>
                   </button>
                 );
@@ -1969,7 +2211,7 @@ window.addEventListener("keydown", (e) => {
     if (k === "enter" || k === " ") enterGame();
     return;
   }
-  if (hud.status === "LevelUp") {
+  if (hud.status === "LevelUp" || hud.status === "RelicDraft") {
     if (["1", "2", "3"].includes(k)) {
       send({ PickUpgrade: Number(k) - 1 });
     } else if (k === "r") {

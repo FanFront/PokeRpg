@@ -358,6 +358,7 @@ section {
 }
 .sanctuary-modal {
   width: min(780px, 96vw);
+  padding-top: 20px;
 }
 .sanct-head {
   display: flex;
@@ -2069,3 +2070,260 @@ nav button,
     padding: 18px 14px 14px;
   }
 }
+
+/* === Phase 1 Deep Gameplay Styles === */
+.world-overlay-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+}
+.break-badge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(11, 28, 34, 0.88);
+  border: 1px solid var(--gold-dim);
+  color: var(--gold-hi);
+  font: 700 10px/1 system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  will-change: transform;
+}
+.break-badge.broken {
+  background: linear-gradient(90deg, #ffb833, #ffe57a);
+  color: #1a1204;
+  border-color: #fff6c4;
+  animation: breakPulse 0.45s ease-in-out infinite alternate;
+}
+.wb-sh {
+  color: #ffe99c;
+  letter-spacing: -0.02em;
+}
+.wb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  display: inline-block;
+}
+.event-waypoint {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(10, 26, 28, 0.9);
+  border: 1.5px solid var(--element, #ffe275);
+  color: var(--element, #ffe275);
+  font: 800 11px/1.1 system-ui, sans-serif;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--element, #ffe275) 55%, transparent);
+  white-space: nowrap;
+  will-change: transform;
+}
+.event-waypoint.off {
+  animation: wpPulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes breakPulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.3); }
+}
+@keyframes wpPulse {
+  from { opacity: 0.82; }
+  to { opacity: 1; }
+}
+
+/* BREAK! & Assist Burst! popup styling */
+.dmg-pop.react-9 {
+  color: #ffe566;
+  font-size: 20px;
+  text-shadow: 0 0 14px rgba(255, 224, 102, 0.9), 0 2px 4px #000;
+}
+.dmg-pop.react-10 {
+  color: #7ef9ff;
+  font-size: 18px;
+  text-shadow: 0 0 12px rgba(126, 249, 255, 0.9), 0 2px 4px #000;
+}
+
+/* Phenomenon Pill */
+.phen-pill {
+  border-color: rgba(255, 224, 128, 0.75) !important;
+  background: linear-gradient(90deg, rgba(46, 32, 12, 0.92), rgba(24, 52, 46, 0.92)) !important;
+  color: #ffe899 !important;
+  animation: wpPulse 1.1s ease-in-out infinite alternate;
+}
+.phen-pill.phen-2 {
+  border-color: rgba(255, 86, 112, 0.85) !important;
+  color: #ff99ad !important;
+}
+.phen-pill.phen-3 {
+  border-color: rgba(110, 240, 210, 0.85) !important;
+  color: #96ffeb !important;
+}
+
+/* Synergy & Relic Build Strip */
+.build-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.syn-chip,
+.rel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(10, 28, 30, 0.86);
+  border: 1px solid color-mix(in srgb, var(--element, #d8b263) 72%, rgba(255, 255, 255, 0.2));
+  color: var(--gold-hi);
+  font: 600 10px/1.2 system-ui, sans-serif;
+  pointer-events: auto;
+}
+.rel-chip {
+  padding: 3px;
+  border-radius: 6px;
+}
+.sanct-synergies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.sanct-synergies .syn-chip {
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  gap: 6px;
+}
+.sanct-synergies .syn-chip small {
+  color: #cde0d8;
+  font-weight: 500;
+}
+
+/* Boss Break Shield & Weaknesses */
+.boss-bar.broken {
+  border-color: #ffe575 !important;
+  box-shadow: 0 0 24px rgba(255, 224, 102, 0.55), inset 0 0 0 1px #fff4ba !important;
+}
+.boss-break-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+.boss-shield-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: rgba(255, 219, 117, 0.16);
+  border: 1px solid rgba(255, 219, 117, 0.65);
+  color: #ffe694;
+  font: 800 11px/1.2 system-ui, sans-serif;
+}
+.boss-shield-badge svg {
+  width: 11px;
+  height: 11px;
+}
+.boss-weak-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.boss-broken-tag {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #ffb833, #ffe57a);
+  color: #1c1303;
+  font: 800 10px/1.2 system-ui, sans-serif;
+  animation: breakPulse 0.45s ease-in-out infinite alternate;
+}
+
+/* Assist Switch Charge Bar & Ready Glow */
+.spirit-slot.assist-ready {
+  border-color: #ffe575 !important;
+  box-shadow: 0 0 14px rgba(255, 224, 102, 0.72), inset 0 0 0 1px #fff6c4 !important;
+}
+.slot-assist-tag {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffe066;
+  color: #1a1203;
+  font: 900 9px/1.3 system-ui, sans-serif;
+}
+.assist-bar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.assist-bar > div {
+  height: 100%;
+  background: linear-gradient(90deg, #c99738, #ffe57a);
+  transition: width 0.12s linear;
+}
+.wild-switch.assist-ready {
+  box-shadow: 0 0 18px rgba(255, 224, 102, 0.75), inset 0 0 0 2px #fff2a8 !important;
+}
+
+/* Compact 6+6 Skill Dock */
+.skill-row.skill-row-6 {
+  display: grid;
+  grid-template-columns: repeat(6, 38px);
+  gap: 4px;
+  justify-content: end;
+}
+.skill-row.skill-row-6 .skill-slot {
+  width: 38px;
+  height: 38px;
+}
+.skill-row.skill-row-6 .skill-slot small {
+  font-size: 9px;
+}
+
+/* Relic Blessing Card Highlight */
+.draft-card.relic.tarot {
+  border-color: var(--gold-hi);
+  background:
+    radial-gradient(circle at 50% 18%, color-mix(in srgb, var(--element, #ffe075) 26%, transparent), transparent 60%),
+    linear-gradient(175deg, #173a32 0%, #0b201e 100%);
+}
+
+@media (max-width: 680px) {
+  .skill-row.skill-row-6 {
+    grid-template-columns: repeat(6, 30px);
+    gap: 3px;
+  }
+  .skill-row.skill-row-6 .skill-slot {
+    width: 30px;
+    height: 30px;
+  }
+  .skill-row.skill-row-6 .skill-slot small {
+    font-size: 7.5px;
+  }
+  .build-strip {
+    max-width: calc(100vw - 96px);
+  }
+}
+

@@ -457,6 +457,136 @@
       "desc": "Relentless elites and frost/light packs · +120% Shards, +80% Eggs"
     }
   ],
+  "relics": [
+    {
+      "id": 0,
+      "name": "Dawn Prism",
+      "kind": 7,
+      "desc": "Elemental reaction radius +40% and reactions strip +1 extra Break shield"
+    },
+    {
+      "id": 1,
+      "name": "Thunder Pocketwatch",
+      "kind": 3,
+      "desc": "Perfect Dash reduces all active skill cooldowns by 30%"
+    },
+    {
+      "id": 2,
+      "name": "Assist Emblem",
+      "kind": 5,
+      "desc": "Assist charge +50% faster; switching grants +15 shield"
+    },
+    {
+      "id": 3,
+      "name": "Breaker Maul",
+      "kind": 4,
+      "desc": "+40% crit rate and +45% crit damage against Broken foes"
+    },
+    {
+      "id": 4,
+      "name": "Gilded Chalice",
+      "kind": 7,
+      "desc": "+35% Shards & egg drops; pickups restore 1 HP"
+    },
+    {
+      "id": 5,
+      "name": "Starlight Hourglass",
+      "kind": 7,
+      "desc": "+35% Resonance charge; cooldowns halved for 4s after Burst"
+    },
+    {
+      "id": 6,
+      "name": "Wildfire Seed",
+      "kind": 0,
+      "desc": "Burn spreads to nearby foes on hit and deals +35% damage"
+    },
+    {
+      "id": 7,
+      "name": "Permafrost Core",
+      "kind": 6,
+      "desc": "Shatter launches 6 homing frost shards at nearby foes"
+    },
+    {
+      "id": 8,
+      "name": "Bramble Crown",
+      "kind": 2,
+      "desc": "Taking damage clears nearby bullets and grants +25% Resonance"
+    },
+    {
+      "id": 9,
+      "name": "Tempest Pinion",
+      "kind": 5,
+      "desc": "Continuous movement builds up to +30% speed and attack speed"
+    },
+    {
+      "id": 10,
+      "name": "Horn of Plenty",
+      "kind": 2,
+      "desc": "Each new wave restores 15% squad HP and magnetizes XP gems"
+    },
+    {
+      "id": 11,
+      "name": "Gemini Ring",
+      "kind": 3,
+      "desc": "Every 4th active skill cast triggers twice"
+    },
+    {
+      "id": 12,
+      "name": "Basalt Bulwark",
+      "kind": 4,
+      "desc": "Gain 20 shield every 12s; +25% ATK while shielded"
+    },
+    {
+      "id": 13,
+      "name": "Hunter's Pact",
+      "kind": 0,
+      "desc": "+35% damage to Elites, Mini-Bosses, and Bosses"
+    }
+  ],
+  "synergies": [
+    {
+      "id": 0,
+      "name": "Elemental Flux",
+      "kind": 7,
+      "req": "3+ distinct elements",
+      "desc": "+30% elemental reaction damage and +25% Assist charge"
+    },
+    {
+      "id": 1,
+      "name": "Blazing Gale",
+      "kind": 0,
+      "req": "Flame + Wind/Leaf",
+      "desc": "+25% crit rate and burn damage"
+    },
+    {
+      "id": 2,
+      "name": "Storm Surge",
+      "kind": 3,
+      "req": "Volt + Tide/Frost",
+      "desc": "-12% attack & skill cooldown and +35% reaction radius"
+    },
+    {
+      "id": 3,
+      "name": "Verdant Bastion",
+      "kind": 2,
+      "req": "Leaf + Tide/Stone",
+      "desc": "+20% max HP and 2x bench recovery"
+    },
+    {
+      "id": 4,
+      "name": "Aurora Sanctum",
+      "kind": 6,
+      "req": "Light + Frost/Flame",
+      "desc": "+30% Resonance charge and +20 starting shield"
+    },
+    {
+      "id": 5,
+      "name": "Prismatic Harmony",
+      "kind": 7,
+      "req": "5 distinct elements",
+      "desc": "+15% all stats and begin runs with 1 random Relic"
+    }
+  ],
   "items": [
     ["Dawn orb", "Bind a wild spirit"],
     ["Prism orb", "Higher catch rate"],

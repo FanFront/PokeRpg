@@ -39,10 +39,35 @@ gl_FragColor=c/11.*(1.07-.58*dot(u-.5,u-.5));}`,
 const ENEMY_POOL = 64;
 const DROP_POOL = 180;
 
+export interface OverlayEnemy {
+  uid: number;
+  x: number;
+  y: number;
+  shield: number;
+  weakMask: number;
+  broken: boolean;
+  boss: boolean;
+}
+
+export interface OverlayWaypoint {
+  kind: "shrine" | "treasure";
+  x: number;
+  y: number;
+  onScreen: boolean;
+  progress: number;
+  elem: number;
+}
+
+export interface WorldOverlay {
+  enemies: OverlayEnemy[];
+  waypoints: OverlayWaypoint[];
+}
+
 export function world(
   canvas: HTMLCanvasElement,
   step: (dt: number) => FrameBuffers,
   onPopup: (sx: number, sy: number, popup: DamagePopup) => void,
+  onOverlay?: (data: WorldOverlay) => void,
 ) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -810,14 +835,28 @@ export function world(
       }
     }
 
-    // Update Enemies pool (stride 12)
+    // Update Enemies pool (stride 15)
     statusCd -= dt;
     const emitStatus = statusCd <= 0;
     if (emitStatus) statusCd = 0.14;
 
+    const projVec = new T.Vector3();
+    const overlayEnemies: OverlayEnemy[] = [];
+    const overlayWaypoints: OverlayWaypoint[] = [];
+    const vw = canvas.clientWidth || window.innerWidth;
+    const vh = canvas.clientHeight || window.innerHeight;
+    const projectPt = (wx: number, wy: number, wz: number) => {
+      projVec.set(wx, wy, wz).project(cam);
+      const sx = (projVec.x * 0.5 + 0.5) * vw;
+      const sy = (-projVec.y * 0.5 + 0.5) * vh;
+      const onScreen = projVec.z <= 1 && sx >= 16 && sx <= vw - 16 && sy >= 16 && sy <= vh - 16;
+      return { sx, sy, onScreen };
+    };
+
     const enemies = bufs.enemies;
     let ei = 0;
-    for (let i = 0; i + 11 < enemies.length && ei < ENEMY_POOL; i += 12) {
+    for (let i = 0; i + 14 < enemies.length && ei < ENEMY_POOL; i += 15) {
+      const uid = Math.floor(enemies[i]);
       const sp = Math.min(7, Math.max(0, Math.floor(enemies[i + 1])));
       const ex = enemies[i + 2];
       const ez = enemies[i + 3];
@@ -826,6 +865,11 @@ export function world(
       const state = Math.floor(enemies[i + 6]);
       const eFlash = enemies[i + 8];
       const eFace = enemies[i + 9];
+      const shield = Math.floor(enemies[i + 12]);
+      const weakMask = Math.floor(enemies[i + 13]);
+      const extra = Math.floor(enemies[i + 14]);
+      const broken = extra === 1;
+      const treasure = extra === 2;
       const elite = (flags & 1) !== 0;
       const boss = (flags & 2) !== 0;
       const frozen = (flags & 4) !== 0;
@@ -834,43 +878,57 @@ export function world(
       const poisoned = (flags & 32) !== 0;
       const shocked = (flags & 64) !== 0;
       const wet = (flags & 128) !== 0;
-      const sc = boss ? 2.2 : elite ? 1.55 : 1.15;
+      const sc = boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
 
       const slot = enemyPool[ei++];
-      const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0);
+      const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0, treasure);
       if (slot.spriteMat.map !== texMat.map) {
         slot.spriteMat.map = texMat.map;
         slot.spriteMat.needsUpdate = true;
       }
-      const windup = state === 1 && !frozen;
-      const charging = state === 2 && !frozen;
-      const jitter = windup ? Math.sin(t * 0.06) * 0.08 : 0;
-      const hop = frozen ? 0 : Math.abs(Math.sin(t * 0.009 + i));
+      const windup = state === 1 && !frozen && !broken;
+      const charging = state === 2 && !frozen && !broken;
+      const jitter = windup ? Math.sin(t * 0.06) * 0.08 : broken ? Math.sin(t * 0.03 + i) * 0.05 : 0;
+      const hop = frozen || broken ? 0 : Math.abs(Math.sin(t * (treasure ? 0.015 : 0.009) + i));
       const squashX = frozen
         ? 1.0
-        : windup
-          ? 1.18
-          : charging
-            ? 1.24
-            : 1 + Math.sin(t * 0.018 + i) * 0.06 + (eFlash > 0.1 ? 0.14 : 0);
+        : broken
+          ? 1.12
+          : windup
+            ? 1.18
+            : charging
+              ? 1.24
+              : 1 + Math.sin(t * 0.018 + i) * 0.06 + (eFlash > 0.1 ? 0.14 : 0);
       const squashY = frozen
         ? 1.0
-        : windup
-          ? 0.84
-          : charging
-            ? 0.82
-            : 1 - Math.sin(t * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
+        : broken
+          ? 0.88
+          : windup
+            ? 0.84
+            : charging
+              ? 0.82
+              : 1 - Math.sin(t * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
 
       slot.sprite.visible = true;
       slot.sprite.scale.set(sc * squashX, sc * squashY, 1);
-      slot.sprite.rotation.z = charging ? (eFace < 0 ? 0.16 : -0.16) : 0;
+      slot.sprite.rotation.z = broken
+        ? Math.sin(t * 0.02 + i) * 0.14
+        : charging
+          ? eFace < 0
+            ? 0.16
+            : -0.16
+          : 0;
       slot.sprite.position.set(
         ex + jitter + (eFlash > 0.15 ? -eFace * 0.08 : 0),
-        sc * 0.52 * squashY + hop * 0.07,
+        sc * 0.52 * squashY + hop * (treasure ? 0.14 : 0.07),
         ez,
       );
       if (eFlash > 0.05) {
         slot.spriteMat.emissive.set(0xffffff).multiplyScalar(eFlash * 2.2);
+      } else if (broken) {
+        slot.spriteMat.emissive.set(0xffdf6b).multiplyScalar(0.65 + Math.sin(t * 0.02) * 0.25);
+      } else if (treasure) {
+        slot.spriteMat.emissive.set(0xffe066).multiplyScalar(0.8 + Math.sin(t * 0.016) * 0.35);
       } else if (frozen) {
         slot.spriteMat.emissive.set(0x52dcff).multiplyScalar(0.95);
       } else if (enraged) {
@@ -884,37 +942,48 @@ export function world(
       }
 
       if (emitStatus) {
-        if (burned) fxDirector.emitAmbient(ex, ez, 2);
+        if (treasure) fxDirector.emitAmbient(ex, ez, 7);
+        else if (burned) fxDirector.emitAmbient(ex, ez, 2);
         else if (poisoned) fxDirector.emitAmbient(ex, ez, 3);
         else if (shocked) fxDirector.emitAmbient(ex, ez, 4);
         else if (frozen) fxDirector.emitAmbient(ex, ez, 6);
         else if (wet) fxDirector.emitAmbient(ex, ez, 5);
       }
 
-      slot.spriteMat.color.set(boss || elite || frozen ? 0xffffff : 0xffe0e8);
+      slot.spriteMat.color.set(boss || elite || frozen || treasure || broken ? 0xffffff : 0xffe0e8);
       slot.shadow.visible = true;
       slot.shadow.position.set(ex, 0.025, ez + 0.08);
       slot.shadow.scale.setScalar(sc * 0.9);
 
       slot.ring.visible = true;
       slot.ring.position.set(ex, 0.032, ez);
-      slot.ring.scale.setScalar(boss || elite || windup || frozen ? sc * 0.95 : sc * 0.72);
-      slot.ringMat.opacity = boss || elite || windup || frozen ? 0.65 : 0.36;
+      slot.ring.scale.setScalar(
+        treasure
+          ? sc * (1.05 + Math.sin(t * 0.012) * 0.14)
+          : boss || elite || windup || frozen || broken
+            ? sc * 0.95
+            : sc * 0.72,
+      );
+      slot.ringMat.opacity = treasure || boss || elite || windup || frozen || broken ? 0.72 : 0.36;
       slot.ringMat.color.set(
-        frozen
-          ? 0x70efff
-          : enraged
-            ? 0xff295d
-            : boss
-              ? 0xff4ad8
-              : windup
-                ? 0xff473b
-                : elite
-                  ? 0xffb347
-                  : 0xff475e,
+        treasure
+          ? 0xffe46b
+          : broken
+            ? 0xffdf59
+            : frozen
+              ? 0x70efff
+              : enraged
+                ? 0xff295d
+                : boss
+                  ? 0xff4ad8
+                  : windup
+                    ? 0xff473b
+                    : elite
+                      ? 0xffb347
+                      : 0xff475e,
       );
 
-      const showHp = (hpRatio < 0.999 || elite || boss) && hpRatio > 0;
+      const showHp = (hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
       slot.hpBg.visible = slot.hpFill.visible = showHp;
       if (showHp) {
         const hy = sc * 1.08 + 0.14;
@@ -927,7 +996,37 @@ export function world(
           hy,
           ez + 0.06,
         );
-        slot.hpFillMat.color.set(enraged ? 0xff2e63 : boss ? 0xff52b8 : elite ? 0xffb647 : 0xff5e66);
+        slot.hpFillMat.color.set(
+          treasure ? 0xffe26a : broken ? 0xffd147 : enraged ? 0xff2e63 : boss ? 0xff52b8 : elite ? 0xffb647 : 0xff5e66,
+        );
+      }
+
+      if (onOverlay && hpRatio > 0) {
+        if ((shield > 0 || broken) && !boss && overlayEnemies.length < 12) {
+          const p = projectPt(ex, sc * 1.18 + 0.34, ez);
+          if (p.onScreen) {
+            overlayEnemies.push({
+              uid,
+              x: p.sx,
+              y: p.sy,
+              shield,
+              weakMask,
+              broken,
+              boss,
+            });
+          }
+        }
+        if (treasure) {
+          const p = projectPt(ex, 0.8, ez);
+          overlayWaypoints.push({
+            kind: "treasure",
+            x: Math.min(vw - 48, Math.max(48, p.sx)),
+            y: Math.min(vh - 76, Math.max(66, p.sy)),
+            onScreen: p.onScreen,
+            progress: 0,
+            elem: 7,
+          });
+        }
       }
     }
     for (; ei < ENEMY_POOL; ei++) {
@@ -935,11 +1034,29 @@ export function world(
       s.sprite.visible = s.shadow.visible = s.ring.visible = s.hpBg.visible = s.hpFill.visible = false;
     }
 
+    if (onOverlay) {
+      const haz = bufs.hazards;
+      for (let i = 0; i + 6 < haz.length; i += 7) {
+        if (Math.floor(haz[i]) === 9) {
+          const p = projectPt(haz[i + 2], 1.2, haz[i + 3]);
+          overlayWaypoints.push({
+            kind: "shrine",
+            x: Math.min(vw - 48, Math.max(48, p.sx)),
+            y: Math.min(vh - 76, Math.max(66, p.sy)),
+            onScreen: p.onScreen,
+            progress: haz[i + 5],
+            elem: Math.floor(haz[i + 1]),
+          });
+        }
+      }
+      onOverlay({ enemies: overlayEnemies, waypoints: overlayWaypoints });
+    }
+
     // Update Drops pool (stride 6)
     const drops = bufs.drops;
     let di = 0;
     for (let i = 0; i + 5 < drops.length && di < DROP_POOL; i += 6) {
-      const kind = Math.floor(drops[i]) as 0 | 1 | 2 | 3;
+      const kind = Math.floor(drops[i]) as 0 | 1 | 2 | 3 | 4;
       const val = Math.floor(drops[i + 1]);
       const dx = drops[i + 2];
       const dz = drops[i + 3];
@@ -960,20 +1077,20 @@ export function world(
         slot.ring.scale.setScalar(1.15 + Math.sin(age * 5) * 0.15);
         slot.ringMat.color.set(db.species[sp].color);
       } else {
-        const sc = kind === 0 ? (tier > 0 ? 0.58 : 0.46) : 0.62;
+        const sc = kind === 4 ? 0.85 : kind === 0 ? (tier > 0 ? 0.58 : 0.46) : 0.62;
         slot.sprite.material = mat(
           `drop:${kind}:${tier > 0 ? 1 : 0}`,
           () => pickup(kind, tier),
         );
         slot.sprite.scale.setScalar(sc);
-        slot.sprite.rotation.z = 0;
+        slot.sprite.rotation.z = kind === 4 ? Math.sin(age * 4) * 0.08 : 0;
         slot.sprite.position.set(dx, 0.34 + Math.sin(age * 5 + i) * 0.08, dz);
         slot.ring.visible = kind !== 0 || tier > 0;
         if (slot.ring.visible) {
           slot.ring.position.set(dx, 0.03, dz);
-          slot.ring.scale.setScalar(0.85);
+          slot.ring.scale.setScalar(kind === 4 ? 1.2 + Math.sin(age * 6) * 0.16 : 0.85);
           slot.ringMat.color.set(
-            kind === 2 ? 0xff7085 : kind === 3 ? 0xffea75 : 0xc078ff,
+            kind === 4 ? 0xffe066 : kind === 2 ? 0xff7085 : kind === 3 ? 0xffea75 : 0xc078ff,
           );
         }
       }
