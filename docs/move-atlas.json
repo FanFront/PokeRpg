@@ -1153,5 +1153,7 @@
       ],
       "sha256": "213ede7a4ca485a383b5b58edb3dd6bb3ac8832893d1cf1c556344bdafae2117"
     }
-  ]
+  ],
+  "resampler": "premultiplied-box",
+  "margin": 2
 }

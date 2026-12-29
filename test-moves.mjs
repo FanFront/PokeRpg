@@ -1,12 +1,19 @@
-import {readFileSync} from 'node:fs'
-import assert from 'node:assert/strict'
-import init,{Engine,preview_moves} from './apps/web/src/pkg/game_wasm.js'
-import atlas from './docs/move-atlas.json' with {type:'json'}
-const bytes=readFileSync('apps/web/public'+atlas.path)
-assert.equal(bytes.toString('ascii',12,16),'VP8X')
-assert.ok(bytes[20]&16)
-assert.equal(bytes.readUIntLE(24,3)+1,2048)
-assert.equal(bytes.readUIntLE(27,3)+1,2432)
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import init, { Engine, preview_moves } from "./apps/web/src/pkg/game_wasm.js";
+import atlas from "./docs/move-atlas.json" with { type: "json" };
+const bytes = readFileSync("apps/web/public" + atlas.path);
+assert.equal(bytes.toString("ascii", 12, 16), "VP8X");
+assert.ok(bytes[20] & 16);
+assert.equal(bytes.readUIntLE(24, 3) + 1, 2048);
+assert.equal(bytes.readUIntLE(27, 3) + 1, 2432);
+const verify = JSON.parse(
+  execFileSync("node", ["pack-moves.mjs", "--verify"], { encoding: "utf8" }),
+);
+assert.equal(verify.emptyTiles, 0);
+assert.equal(verify.borderLeaks, 0);
+assert.equal(verify.tiles, 152 * 8);
 await init({module_or_path:readFileSync('apps/web/src/pkg/game_wasm_bg.wasm')})
 const core=new Engine(77)
 core.send({Choose:0});core.send('EnterWild')
