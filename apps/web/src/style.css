@@ -1,0 +1,405 @@
+* {
+  box-sizing: border-box;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  background: #152934;
+  color: #fff6dc;
+  font:
+    15px system-ui,
+    sans-serif;
+  user-select: none;
+  overflow: hidden;
+  overscroll-behavior: none;
+  --gold: #ffda86;
+  --ink: #10262ef2;
+  --edge: #ebc3838c;
+  --gap: clamp(12px, 2vw, 34px);
+}
+canvas,
+#root,
+.shade {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#root {
+  border: solid transparent;
+  border-width: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: linear-gradient(
+    #24142940,
+    transparent 19%,
+    transparent 78%,
+    #15223166
+  );
+}
+header,
+nav,
+footer,
+.location,
+.clock,
+.row,
+.card,
+.quest,
+.keys,
+.combat,
+h2,
+button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header,
+nav,
+footer,
+.battle,
+.combat {
+  position: absolute;
+  top: var(--gap);
+  left: var(--gap);
+}
+nav {
+  left: auto;
+  right: var(--gap);
+  gap: 8px;
+}
+footer,
+.battle {
+  top: auto;
+  bottom: var(--gap);
+  right: var(--gap);
+  justify-content: space-between;
+}
+.location,
+.clock,
+nav button,
+section,
+.quest,
+.keys,
+.combat .card,
+.talk,
+.toast,
+.pad button,
+.action {
+  background: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  box-shadow:
+    0 4px 12px #18232750,
+    inset 0 0 0 3px #0002;
+}
+.location,
+.quest {
+  padding: 12px 20px 12px 15px;
+  text-align: left;
+}
+.location > svg {
+  width: 39px;
+  height: 39px;
+  stroke-width: 1.35;
+}
+svg,
+small,
+.gold {
+  color: var(--gold);
+}
+small {
+  font-size: 12px;
+}
+.location small,
+.quest small {
+  font: bold 10px system-ui;
+  letter-spacing: 2.8px;
+  display: block;
+  margin-bottom: 3px;
+}
+.clock {
+  padding: 10px 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  gap: 8px;
+}
+h1,
+h2 {
+  font:
+    600 clamp(18px, 1.7vw, 28px) Georgia,
+    serif;
+  margin: 0;
+}
+h2 {
+  justify-content: space-between;
+  border-bottom: 1px solid #fff2;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+button,
+label {
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  border: 1px solid #ffffff27;
+  background: #ffffff0e;
+  padding: 11px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  gap: 8px;
+  justify-content: center;
+}
+button:hover:enabled,
+label:hover,
+button:focus-visible,
+.active {
+  background: #27605b;
+  border-color: var(--gold);
+  outline: none;
+}
+button:disabled {
+  cursor: default;
+}
+button:disabled:not(.wide) {
+  opacity: 0.53;
+}
+nav button,
+h2 button {
+  padding: 11px;
+}
+svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+nav svg {
+  color: #fff0c6;
+}
+.quest {
+  gap: 18px;
+  padding-left: 21px;
+}
+.diamond {
+  display: grid;
+  place-items: center;
+  transform: rotate(45deg);
+  border: 1px solid var(--gold);
+  width: 30px;
+  height: 30px;
+  background: #715331;
+}
+.diamond svg {
+  transform: rotate(-45deg);
+}
+.keys {
+  padding: 10px 16px;
+  font-size: 13px;
+}
+.keys button {
+  background: none;
+  border: none;
+  padding: 0;
+}
+kbd {
+  border: 1px solid #f5d49680;
+  border-bottom-width: 3px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--gold);
+}
+.shade {
+  background: #0f1f3066;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(4px);
+}
+section {
+  width: min(480px, 94vw);
+  max-height: 90dvh;
+  padding: 20px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.row {
+  justify-content: space-between;
+  margin: 8px 0;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.row button,
+.row label {
+  flex: auto;
+  text-align: center;
+}
+.wide {
+  width: 100%;
+  justify-content: space-between;
+  margin: 7px 0;
+  text-align: left;
+}
+img {
+  width: 62px;
+  image-rendering: pixelated;
+}
+.combat {
+  right: var(--gap);
+  justify-content: space-between;
+}
+.combat .card {
+  padding: 8px 20px 8px 10px;
+  min-width: 230px;
+}
+.bar {
+  height: 7px;
+  border-radius: 6px;
+  background: #0007;
+  margin: 5px 0;
+  overflow: hidden;
+}
+.bar div {
+  height: 100%;
+  background: #7be5ab;
+  transition: width 0.4s;
+}
+.battle {
+  width: min(700px, 96vw);
+  margin: auto;
+  padding: 6px 16px;
+}
+.talk,
+.toast {
+  position: absolute;
+  bottom: 32%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 19px;
+}
+.toast {
+  bottom: 24%;
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  pointer-events: none;
+  background: #12232c;
+}
+.pad,
+.action {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 850px) {
+  .keys,
+  nav button:nth-child(-n + 3),
+  .talk {
+    display: none;
+  }
+  .pad {
+    display: grid;
+    position: absolute;
+    bottom: 18px;
+    left: 20px;
+    grid-template: repeat(3, 46px) / repeat(3, 46px);
+    opacity: 0.85;
+  }
+  .pad button,
+  .action {
+    touch-action: none;
+  }
+  .pad button:first-child {
+    grid-area: 3/2;
+  }
+  .pad button:nth-child(2) {
+    grid-area: 2/1;
+  }
+  .pad button:nth-child(3) {
+    grid-area: 2/3;
+  }
+  .pad button:last-child {
+    grid-area: 1/2;
+  }
+  .action {
+    display: block;
+    position: absolute;
+    right: 24px;
+    bottom: 40px;
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    font: bold 24px Georgia;
+    color: var(--gold);
+  }
+  footer {
+    bottom: auto;
+    top: 76px;
+    right: auto;
+  }
+  .quest {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+  .diamond,
+  .quest small,
+  .location > svg,
+  .combat img {
+    display: none;
+  }
+  .location,
+  .clock,
+  nav button {
+    padding: 9px;
+  }
+  .clock {
+    font-size: 11px;
+  }
+  header {
+    gap: 4px;
+  }
+  .location small {
+    font-size: 8px;
+  }
+  .combat .card {
+    min-width: 0;
+    padding: 8px;
+    font-size: 12px;
+  }
+  .battle {
+    left: 0;
+    right: 0;
+    bottom: 5px;
+    font-size: 12px;
+    padding: 2px 5px;
+  }
+  .battle svg {
+    display: none;
+  }
+  .battle button {
+    padding: 6px;
+    gap: 4px;
+  }
+  .battle .row {
+    margin: 4px 0;
+  }
+  .toast {
+    bottom: 35%;
+    font-size: 13px;
+  }
+}
+@media (max-width: 500px) {
+  .clock {
+    display: none;
+  }
+  .battle button {
+    flex-direction: column;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .card {
+    gap: 4px;
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "wasm": "cargo run -p game-tools -- validate && cargo build --release -p game-wasm --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir apps/web/src/pkg target/wasm32-unknown-unknown/release/game_wasm.wasm",
+    "dev:web": "pnpm wasm && vite apps/web --host 0.0.0.0 --port 3000",
+    "build": "pnpm wasm && tsc -p apps/web && vite build apps/web && node offline.mjs",
+    "tauri": "cd apps/tauri && tauri",
+    "test": "cargo test && cargo run --release -p game-tools -- simulate 10000",
+    "android:init": "pnpm tauri android init --ci && node apps/tauri/android.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "idb-keyval": "^6.2.2",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-fs": "^2",
+    "@tauri-apps/plugin-haptics": "^2",
+    "lucide-react": "0.545.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "0.180.0",
+    "typescript": "~5.9.2",
+    "vite": "^7",
+    "@tauri-apps/cli": "^2",
+    "prettier": "^3",
+    "playwright-core": "^1.53"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "productName": "Lumen Vale",
+  "version": "0.1.0",
+  "identifier": "io.fanfront.lumenvale",
+  "build": {
+    "frontendDist": "../../web/dist",
+    "devUrl": "http://localhost:3000",
+    "beforeDevCommand": "cd ../.. && pnpm dev:web",
+    "beforeBuildCommand": "cd ../.. && pnpm build"
+  },
+  "app": {
+    "windows": [{ "title": "Lumen Vale", "width": 1280, "height": 800 }]
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

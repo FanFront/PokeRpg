@@ -1,0 +1,178 @@
+{
+  "types": ["Flame", "Tide", "Leaf", "Volt", "Stone", "Wind", "Frost", "Light"],
+  "chart": [
+    [1, 0.5, 2, 1, 0.5, 1, 2, 1],
+    [2, 1, 0.5, 1, 2, 1, 1, 1],
+    [0.5, 2, 1, 1, 2, 0.5, 1, 1],
+    [1, 2, 0.5, 1, 0, 2, 1, 1],
+    [2, 1, 0.5, 2, 1, 0.5, 1, 1],
+    [1, 1, 2, 0.5, 2, 1, 1, 1],
+    [0.5, 0.5, 2, 1, 1, 2, 1, 1],
+    [1, 1, 1, 1, 1, 1, 1, 0.5]
+  ],
+  "species": [
+    {
+      "name": "Kindlet",
+      "kind": 0,
+      "stats": [26, 13, 8, 12, 9, 13],
+      "moves": [0, 18, 1, 2],
+      "rate": 35,
+      "color": "#ff8455",
+      "home": "Ember Lab",
+      "note": "A fox that keeps a coal alight through winter."
+    },
+    {
+      "name": "Dewfin",
+      "kind": 1,
+      "stats": [30, 10, 12, 12, 10, 9],
+      "moves": [3, 18, 4, 5],
+      "rate": 35,
+      "color": "#52cbe6",
+      "home": "Ember Lab",
+      "note": "Its fins catch even the faintest river song."
+    },
+    {
+      "name": "Briar",
+      "kind": 2,
+      "stats": [28, 11, 11, 11, 10, 10],
+      "moves": [6, 18, 7, 8],
+      "rate": 35,
+      "color": "#91d452",
+      "home": "Ember Lab",
+      "note": "Tiny shoots unfold when it feels safe."
+    },
+    {
+      "name": "Zipkit",
+      "kind": 3,
+      "stats": [22, 10, 7, 10, 8, 14],
+      "moves": [9, 18, 10, 11],
+      "rate": 55,
+      "color": "#ffd056",
+      "home": "Breeze Trail · daylight",
+      "note": "Static gathers between its long ears."
+    },
+    {
+      "name": "Craglet",
+      "kind": 4,
+      "stats": [26, 10, 13, 8, 9, 6],
+      "moves": [12, 18, 13, 14],
+      "rate": 60,
+      "color": "#df9670",
+      "home": "Breeze Trail · all day",
+      "note": "It carries a piece of its mountain home."
+    },
+    {
+      "name": "Mistral",
+      "kind": 5,
+      "stats": [24, 9, 8, 11, 9, 11],
+      "moves": [15, 18, 16, 17],
+      "rate": 50,
+      "color": "#bc9fff",
+      "home": "Breeze Trail · night or clearing",
+      "note": "Follow its silver feathers to the ridge."
+    }
+  ],
+  "moves": [
+    ["Cinder", 0, 13, 100, 20, 0, "burn"],
+    ["Flare kick", 0, 18, 95, 12, 1, ""],
+    ["Firefall", 0, 26, 90, 6, 0, "burn"],
+    ["Ripple", 1, 13, 100, 20, 0, ""],
+    ["Cold snap", 6, 17, 95, 12, 0, "freeze"],
+    ["Maelstrom", 1, 25, 95, 7, 0, ""],
+    ["Vine lash", 2, 13, 100, 20, 0, ""],
+    ["Spore", 2, 15, 100, 12, 0, "poison"],
+    ["Canopy", 2, 24, 95, 7, 0, "sleep"],
+    ["Spark", 3, 12, 100, 20, 0, "shock"],
+    ["Pulse", 3, 16, 100, 12, 1, ""],
+    ["Thunder", 3, 26, 90, 7, 0, "shock"],
+    ["Pebble", 4, 12, 100, 20, 0, ""],
+    ["Quake", 4, 18, 95, 10, 0, ""],
+    ["Avalanche", 6, 24, 90, 8, 0, "freeze"],
+    ["Gust", 5, 12, 100, 20, 0, ""],
+    ["Lullaby", 7, 14, 100, 12, 0, "sleep"],
+    ["Tempest", 5, 24, 95, 8, 0, ""],
+    ["Quick tap", 7, 10, 100, 25, 1, ""],
+    ["Starfall", 7, 22, 100, 8, 0, ""]
+  ],
+  "items": [
+    ["Dawn orb", "Bind a wild spirit"],
+    ["Prism orb", "Higher catch rate"],
+    ["Tonic", "Restore 25 HP"],
+    ["Remedy", "Clear a condition"],
+    ["Nectar", "Restore all HP"],
+    ["Star scroll", "Teach Starfall to your leader"]
+  ],
+  "quests": [
+    "Enter Ember Lab to the north",
+    "Choose a companion",
+    "Head east to Breeze Trail",
+    "Catch a spirit in the grass",
+    "Beat Rowan beyond the bridge",
+    "Return to the professor",
+    "First Light complete · Explore freely"
+  ],
+  "dialogue": {
+    "M": "Mira · The professor studies spirits in the red-roofed lab north of the square.",
+    "N": "Pip · Weaken a wild spirit before using an orb. The professor replenishes supplies for free.",
+    "R": "Rowan · You earned the wind crest! Take it back to the professor."
+  },
+  "maps": [
+    {
+      "name": "Firstlight Village",
+      "rows": [
+        "TTTTTTTTTTTTTTTTTTTTT",
+        "TTT..TT.....TT...TTTT",
+        "TT......###.....TT..T",
+        "T..###..#L#...###...T",
+        "T..#H#...=....#H#..TT",
+        "T...=..i.=.i...=....T",
+        "TT..==...=..M.==..TTT",
+        "T....==========...i.T",
+        "T.~~..i.===..========",
+        "T~~~~..=====..i....TT",
+        "T~~~~..N.=...TT...TTT",
+        "TT~~..T..=....T.TTTTT",
+        "TT...TTT...TT...TTTTT",
+        "TTTTTTTTTTTTTTTTTTTTT"
+      ],
+      "ports": [
+        [9, 3, 1, 5, 6],
+        [20, 8, 2, 1, 8]
+      ]
+    },
+    {
+      "name": "Ember Lab",
+      "rows": [
+        "###########",
+        "#B.B.B.B.B#",
+        "#.........#",
+        "#..i.P.i..#",
+        "#.........#",
+        "#B..===..B#",
+        "#...===...#",
+        "#####D#####"
+      ],
+      "ports": [[5, 7, 0, 9, 4]]
+    },
+    {
+      "name": "Breeze Trail",
+      "rows": [
+        "TTTTTTTTT~~TTTTTTTTTT",
+        "T...TT...~~T..TT....T",
+        "TT.ggg.T.~~...gggg.TT",
+        "T..gWg...~~..Tgggg.TT",
+        "T..ggg.T.~~...gggg..T",
+        "TT....T..~~.T..i...TT",
+        "T..T.....~~..=======T",
+        "T....i...~~..s..R...T",
+        "=============s..TT..T",
+        "T..ggg..i~~.T..gggg.T",
+        "T..ggg...~~.TT.gggg.T",
+        "T..ggg.T.~~.T..gggg.T",
+        "TT...T...~~..T....TTT",
+        "TTTTTTTTT~~TTTTTTTTTT"
+      ],
+      "ports": [[0, 8, 0, 19, 8]]
+    }
+  ]
+}
