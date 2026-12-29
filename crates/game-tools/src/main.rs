@@ -5,11 +5,12 @@ fn main() {
     assert_eq!(db.species.len(), PARTNERS);
     assert_eq!(db.foes.len() + PARTNERS, CREATURES);
     assert!(db.foes.iter().all(|f| f.kind < db.types.len()));
-    assert_eq!(db.active_skills.len(), 12);
-    assert_eq!(db.passive_skills.len(), 8);
-    assert_eq!(db.meta_upgrades.len(), 8);
+    assert_eq!(db.active_skills.len(), 18);
+    assert_eq!(db.passive_skills.len(), 12);
+    assert_eq!(db.meta_upgrades.len(), META_UPGRADES);
     assert_eq!(db.threat_tiers.len(), 3);
-    assert_eq!(db.relics.len(), 14);
+    assert_eq!(db.relic_sets.len(), 6);
+    assert_eq!(db.relics.len(), 34);
     assert_eq!(db.synergies.len(), 6);
     assert_eq!(db.quests.len(), 7);
     assert_eq!(db.chart.len(), db.types.len());
@@ -24,8 +25,19 @@ fn main() {
     for a in &db.active_skills {
         assert!(a.kind < db.types.len() && a.power > 0.0 && a.pair_passive < db.passive_skills.len());
     }
+    for rs in &db.relic_sets {
+        assert!(rs.kind < db.types.len());
+    }
     for rl in &db.relics {
         assert!(rl.kind < db.types.len());
+        assert!(rl.tag < db.relic_sets.len());
+        assert!(matches!(
+            rl.rarity.as_str(),
+            "common" | "rare" | "legendary" | "cursed"
+        ));
+        if rl.rarity == "cursed" {
+            assert!(!rl.curse.is_empty(), "cursed relic {} missing curse", rl.name);
+        }
     }
     for sy in &db.synergies {
         assert!(sy.kind < db.types.len());

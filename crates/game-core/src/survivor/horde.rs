@@ -50,7 +50,12 @@ impl Game {
             .iter()
             .filter(|e| e.species >= PARTNERS)
             .count();
-        let limit = (6 + wave as usize).min(16);
+        let limit = if self.run.endless {
+            (12 + wave as usize + self.run.boss_kills as usize * 2).min(28)
+        } else {
+            (6 + wave as usize).min(16)
+        };
+        let rare_limit = if self.run.endless { 9 } else { 5 };
         for j in 0..count {
             if self.run.enemies.len() >= ENTITY_LIMIT - 6 {
                 break;
@@ -67,7 +72,7 @@ impl Game {
             };
             // Contact-only packs create density without multiplying bullet patterns.
             let special = specialists < limit && j == 0;
-            let id = if special && wave >= 2 && rare < 5 && roll(&mut self.seed, 3) == 0 {
+            let id = if special && wave >= 2 && rare < rare_limit && roll(&mut self.seed, 3) == 0 {
                 rare += 1;
                 PARTNERS + roll(&mut self.seed, ((wave - 1) * 2).min(6)) as usize
             } else {
@@ -90,6 +95,11 @@ impl Game {
         let tier = self.run.threat_tier as usize;
         let surge = self.run.elapsed % 40. >= 30.;
         let blood = self.run.phenomenon == 2 && self.run.phenomenon_t > 0.;
+        let endless_bonus = if self.run.endless {
+            (self.run.boss_kills as usize).min(6)
+        } else {
+            0
+        };
         let cap =
             (38 + wave * 7 + tier * 6 + if surge || blood { 24 } else { 0 }).min(NORMAL_LIMIT);
         self.run.spawn_cd -= dt;
@@ -109,10 +119,19 @@ impl Game {
             let count = (4
                 + wave / 2
                 + tier
+                + endless_bonus
                 + if sparse { 4 } else { 0 }
                 + if surge || blood { 5 } else { 0 })
             .min(cap.saturating_sub(live));
-            self.run.spawn_cd = if sparse {
+            self.run.spawn_cd = if self.run.endless {
+                if sparse {
+                    0.42
+                } else if surge || blood {
+                    0.55
+                } else {
+                    0.78
+                }
+            } else if sparse {
                 0.56
             } else if surge || blood {
                 0.68

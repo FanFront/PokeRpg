@@ -39,6 +39,8 @@ try {
     ...db.meta_upgrades.flatMap((u) => [u.name, u.desc]),
     ...db.threat_tiers.flatMap((x) => [x.name, x.desc]),
     ...db.relics.flatMap((r) => [r.name, r.desc]),
+    ...db.relics.filter((r) => r.curse).map((r) => r.curse),
+    ...db.relic_sets.flatMap((s) => [s.name, s.bonus2, s.bonus4]),
     ...db.synergies.flatMap((s) => [s.name, s.req, s.desc]),
     ...db.maps.map((m) => m.name),
     ...Object.values(db.dialogue),
@@ -79,6 +81,27 @@ try {
     "Burst",
     "Swap",
     "Title Screen",
+    "common",
+    "rare",
+    "legendary",
+    "cursed",
+    "Current Build",
+    "Pause",
+    "Skip",
+    "Set Bonus",
+    "Curse",
+    "Skip (+15% HP · +10 Shards)",
+    "Skipped Relic · +15% HP · +10 Shards",
+    "Victory",
+    "Endless",
+    "Unlocked Threat Tier",
+    "Twilight Rift cleared!",
+    "Starfall Abyss cleared!",
+    "On",
+    "AutoCast",
+    "Auto Burst & Assist",
+    "Auto Burst & Assist ON",
+    "Auto Burst & Assist OFF",
   ]) {
     assert.notEqual(t(text), text, `Missing Chinese translation for: ${text}`);
   }
@@ -95,8 +118,11 @@ try {
     }
   }
   assert.equal(sprites.size, 54);
-  assert.equal(db.active_skills.length, 12);
-  assert.equal(db.relics.length, 14);
+  assert.equal(db.active_skills.length, 18);
+  assert.equal(db.passive_skills.length, 12);
+  assert.equal(db.meta_upgrades.length, 10);
+  assert.equal(db.relics.length, 34);
+  assert.equal(db.relic_sets.length, 6);
   assert.equal(db.synergies.length, 6);
 
   // Headless Three.js check for bullets, hazards, beams, particles, popups, and reaction fx
@@ -111,6 +137,7 @@ try {
     0, 4, 5, 8, 5, 3, 2, 0.34, 0.2,
     0, 5, 6, 9, 5, 4, -1, 0.3, 0.2,
     0, 6, 0, 6, 7, 2, 3, 0.3, 0.15,
+    0, 9, 4, 5, 6, 0, 0, 0.32, 0.2, // Crystal Aegis orbiting shield
     1, 0, 3, 11, 5, -4, 0, 0.22, 0.3,
   ]);
   const hazards = new Float32Array([
@@ -126,6 +153,11 @@ try {
     9, 7, 5, 8, 2.2, 0.5, 2.2, // Elemental Shrine
     10, 2, 3, 5, 5.5, 0.5, 5.5, // Mushroom familiar
     11, 6, 7, 4, 1.2, 0.1, 1.2, // Ice wall
+    12, 1, 5, 7, 1.8, 0.75, 1.8, // Tidal Geyser
+    13, 2, 8, 5, 1.2, 0.4, 1.2,  // Bramble Bloom
+    14, 6, 4, 8, 1.5, 0.5, 1.5,  // Glacial Prism
+    15, 0, 9, 8, 1.6, 0.6, 1.6,  // Magma Mine
+    16, 7, 6, 6, 2.5, 0.5, 2.5,  // Astral Ward
   ]);
   const fx = new Float32Array([
     9, 0, 7, 6, 0, 0, 3, 42,
@@ -233,7 +265,7 @@ try {
   assert.equal(damagePopups, 1);
   assert.equal(reactionPopups, 10);
   assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
-  console.log("Chinese data coverage (12 skills, 14 relics, 6 synergies, 16 spirits, 48 forms, 6 enemy types, meta, reactions) and effects test passed");
+  console.log("Chinese data coverage (18 skills, 12 passives, 10 meta, 34 relics, 6 relic sets, 6 synergies, 16 spirits, 48 forms, 6 enemy types, reactions) and effects test passed");
 } finally {
   await vite.close();
 }

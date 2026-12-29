@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 pub const PARTNERS: usize = 16;
 pub const CREATURES: usize = PARTNERS + 6;
+pub const META_UPGRADES: usize = 10;
 
 #[derive(Deserialize)]
 pub struct Foe {
@@ -79,7 +80,21 @@ pub struct RelicDef {
     pub id: usize,
     pub name: String,
     pub kind: usize,
+    pub rarity: String,
+    pub tag: usize,
+    #[serde(default)]
+    pub curse: String,
     pub desc: String,
+}
+
+#[derive(Deserialize)]
+pub struct RelicSetDef {
+    pub id: usize,
+    pub key: String,
+    pub name: String,
+    pub kind: usize,
+    pub bonus2: String,
+    pub bonus4: String,
 }
 
 #[derive(Deserialize)]
@@ -136,6 +151,7 @@ pub struct Registry {
     pub meta_upgrades: Vec<MetaUpgradeDef>,
     pub progression: Progression,
     pub threat_tiers: Vec<ThreatTierDef>,
+    pub relic_sets: Vec<RelicSetDef>,
     pub relics: Vec<RelicDef>,
     pub synergies: Vec<SynergyDef>,
     pub maps: Vec<Map>,
@@ -297,6 +313,8 @@ pub struct Game {
     pub meta: MetaState,
     #[serde(default)]
     pub run: SurvivorRun,
+    #[serde(default)]
+    pub auto_cast: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Copy, Clone)]
@@ -318,6 +336,7 @@ pub enum Command {
     Clock(u32),
     Ultimate,
     RerollUpgrade,
+    SkipRelic,
     HatchEgg(usize),
     HatchAllEggs,
     EvolveSpirit(usize),
@@ -328,6 +347,7 @@ pub enum Command {
     ToggleSquad(usize),
     SetLead(usize),
     SetThreat(u8),
+    SetAutoCast(bool),
 }
 
 impl Default for Game {
@@ -350,6 +370,7 @@ impl Default for Game {
             eggs_hatched: 0,
             meta: MetaState::default(),
             run: SurvivorRun::default(),
+            auto_cast: false,
         }
     }
 }
@@ -465,6 +486,7 @@ impl Game {
             PickUpgrade(i) => return self.pick_upgrade(i),
             Ultimate => return self.trigger_ultimate(),
             RerollUpgrade => return self.reroll_upgrade(),
+            SkipRelic => return self.skip_relic(),
             HatchEgg(sp) => return self.hatch_egg(sp),
             HatchAllEggs => return self.hatch_all_eggs(),
             EvolveSpirit(sp) => return self.evolve_spirit(sp),
@@ -475,6 +497,14 @@ impl Game {
             ToggleSquad(sp) => return self.toggle_squad(sp),
             SetLead(sp) => return self.set_lead(sp),
             SetThreat(tier) => return self.set_threat(tier),
+            SetAutoCast(on) => {
+                self.auto_cast = on;
+                return vec![if on {
+                    "Auto Burst & Assist ON".into()
+                } else {
+                    "Auto Burst & Assist OFF".into()
+                }];
+            }
             EnterWild => {
                 if self.team.is_empty() {
                     return vec!["Choose".into()];
@@ -497,6 +527,7 @@ impl Game {
             ContinueEndless => {
                 if self.map == 2 && self.run.status == RunStatus::Victory {
                     self.run.status = RunStatus::Fighting;
+                    self.run.endless = true;
                     self.run.invuln = self.run.invuln.max(1.2);
                     return vec!["Endless survival".into()];
                 }
@@ -798,6 +829,170 @@ mod tests {
         g.act(ReturnVillage);
         g.act(SetThreat(1));
         assert_eq!(g.meta.selected_threat, 1);
+    }
+
+    #[test]
+    fn tier_one_and_two_boss_trigger_victory_and_endless_choice() {
+        let mut g = start_with_starter(0);
+        // Clear Tier 0 first
+        g.act(EnterWild);
+        g.run.elapsed = 481.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        let idx = g.run.enemies.iter().position(|e| e.boss).unwrap();
+        g.run.enemies[idx].hp = 0.0;
+        g.cleanup_dead_enemies(&mut vec![]);
+        assert_eq!(g.run.status, RunStatus::Victory);
+        assert_eq!(g.meta.threat_unlocked, 1);
+
+        // Clear Tier 1 -> must trigger Victory and unlock Tier 2
+        g.act(ReturnVillage);
+        g.act(SetThreat(1));
+        g.act(EnterWild);
+        g.run.elapsed = 481.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        let idx = g.run.enemies.iter().position(|e| e.boss).unwrap();
+        g.run.enemies[idx].hp = 0.0;
+        let mut ev = vec![];
+        g.cleanup_dead_enemies(&mut ev);
+        assert_eq!(g.run.status, RunStatus::Victory);
+        assert_eq!(g.meta.threat_unlocked, 2);
+        assert!(ev.iter().any(|m| m == "Twilight Rift cleared!"));
+
+        // ContinueEndless -> subsequent boss kills keep Fighting with tightened timer
+        let ev = g.act(ContinueEndless);
+        assert_eq!(ev, vec!["Endless survival".to_string()]);
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert!(g.run.endless);
+
+        g.run.elapsed = g.run.next_boss_time + 1.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        let idx = g.run.enemies.iter().position(|e| e.boss).unwrap();
+        let t_kill = g.run.elapsed;
+        g.run.enemies[idx].hp = 0.0;
+        let mut ev = vec![];
+        g.cleanup_dead_enemies(&mut ev);
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert!(ev.iter().any(|m| m == "Boss defeated!"));
+        assert_eq!(g.run.boss_kills, 2);
+        assert!((g.run.next_boss_time - (t_kill + 98.0)).abs() < 0.01);
+
+        // Clear Tier 2 -> must also trigger Victory
+        g.act(ReturnVillage);
+        g.act(SetThreat(2));
+        g.act(EnterWild);
+        assert!(!g.run.endless);
+        g.run.elapsed = 481.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        let idx = g.run.enemies.iter().position(|e| e.boss).unwrap();
+        g.run.enemies[idx].hp = 0.0;
+        let mut ev = vec![];
+        g.cleanup_dead_enemies(&mut ev);
+        assert_eq!(g.run.status, RunStatus::Victory);
+        assert!(ev.iter().any(|m| m == "Starfall Abyss cleared!"));
+    }
+
+    #[test]
+    fn late_and_endless_enemy_scaling_grows_strongly() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        g.run.wave = 1;
+        let s1 = g.enemy_scaling();
+        g.run.wave = 12;
+        let s12 = g.enemy_scaling();
+        g.run.endless = true;
+        g.run.boss_kills = 1;
+        g.run.wave = 16;
+        let s16 = g.enemy_scaling();
+        g.run.boss_kills = 3;
+        g.run.wave = 22;
+        let s22 = g.enemy_scaling();
+
+        assert!(s12.hp_scale > s1.hp_scale * 10.0);
+        assert!(s12.dmg_base > s1.dmg_base * 3.0);
+        assert!(s16.hp_scale > s12.hp_scale * 2.5);
+        assert!(s22.hp_scale > s16.hp_scale * 4.0);
+        assert!(s22.dmg_base > s16.dmg_base * 2.5);
+        assert!(s22.cd_rate > s12.cd_rate);
+
+        // Tier 2 deals more damage and gives bosses more Break shields than Tier 0
+        g.act(ReturnVillage);
+        g.act(EnterWild);
+        g.run.wave = 13;
+        g.spawn_enemy_at(5, g.x + 4.0, g.y, true, false, true);
+        let t0_shield = g.run.enemies.last().unwrap().shield_max;
+        let t0_dmg = g.enemy_scaling().dmg_base;
+
+        g.meta.threat_unlocked = 2;
+        g.act(ReturnVillage);
+        g.act(SetThreat(2));
+        g.act(EnterWild);
+        g.run.wave = 13;
+        g.spawn_enemy_at(5, g.x + 4.0, g.y, true, false, true);
+        let t2_shield = g.run.enemies.last().unwrap().shield_max;
+        let t2_dmg = g.enemy_scaling().dmg_base;
+        assert!(t2_shield > t0_shield);
+        assert!(t2_dmg > t0_dmg * 1.4);
+
+        // Relic chest right beneath player must not overwrite Victory on boss-kill frame
+        g.run.enemies.clear();
+        g.spawn_enemy_at(5, g.x + 3.0, g.y, true, false, true);
+        g.run.enemies[0].hp = 0.0;
+        g.spawn_drop(4, 0, g.x, g.y, 1);
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.status, RunStatus::Victory);
+    }
+
+    #[test]
+    fn auto_cast_triggers_burst_and_smart_assist_switch() {
+        let mut g = start_with_starter(0);
+        g.meta.eggs[1] = 1;
+        g.meta.eggs[3] = 1;
+        g.act(HatchEgg(1));
+        g.act(HatchEgg(3));
+        g.act(EnterWild);
+        g.run.enemies.clear();
+        g.run.spawn_cd = 99.0;
+        g.run.basic_cd = 99.0;
+        g.spawn_enemy_at(0, g.x + 4.0, g.y, false, false, false);
+        g.run.enemies[0].hp = 9999.0;
+        g.run.enemies[0].max_hp = 9999.0;
+        g.run.resonance = 100.0;
+        g.run.assist_charge = [100.0; 6];
+        g.run.switch_cd = 0.0;
+
+        // Disabled by default -> no auto ultimate or auto switch
+        assert!(!g.auto_cast);
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.resonance, 100.0);
+        assert_eq!(g.active, 0);
+
+        // Enable auto_cast -> fires Resonance Burst and Assist Switch with cooldown
+        let msg = g.act(SetAutoCast(true));
+        assert_eq!(msg, vec!["Auto Burst & Assist ON".to_string()]);
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.resonance < 50.0);
+        assert_ne!(g.active, 0);
+        assert!(g.run.tag_buff_t > 0.0);
+        assert!(g.run.auto_assist_cd > 0.0);
+
+        // Boss weakness preference: unbroken boss weak ONLY to Electric (kind 3)
+        g.active = 0;
+        g.run.switch_cd = 0.0;
+        g.run.auto_assist_cd = 0.0;
+        g.run.assist_charge = [100.0; 6];
+        g.run.enemies.clear();
+        g.spawn_enemy_at(5, g.x + 4.0, g.y, true, false, true);
+        let b = g.run.enemies.last_mut().unwrap();
+        b.hp = 9999.0;
+        b.max_hp = 9999.0;
+        b.shield = 12;
+        b.break_t = 0.0;
+        b.weak_mask = 1u8 << 3; // Electric (species 3)
+        g.team[1].hp = g.team[1].max; // Water
+        g.team[2].hp = g.team[2].max; // Electric
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.active, 2, "Auto assist should prefer bench spirit matching boss weakness");
+        assert_eq!(g.run.assist_charge[2], 0.0);
     }
 
     #[test]
@@ -1137,5 +1332,82 @@ mod tests {
         assert!(!g.run.enemies.iter().any(|e| e.treasure));
         assert!(!g.run.drops.iter().any(|d| d.kind == 4));
         assert_eq!(g.run.kills, kills_before);
+    }
+
+    #[test]
+    fn expanded_skills_passives_relic_sets_cursed_and_skip() {
+        let mut g = start_with_starter(0);
+        g.meta.shards = 1200;
+        g.act(BuyMeta(8)); // Treasure Compass
+        g.act(BuyMeta(9)); // Astral Reforge
+        assert_eq!(g.meta.upgrades[8], 1);
+        assert_eq!(g.meta.upgrades[9], 1);
+        g.act(EnterWild);
+        assert!(g.run.resonance >= 10.0);
+        assert_eq!(g.run.rerolls_left, 1);
+
+        // Refund returns shards for new upgrades 8 & 9 too
+        g.act(ReturnVillage);
+        let before_ref = g.meta.shards;
+        g.act(RefundMeta);
+        assert_eq!(g.meta.upgrades[8], 0);
+        assert_eq!(g.meta.upgrades[9], 0);
+        assert_eq!(g.meta.shards, before_ref + 95);
+
+        // Exercise all 6 new active skills (12..17) including Crystal Aegis orbs
+        g.act(EnterWild);
+        g.run.enemies.clear();
+        g.spawn_enemy_at(4, g.x + 2.0, g.y, false, false, false);
+        g.run.enemies[0].hp = 5000.0;
+        g.run.enemies[0].max_hp = 5000.0;
+        g.run.active_skills = (12..18)
+            .map(|id| SkillSlot { id, level: 3, cd: 0.01, phase: 0.0 })
+            .collect();
+        for _ in 0..20 {
+            g.tick(0.05, 0.0, 0.0, false);
+        }
+        assert!(g.run.crystal_orbs >= 2);
+        assert!(!g.run.hazards.is_empty());
+
+        // New passives 8..11 mutate stats cleanly
+        g.run.passive_skills = (8..12).map(|id| PassiveSlot { id, level: 3 }).collect();
+        let st = g.stats();
+        assert!(st.reaction_mult > 1.5);
+        assert!(st.break_dmg_mult > 1.4);
+        assert!(st.extra_break_shred >= 1);
+        assert!(st.dash_pulse_lv >= 3.0);
+
+        // Tier-1 relic draft guarantees at least one Rare or Legendary
+        g.open_relic_draft_tier(1);
+        assert_eq!(g.run.status, RunStatus::RelicDraft);
+        assert_eq!(g.run.relic_choices.len(), 3);
+        assert!(g.run.relic_choices.iter().any(|&rid| {
+            matches!(data().relics[rid].rarity.as_str(), "rare" | "legendary")
+        }));
+
+        // SkipRelic heals 15% and grants +10 Shards
+        g.team[0].hp = (g.team[0].max / 2).max(1);
+        let hp_before = g.team[0].hp;
+        let shards_before = g.meta.shards;
+        let skip_msg = g.act(SkipRelic);
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert!(g.team[0].hp > hp_before);
+        assert_eq!(g.meta.shards, shards_before + 10);
+        assert!(skip_msg[0].contains("Skipped Relic"));
+
+        // Cursed downsides & Relic Set bonuses (Bastion 2pc cap +105, Bloodfire -20% max HP, Frenzy +15% enemy bullet spd)
+        g.run.relics = vec![8, 12, 16, 21]; // 4 Iron Bastion relics
+        assert_eq!(g.relic_tag_counts()[2], 4);
+        assert_eq!(g.max_shield_cap(), 105.0);
+
+        let base_hp = g.stats().max_hp_mult;
+        let base_atk = g.stats().dmg_mult;
+        g.run.relics.push(29); // Bloodfire Pact
+        assert!(g.stats().max_hp_mult < base_hp);
+        assert!(g.stats().dmg_mult > base_atk * 1.4);
+
+        g.run.relics.push(33); // Frenzy Grimoire
+        assert!((g.stats().enemy_bullet_spd_mult - 1.15).abs() < 0.001);
+        assert!(g.hud().relic_tag_counts[2] == 4);
     }
 }

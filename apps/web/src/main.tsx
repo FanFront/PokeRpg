@@ -2,39 +2,12 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import {
   Compass,
-  BookOpen,
-  Users,
-  Menu,
   Sun,
   Moon,
-  Volume2,
-  VolumeX,
-  X,
-  Save,
-  Settings,
   Maximize,
   Sparkles,
-  Flag,
-  Swords,
   Shield,
-  Zap,
-  Flame,
-  Droplets,
-  Leaf,
-  Mountain,
   Wind,
-  Snowflake,
-  Star,
-  Heart,
-  Magnet,
-  Crosshair,
-  Egg,
-  Pause,
-  Play,
-  RotateCcw,
-  Home,
-  RefreshCw,
-  Crown,
 } from "lucide-react";
 import init, { Engine, type Command } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
@@ -45,6 +18,9 @@ import {
   PixelElementIcon,
   PixelShardIcon,
   PixelCoreIcon,
+  PixelStatIcon,
+  PixelSetIcon,
+  PixelUiIcon,
   TitleCrest,
   CrestDivider,
   CornerFiligree,
@@ -156,9 +132,14 @@ interface HudSnapshot {
   collected_eggs_total: number;
   graze_count: number;
   threat_tier: number;
+  endless: boolean;
+  boss_kills: number;
+  enemy_scale: number;
+  auto_cast: boolean;
   assist_charge: number[];
   relics: number[];
   relic_choices: number[];
+  relic_tag_counts: number[];
   synergies: number[];
   phenomenon: number;
   phenomenon_t: number;
@@ -176,6 +157,11 @@ const readHud = (): HudSnapshot => JSON.parse(core.hud());
 let hud = readHud();
 let panel = "";
 let sanctTab: "incubator" | "squad" | "upgrades" = "incubator";
+let selUpgrade = 0;
+let selSpecies = 0;
+let selEgg = -1;
+let menuTab: "actions" | "build" = "actions";
+let selRelic = 0;
 let note = "";
 let sound = true;
 let quality = 1;
@@ -204,6 +190,31 @@ try {
     touchMode = savedTouch;
   }
 } catch {}
+
+let autoCastPref = false;
+let hasAutoCastPref = false;
+try {
+  const savedAuto = localStorage.getItem("vale.autocast");
+  if (savedAuto === "1" || savedAuto === "0") {
+    autoCastPref = savedAuto === "1";
+    hasAutoCastPref = true;
+  }
+} catch {}
+
+function syncAutoCastPref() {
+  if (!hasAutoCastPref) return;
+  core.send({ SetAutoCast: autoCastPref });
+  hud = readHud();
+}
+
+function toggleAutoCast(next?: boolean) {
+  autoCastPref = typeof next === "boolean" ? next : !hud.auto_cast;
+  hasAutoCastPref = true;
+  try {
+    localStorage.setItem("vale.autocast", autoCastPref ? "1" : "0");
+  } catch {}
+  send({ SetAutoCast: autoCastPref });
+}
 
 function applyTouchModeClass() {
   const el = document.getElementById("root");
@@ -443,6 +454,7 @@ async function save(i = 0) {
 
 function restore(s: string) {
   if (!core.load(s)) return toast("Invalid or incompatible save");
+  syncAutoCastPref();
   hud = readHud();
   open("");
   save();
@@ -462,18 +474,27 @@ async function load(i: number) {
 function open(s: string) {
   heldKeys.clear();
   joyX = joyY = 0;
+  if (s !== "Menu") menuTab = "actions";
   panel = s;
   render();
 }
 
 function openSanctuary(tab: "incubator" | "squad" | "upgrades" = "incubator") {
   sanctTab = tab;
+  if (tab === "squad" && hud.meta.squad.length > 0 && !hud.meta.roster[selSpecies]?.unlocked) {
+    selSpecies = hud.meta.squad[0];
+  }
   open("Sanctuary");
 }
 
 function back() {
   if (hud.status === "LevelUp" || hud.status === "RelicDraft") return;
-  open(panel ? "" : "Menu");
+  if (panel) {
+    open("");
+  } else {
+    menuTab = "actions";
+    open("Menu");
+  }
 }
 
 // Commands run between ticks. Copy their transient events before tick clears them.
@@ -499,6 +520,7 @@ function send(c: Command) {
     (typeof c === "object" && "Choose" in c)
   ) {
     panel = "";
+    menuTab = "actions";
   }
   if (events.length) {
     toast(events.join(" "));
@@ -522,26 +544,9 @@ const elemIcon = (kind: number, size = 20) => (
   <PixelElementIcon kind={kind} size={size} />
 );
 
-const passiveIcon = (stat: string) => {
-  switch (stat) {
-    case "atk":
-      return <Swords />;
-    case "spd":
-      return <Wind />;
-    case "cdr":
-      return <Zap />;
-    case "hp":
-      return <Heart />;
-    case "magnet":
-      return <Magnet />;
-    case "proj":
-      return <Sparkles />;
-    case "crit":
-      return <Crosshair />;
-    default:
-      return <Egg />;
-  }
-};
+const passiveIcon = (stat: string, size = 20) => (
+  <PixelStatIcon stat={stat} size={size} />
+);
 
 function enterGame() {
   if (!onTitle || titleExiting) return;
@@ -701,15 +706,6 @@ const view = world(
 quality = view.initial;
 view.setTitleCamera(true);
 
-const menuItems = [
-  ["Sanctuary", Sparkles],
-  ["Party", Users],
-  ["Field guide", BookOpen],
-  ["Journal", Flag],
-  ["Save & load", Save],
-  ["Settings", Settings],
-] as const;
-
 function toggleSound() {
   sound = !sound;
   pal.play(sound);
@@ -738,90 +734,39 @@ function spiritCard(m: TeamView) {
   );
 }
 
-function Mastery({ sp, rec }: { sp: number; rec: SpeciesRecord }) {
-  const cn = language === "zh-CN";
-  const names = cn ? ["震爆", "御风", "接力"] : ["Echo", "Guard", "Relay"];
-  const next = db.progression.star_copies[rec.stars - 1];
-  const equipped = rec.paths[rec.equipped];
-  return (
-    <details className="mastery">
-      <summary>
-        {cn ? "专精" : "Mastery"} · {rec.practice} {cn ? "修习点" : "PT"}{" "}
-        {equipped > 0 && " · " + names[rec.equipped] + " " + equipped}
-      </summary>
-      {next && (
-        <small>
-          {cn ? "升星所需重复孵化" : "Duplicates to next star"} {rec.star_progress}/{next}
-        </small>
-      )}
-      {rec.paths.map((rank, path) => {
-        const cost = db.progression.training[rank];
-        const selected = !!rank && rec.equipped === path;
-        const level = Math.min(rank + 1, 5);
-        const effect = cn
-          ? [
-              `每第三击引爆，造成 ${25 + 15 * level}% 范围伤害`,
-              `闪避获得 ${1 + level} 护盾，最多叠三次`,
-              `切入时恢复 ${3 * level} 共鸣，冷却 3.5 秒`,
-            ]
-          : [
-              `Every third hit blasts for ${25 + 15 * level}% power`,
-              `Dash grants ${1 + level} shield, stacks 3 times`,
-              `Gain ${3 * level} resonance on entry every 3.5s`,
-            ];
-        return (
-          <div key={path}>
-            <strong>
-              {names[path]} {rank}/5
-            </strong>
-            {selected ? (
-              <b>✓ {cn ? "生效中" : "Active"}</b>
-            ) : (
-              rank > 0 && (
-                <button disabled={hud.map === 2} onClick={() => send({ EquipPath: { sp, path } })}>
-                  {cn ? "启用" : "Equip"}
-                </button>
-              )
-            )}
-            <small>
-              {cost && (cn ? "下一级 · " : "Next · ")}
-              {effect[path]}
-            </small>
-            {cost && (
-              <button
-                disabled={hud.map === 2 || rec.practice < cost[0] || hud.meta.shards < cost[1]}
-                onClick={() => send({ Train: { sp, path } })}
-              >
-                {cn
-                  ? `研习并启用 · ${cost[0]} 点 + ${cost[1]} 晶尘`
-                  : `Train & equip · ${cost[0]} PT + ${cost[1]} shards`}
-              </button>
-            )}
-          </div>
-        );
-      })}
-    </details>
-  );
-}
-
 function SanctuaryContent() {
   const meta = hud.meta;
   const eggsSum = totalEggs(meta);
+  const cn = language === "zh-CN";
+  const pathNames = cn ? ["震爆", "御风", "接力"] : ["Echo", "Guard", "Relay"];
+
+  // Ensure valid selections
+  const availEggs = db.species
+    .map((sp, i) => ({ sp, i, cnt: meta.eggs[i] || 0 }))
+    .filter((x) => x.cnt > 0);
+  if (availEggs.length > 0 && !availEggs.some((x) => x.i === selEgg)) {
+    selEgg = availEggs[0].i;
+  }
+  if (selSpecies < 0 || selSpecies >= db.species.length) selSpecies = 0;
+  if (selUpgrade < 0 || selUpgrade >= db.meta_upgrades.length) selUpgrade = 0;
+
   return (
     <>
       <div className="sanct-head">
         <span className="pill shard-pill">
-          <PixelShardIcon size={15} /> {meta.shards} {t("Shards")}
+          <PixelShardIcon size={14} /> {meta.shards}
         </span>
         <span className="pill">
-          <Egg /> {eggsSum} {t("Eggs")}
+          <PixelUiIcon name="egg" size={14} /> {eggsSum}
         </span>
         <span className="pill">
-          <Crown /> {meta.best_wave}
+          <PixelUiIcon name="crown" size={14} /> {meta.best_wave}
+        </span>
+        <span className="pill">
+          <PixelUiIcon name="users" size={14} /> {meta.squad.length}/{meta.max_squad}
         </span>
       </div>
-      <CrestDivider className="tight" />
-      <div className="tabs">
+      <div className="tabs jrpg-tabs">
         <button
           className={sanctTab === "incubator" ? "active" : ""}
           onClick={() => {
@@ -829,7 +774,8 @@ function SanctuaryContent() {
             render();
           }}
         >
-          <Egg /> {t("Incubator")} {eggsSum > 0 ? `(${eggsSum})` : ""}
+          <PixelUiIcon name="egg" size={14} />
+          <span>{t("Incubator")}{eggsSum > 0 ? ` (${eggsSum})` : ""}</span>
         </button>
         <button
           className={sanctTab === "squad" ? "active" : ""}
@@ -838,7 +784,8 @@ function SanctuaryContent() {
             render();
           }}
         >
-          <Users /> {t("Squad & Evolution")}
+          <PixelUiIcon name="users" size={14} />
+          <span>{t("Squad & Evolution")}</span>
         </button>
         <button
           className={sanctTab === "upgrades" ? "active" : ""}
@@ -847,52 +794,61 @@ function SanctuaryContent() {
             render();
           }}
         >
-          <Swords /> {t("Permanent Upgrades")}
+          <PixelUiIcon name="sword" size={14} />
+          <span>{t("Permanent Upgrades")}</span>
         </button>
       </div>
 
       {sanctTab === "incubator" && (
-        <div className="sanct-body">
-          <p className="muted">
-            {t(
-              "Eggs collected in wild battles hatch here to unlock new spirits, stars, and evolution cores.",
-            )}
-          </p>
-          {eggsSum > 0 ? (
+        <div className="sanct-split">
+          {availEggs.length > 0 ? (
             <>
-              <div className="row">
-                <button
-                  className="active"
-                  onClick={() => send("HatchAllEggs")}
-                >
-                  <Sparkles /> {t("Hatch All")} ({eggsSum})
-                </button>
-              </div>
-              <div className="egg-list">
-                {db.species.map((sp, i) => {
-                  const cnt = meta.eggs[i] || 0;
-                  if (!cnt) return null;
+              <div className="egg-grid">
+                {availEggs.map(({ sp, i, cnt }) => {
                   const unlocked = meta.roster[i].unlocked;
                   return (
-                    <div className="egg-row" key={i}>
+                    <button
+                      key={i}
+                      className={"egg-tile" + (selEgg === i ? " selected" : "")}
+                      style={{ "--element": sp.color } as React.CSSProperties}
+                      onClick={() => {
+                        selEgg = i;
+                        render();
+                      }}
+                    >
                       <img src={eggIcons[i]} alt={t(sp.name)} />
-                      <div className="egg-info">
-                        <strong style={{ color: sp.color }}>
-                          {t(sp.name)} ×{cnt}
-                        </strong>
-                        <small>
-                          {unlocked
-                            ? `+1 ${t("Cores")} · +5 ${t("Shards")}`
-                            : t("NEW")}
-                        </small>
-                      </div>
-                      <button onClick={() => send({ HatchEgg: i })}>
-                        {t("Hatch")}
-                      </button>
-                    </div>
+                      <span className="tile-badge">×{cnt}</span>
+                      {!unlocked && <span className="tile-new">NEW</span>}
+                    </button>
                   );
                 })}
               </div>
+              {(() => {
+                const cur = availEggs.find((x) => x.i === selEgg) ?? availEggs[0];
+                const unlocked = meta.roster[cur.i].unlocked;
+                return (
+                  <div className="inspector-panel">
+                    <div className="insp-head">
+                      <img src={eggIcons[cur.i]} alt={t(cur.sp.name)} />
+                      <div className="insp-title">
+                        <strong style={{ color: cur.sp.color }}>{t(cur.sp.name)}</strong>
+                        <small>
+                          {t(db.types[cur.sp.kind])} · ×{cur.cnt} ·{" "}
+                          {unlocked ? `+1 ${t("Cores")} · +5 ${t("Shards")}` : t("NEW")}
+                        </small>
+                      </div>
+                    </div>
+                    <div className="insp-actions">
+                      <button className="btn-gold" onClick={() => send({ HatchEgg: cur.i })}>
+                        <PixelUiIcon name="egg" size={14} /> {t("Hatch")}
+                      </button>
+                      <button onClick={() => send("HatchAllEggs")}>
+                        <PixelUiIcon name="sparkles" size={14} /> {t("Hatch All")} ({eggsSum})
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           ) : (
             <p className="empty-hint">
@@ -903,118 +859,191 @@ function SanctuaryContent() {
       )}
 
       {sanctTab === "squad" && (
-        <div className="sanct-body">
-          <p className="muted">
-            {t("Squad")}: <strong>{meta.squad.length}</strong> / {meta.max_squad}
-          </p>
-          {hud.synergies.length > 0 && (
-            <div className="sanct-synergies">
-              {hud.synergies.map((sid) => {
-                const s = db.synergies[sid];
-                if (!s) return null;
+        <div className="sanct-split">
+          <div className="sanct-grid-col">
+            {hud.synergies.length > 0 && (
+              <div className="sanct-synergies compact">
+                {hud.synergies.map((sid) => {
+                  const s = db.synergies[sid];
+                  if (!s) return null;
+                  return (
+                    <span
+                      key={"ssyn" + sid}
+                      className="syn-chip"
+                      style={{ "--element": palette[s.kind] } as React.CSSProperties}
+                      title={`${t(s.req)} · ${t(s.desc)}`}
+                    >
+                      <PixelElementIcon kind={s.kind} size={12} />
+                      <strong>{t(s.name)}</strong>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            <div className="roster-grid compact-grid">
+              {db.species.map((sp, i) => {
+                const rec = meta.roster[i];
+                const inSquad = meta.squad.includes(i);
+                const isLead = meta.squad[0] === i;
+                const cost = evoCost(rec.evo);
+                const canEvo =
+                  rec.unlocked &&
+                  cost !== null &&
+                  rec.cores >= cost[0] &&
+                  meta.shards >= cost[1];
                 return (
-                  <span
-                    key={"ssyn" + sid}
-                    className="syn-chip"
-                    style={{ "--element": palette[s.kind] } as React.CSSProperties}
-                    title={`${t(s.req)} · ${t(s.desc)}`}
+                  <button
+                    key={i}
+                    className={
+                      "roster-tile" +
+                      (rec.unlocked ? "" : " locked") +
+                      (inSquad ? " deployed" : "") +
+                      (selSpecies === i ? " selected" : "") +
+                      (canEvo ? " ready-evo" : "")
+                    }
+                    style={{ "--element": sp.color } as React.CSSProperties}
+                    onClick={() => {
+                      selSpecies = i;
+                      render();
+                    }}
                   >
-                    <PixelElementIcon kind={s.kind} size={13} />
-                    <strong>{t(s.name)}</strong>
-                    <small>{t(s.desc)}</small>
-                  </span>
-                );
-              })}
-            </div>
-          )}
-          <p className="mastery-tip">{language==="zh-CN" ? "前 12 波每撑过 40 秒，队中每只精灵获得 1 修习点。三系均可研习，每次仅一系生效，回村免费切换。" : "Each deployed spirit earns 1 point per completed wave for 12 waves. Learn all three paths and equip one at a time. Switch freely in town."}</p>
-          <div className="roster-grid">
-            {db.species.map((sp, i) => {
-              const rec = meta.roster[i];
-              const inSquad = meta.squad.includes(i);
-              const isLead = meta.squad[0] === i;
-              const cost = evoCost(rec.evo);
-              const canEvo =
-                rec.unlocked &&
-                cost !== null &&
-                rec.cores >= cost[0] &&
-                meta.shards >= cost[1];
-              return (
-                <div
-                  key={i}
-                  className={
-                    "roster-card" +
-                    (rec.unlocked ? "" : " locked") +
-                    (inSquad ? " deployed" : "")
-                  }
-                  style={{ "--element": sp.color } as React.CSSProperties}
-                >
-                  <div className="roster-top">
                     <img
                       className={rec.unlocked ? "" : "silhouette"}
                       src={portrait(i, rec.evo)}
                       alt={rec.unlocked ? t(sp.evolutions[rec.evo]) : "???"}
                     />
-                    <div>
-                      <strong style={{ color: rec.unlocked ? sp.color : "#89a" }}>
-                        {rec.unlocked ? t(sp.evolutions[rec.evo]) : t("Locked · Collect egg")}
-                      </strong>
-                      <div className="roster-meta">
-                        <span>{t(db.types[sp.kind])}</span>
-                        {rec.unlocked && (
-                          <>
-                            <span>{t(`Stage ${rec.evo}`)}</span>
-                            <span>{"★".repeat(rec.stars)}</span>
-                          </>
-                        )}
+                    {isLead && <span className="tile-crown">★</span>}
+                    {inSquad && !isLead && <span className="tile-dep">●</span>}
+                    {rec.unlocked && <span className="tile-lv">E{rec.evo}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {(() => {
+            const sp = db.species[selSpecies];
+            const rec = meta.roster[selSpecies];
+            const inSquad = meta.squad.includes(selSpecies);
+            const isLead = meta.squad[0] === selSpecies;
+            const cost = evoCost(rec.evo);
+            const canEvo =
+              rec.unlocked &&
+              cost !== null &&
+              rec.cores >= cost[0] &&
+              meta.shards >= cost[1];
+            const nextStar = db.progression.star_copies[rec.stars - 1];
+            return (
+              <div
+                className="inspector-panel"
+                style={{ "--element": sp.color } as React.CSSProperties}
+              >
+                <div className="insp-head">
+                  <img
+                    className={rec.unlocked ? "" : "silhouette"}
+                    src={portrait(selSpecies, rec.evo)}
+                    alt={rec.unlocked ? t(sp.evolutions[rec.evo]) : "???"}
+                  />
+                  <div className="insp-title">
+                    <strong style={{ color: rec.unlocked ? sp.color : "#89a" }}>
+                      {rec.unlocked ? t(sp.evolutions[rec.evo]) : t("Locked · Collect egg")}
+                    </strong>
+                    <small>
+                      {t(db.types[sp.kind])}
+                      {rec.unlocked && ` · ${t(`Stage ${rec.evo}`)} · ${"★".repeat(rec.stars)}`}
+                      {rec.unlocked && nextStar ? ` (${rec.star_progress}/${nextStar})` : ""}
+                    </small>
+                    {rec.unlocked && (
+                      <div className="evo-chain">
+                        {sp.evolutions.map((en, stageIdx) => (
+                          <React.Fragment key={stageIdx}>
+                            {stageIdx > 0 && <span className="evo-arrow">›</span>}
+                            <span
+                              className={
+                                stageIdx === rec.evo
+                                  ? "evo-cur"
+                                  : stageIdx < rec.evo
+                                    ? "evo-done"
+                                    : "evo-next"
+                              }
+                            >
+                              {t(en)}
+                            </span>
+                          </React.Fragment>
+                        ))}
                       </div>
-                      {rec.unlocked && (
-                        <>
-                          <div className="evo-chain">
-                            {sp.evolutions.map((en, stageIdx) => (
-                              <React.Fragment key={stageIdx}>
-                                {stageIdx > 0 && <span className="evo-arrow">→</span>}
-                                <span
-                                  className={
-                                    stageIdx === rec.evo
-                                      ? "evo-cur"
-                                      : stageIdx < rec.evo
-                                        ? "evo-done"
-                                        : "evo-next"
-                                  }
-                                >
-                                  {t(en)}
-                                </span>
-                              </React.Fragment>
-                            ))}
-                          </div>
-                          <small className="trait-line">
-                            {t(sp.trait)} · {t("Resonance Burst")}: {t(sp.ult_name)}
+                    )}
+                  </div>
+                </div>
+                {rec.unlocked ? (
+                  <>
+                    <div className="insp-meta">
+                      <span className="trait-line">
+                        {t(sp.trait)} · {t("Resonance Burst")}: {t(sp.ult_name)}
+                      </span>
+                      {cost && (
+                        <div className="core-wrap">
+                          <small className="core-lbl">
+                            <PixelCoreIcon size={12} /> {rec.cores}/{cost[0]}
                           </small>
-                          {cost && (
-                            <div className="core-wrap">
-                              <small className="core-lbl">
-                                <PixelCoreIcon size={13} /> {t("Cores")} {rec.cores}/{cost[0]}
-                              </small>
-                              <div className="core-bar">
-                                <div
-                                  style={{
-                                    width: Math.min(100, (100 * rec.cores) / cost[0]) + "%",
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </>
+                          <div className="core-bar">
+                            <div
+                              style={{
+                                width: Math.min(100, (100 * rec.cores) / cost[0]) + "%",
+                              }}
+                            />
+                          </div>
+                          <small className="core-lbl">
+                            <PixelShardIcon size={12} /> {cost[1]}
+                          </small>
+                        </div>
                       )}
                     </div>
-                  </div>
-                  {rec.unlocked && <Mastery sp={i} rec={rec} />}
-                  {rec.unlocked && (
-                    <div className="roster-actions">
+                    <div className="mastery-strip">
+                      <small className="m-pts">
+                        {cn ? "专精" : "Mastery"} · {rec.practice} {cn ? "修习点" : "PT"}
+                      </small>
+                      <div className="mastery-btns">
+                        {rec.paths.map((rank, path) => {
+                          const pCost = db.progression.training[rank];
+                          const active = !!rank && rec.equipped === path;
+                          const lvl = Math.min(rank + 1, 5);
+                          const tip = cn
+                            ? [
+                                `每3击${25 + 15 * lvl}%范围爆`,
+                                `闪避+${1 + lvl}盾(叠3)`,
+                                `切入+${3 * lvl}共鸣`,
+                              ][path]
+                            : [
+                                `3rd hit ${25 + 15 * lvl}% AoE`,
+                                `Dash +${1 + lvl} shield`,
+                                `Swap +${3 * lvl} res`,
+                              ][path];
+                          return (
+                            <button
+                              key={path}
+                              className={"m-btn" + (active ? " active" : "")}
+                              disabled={hud.map === 2}
+                              title={tip}
+                              onClick={() => {
+                                if (rank > 0 && !active) {
+                                  send({ EquipPath: { sp: selSpecies, path } });
+                                } else if (pCost && rec.practice >= pCost[0] && meta.shards >= pCost[1]) {
+                                  send({ Train: { sp: selSpecies, path } });
+                                }
+                              }}
+                            >
+                              <strong>{pathNames[path]} {rank}/5</strong>
+                              <small>{active ? (cn ? "生效中" : "On") : pCost ? `${pCost[0]}PT·${pCost[1]}` : (cn ? "启用" : "Use")}</small>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="insp-actions">
                       <button
                         disabled={hud.map === 2 || isLead}
-                        onClick={() => send({ SetLead: i })}
+                        onClick={() => send({ SetLead: selSpecies })}
                       >
                         {t(isLead ? "Lead" : "Set Lead")}
                       </button>
@@ -1024,188 +1053,387 @@ function SanctuaryContent() {
                           (inSquad && meta.squad.length <= 1) ||
                           (!inSquad && meta.squad.length >= meta.max_squad)
                         }
-                        onClick={() => send({ ToggleSquad: i })}
+                        onClick={() => send({ ToggleSquad: selSpecies })}
                       >
                         {t(inSquad ? "Bench" : "Deploy")}
                       </button>
                       <button
-                        className={canEvo ? "active" : ""}
+                        className={canEvo ? "btn-gold" : ""}
                         disabled={!canEvo}
-                        onClick={() => send({ EvolveSpirit: i })}
+                        onClick={() => send({ EvolveSpirit: selSpecies })}
                       >
-                        {cost
-                          ? `${t("Evolve")} (${cost[0]}/${cost[1]})`
-                          : t("Max Evo")}
+                        {cost ? `${t("Evolve")} (${cost[0]}/${cost[1]})` : t("Max Evo")}
                       </button>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  </>
+                ) : (
+                  <p className="muted">{t(sp.home)}</p>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
       {sanctTab === "upgrades" && (
-        <div className="sanct-body">
-          <div className="upgrade-list">
+        <div className="sanct-split">
+          <div className="talent-grid">
             {db.meta_upgrades.map((u) => {
               const lv = meta.upgrades[u.id] || 0;
               const maxed = lv >= u.max_lv;
               const cost = upgradeCost(u.id, lv);
+              const canBuy = !maxed && meta.shards >= cost;
               return (
-                <div className="upgrade-row" key={u.id}>
-                  <div className="up-icon">{passiveIcon(u.stat)}</div>
-                  <div className="up-info">
+                <button
+                  key={u.id}
+                  className={
+                    "talent-tile" +
+                    (selUpgrade === u.id ? " selected" : "") +
+                    (maxed ? " maxed" : canBuy ? " affordable" : "")
+                  }
+                  onClick={() => {
+                    selUpgrade = u.id;
+                    render();
+                  }}
+                >
+                  <PixelStatIcon stat={u.stat} size={22} />
+                  <span className="tile-lv">{lv}/{u.max_lv}</span>
+                  <div className="mini-pips" aria-hidden="true">
+                    {Array.from({ length: u.max_lv }, (_, pi) => (
+                      <i key={pi} className={pi < lv ? "on" : ""} />
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {(() => {
+            const u = db.meta_upgrades[selUpgrade] ?? db.meta_upgrades[0];
+            const lv = meta.upgrades[u.id] || 0;
+            const maxed = lv >= u.max_lv;
+            const cost = upgradeCost(u.id, lv);
+            const canBuy = !maxed && meta.shards >= cost;
+            return (
+              <div className="inspector-panel">
+                <div className="insp-head">
+                  <div className="insp-icon-box">
+                    <PixelStatIcon stat={u.stat} size={26} />
+                  </div>
+                  <div className="insp-title">
                     <strong>
-                      {t(u.name)}{" "}
-                      <small>
-                        {lv}/{u.max_lv}
-                      </small>
+                      {t(u.name)} <small className="gold">{lv}/{u.max_lv}</small>
                     </strong>
                     <div className="upgrade-pips" aria-hidden="true">
                       {Array.from({ length: u.max_lv }, (_, pi) => (
                         <span key={pi} className={pi < lv ? "pip filled" : "pip"} />
                       ))}
                     </div>
-                    <small>{t(u.desc)}</small>
                   </div>
+                </div>
+                <p className="insp-desc">{t(u.desc)}</p>
+                <div className="insp-actions">
                   <button
-                    className={!maxed && meta.shards >= cost ? "active" : ""}
-                    disabled={maxed || meta.shards < cost}
+                    className={canBuy ? "btn-gold" : ""}
+                    disabled={!canBuy}
                     onClick={() => send({ BuyMeta: u.id })}
                   >
-                    {maxed ? t("Maxed") : <>{cost} <PixelShardIcon size={13} /></>}
+                    {maxed ? (
+                      t("Maxed")
+                    ) : (
+                      <>
+                        {t("Upgrade")} · {cost} <PixelShardIcon size={13} />
+                      </>
+                    )}
+                  </button>
+                  <button
+                    disabled={meta.upgrades.every((x) => x === 0)}
+                    onClick={() => send("RefundMeta")}
+                  >
+                    <PixelUiIcon name="refresh" size={14} /> {t("Refund All")}
                   </button>
                 </div>
-              );
-            })}
-          </div>
-          <div className="row" style={{ marginTop: 12 }}>
-            <button
-              disabled={meta.upgrades.every((x) => x === 0)}
-              onClick={() => send("RefundMeta")}
-            >
-              <RotateCcw /> {t("Refund All")}
-            </button>
-          </div>
+              </div>
+            );
+          })()}
         </div>
       )}
     </>
   );
 }
 
+function CurrentBuildView() {
+  const safeRelIdx = hud.relics.length ? Math.min(selRelic, hud.relics.length - 1) : -1;
+  const activeRelId = safeRelIdx >= 0 ? hud.relics[safeRelIdx] : -1;
+  const activeRel = activeRelId >= 0 ? db.relics[activeRelId] : null;
+  return (
+    <div className="build-view">
+      <div className="build-sec">
+        <small className="build-hdr">{t("Active skills")} ({hud.active_skills.length}/6)</small>
+        <div className="build-skill-grid">
+          {Array.from({ length: 6 }, (_, i) => {
+            const slot = hud.active_skills[i];
+            if (!slot) return <div key={"ba" + i} className="bslot empty">—</div>;
+            const def = db.active_skills[slot.id];
+            const evo = slot.level >= 6;
+            const pairOwned = hud.passive_skills.some((p) => p.id === def.pair_passive);
+            return (
+              <div
+                key={"ba" + i}
+                className={"bslot" + (evo ? " evo" : pairOwned ? " paired" : "")}
+                style={{ "--element": palette[def.kind] } as React.CSSProperties}
+              >
+                <PixelElementIcon kind={def.kind} size={18} />
+                <div className="bslot-txt">
+                  <strong>{t(evo ? def.evolved_name : def.name)}</strong>
+                  <small>{evo ? "★MAX" : `Lv.${slot.level}`}{!evo && pairOwned ? " · ✓" : ""}</small>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="build-sec">
+        <small className="build-hdr">{t("Passive skills")} ({hud.passive_skills.length}/6)</small>
+        <div className="build-skill-grid">
+          {Array.from({ length: 6 }, (_, i) => {
+            const slot = hud.passive_skills[i];
+            if (!slot) return <div key={"bp" + i} className="bslot empty">—</div>;
+            const def = db.passive_skills[slot.id];
+            return (
+              <div key={"bp" + i} className="bslot pas">
+                <PixelStatIcon stat={def.stat} size={18} />
+                <div className="bslot-txt">
+                  <strong>{t(def.name)}</strong>
+                  <small>Lv.{slot.level}</small>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="build-sec">
+        <small className="build-hdr">{t("Set Bonus")}</small>
+        <div className="set-prog-grid">
+          {db.relic_sets.map((rs) => {
+            const cnt = hud.relic_tag_counts[rs.id] ?? 0;
+            const tier = cnt >= 4 ? 4 : cnt >= 2 ? 2 : 0;
+            return (
+              <div
+                key={"rs" + rs.id}
+                className={"set-chip" + (tier ? ` on t${tier}` : "")}
+                style={{ "--element": palette[rs.kind] } as React.CSSProperties}
+              >
+                <PixelSetIcon tag={rs.id} size={13} />
+                <strong>{t(rs.name)}</strong>
+                <span className="set-cnt">{cnt}/4</span>
+                {tier > 0 && (
+                  <small>{t(tier >= 4 ? rs.bonus4 : rs.bonus2)}</small>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="build-sec">
+        <small className="build-hdr">
+          {t("Relics")} ({hud.relics.length}) · {t("Tap relic to inspect")}
+        </small>
+        {hud.relics.length > 0 ? (
+          <>
+            <div className="build-relic-grid">
+              {hud.relics.map((rid, idx) => {
+                const r = db.relics[rid];
+                if (!r) return null;
+                return (
+                  <button
+                    key={"br" + rid + "_" + idx}
+                    className={`br-tile rarity-${r.rarity}` + (safeRelIdx === idx ? " selected" : "")}
+                    style={{ "--element": palette[r.kind] } as React.CSSProperties}
+                    onClick={() => {
+                      selRelic = idx;
+                      render();
+                    }}
+                  >
+                    <PixelElementIcon kind={r.kind} size={18} />
+                    {r.rarity === "cursed" && <span className="curse-dot">!</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {activeRel && (
+              <div className={`relic-detail rarity-${activeRel.rarity}`}>
+                <div className="rd-top">
+                  <strong>{t(activeRel.name)}</strong>
+                  <span className={`rarity-pill r-${activeRel.rarity}`}>{t(activeRel.rarity)}</span>
+                  <span className="set-mini">
+                    <PixelSetIcon tag={activeRel.tag} size={12} /> {t(db.relic_sets[activeRel.tag]?.name || "")}
+                  </span>
+                </div>
+                <p>{t(activeRel.desc)}</p>
+                {activeRel.curse && <small className="curse-line">⚠ {t("Curse")}: {t(activeRel.curse)}</small>}
+              </div>
+            )}
+          </>
+        ) : (
+          <small className="muted">{t("No relics yet")}</small>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function panelContent() {
   if (panel === "Sanctuary") return <SanctuaryContent />;
   if (panel === "Menu") {
+    const inWild = hud.map === 2;
     const lead = hud.team[hud.active] ?? hud.team[0];
     const leadSp = lead ? db.species[lead.id] : null;
     const eggsSum = totalEggs(hud.meta);
     const unlockedCnt = hud.meta.roster.filter((r) => r.unlocked).length;
     return (
-      <div className="menu-layout">
-        <div
-          className="menu-showcase"
-          style={
-            { "--element": leadSp ? palette[leadSp.kind] : "#f0cf85" } as React.CSSProperties
-          }
-        >
-          <div className="showcase-stage">
-            {lead && leadSp ? (
-              <img
-                src={portrait(lead.id, lead.evo, lead.shiny)}
-                alt={t(leadSp.evolutions[lead.evo])}
-              />
-            ) : (
-              <div className="banner-placeholder">
-                <Compass />
+      <div className="menu-shell">
+        {inWild && (
+          <div className="tabs jrpg-tabs two-tabs">
+            <button
+              className={menuTab === "actions" ? "active" : ""}
+              onClick={() => {
+                menuTab = "actions";
+                render();
+              }}
+            >
+              <PixelUiIcon name="pause" size={14} /> {t("Pause")}
+            </button>
+            <button
+              className={menuTab === "build" ? "active" : ""}
+              onClick={() => {
+                menuTab = "build";
+                render();
+              }}
+            >
+              <PixelUiIcon name="build" size={14} /> {t("Current Build")}
+            </button>
+          </div>
+        )}
+        {inWild && menuTab === "build" ? (
+          <CurrentBuildView />
+        ) : (
+          <div className="menu-layout">
+            <div
+              className="menu-showcase"
+              style={
+                { "--element": leadSp ? palette[leadSp.kind] : "#f0cf85" } as React.CSSProperties
+              }
+            >
+              <div className="showcase-stage">
+                {lead && leadSp ? (
+                  <img
+                    src={portrait(lead.id, lead.evo, lead.shiny)}
+                    alt={t(leadSp.evolutions[lead.evo])}
+                  />
+                ) : (
+                  <div className="banner-placeholder">
+                    <PixelUiIcon name="compass" size={26} />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <small className="showcase-kicker">{t("Menu Overview")}</small>
-          <strong className="showcase-name">
-            {lead && leadSp
-              ? (lead.shiny ? "✦ " : "") + t(leadSp.evolutions[lead.evo])
-              : t(db.maps[hud.map].name)}
-          </strong>
-          {lead && leadSp && (
-            <small className="showcase-meta">
-              {t(db.types[leadSp.kind])} · {"★".repeat(lead.stars)} · {t(`Stage ${lead.evo}`)}
-            </small>
-          )}
-          <div className="banner-stats">
-            <span className="pill shard-pill">
-              <PixelShardIcon size={13} /> {hud.meta.shards}
-            </span>
-            <span className="pill">
-              <Egg /> {eggsSum}
-            </span>
-            <span className="pill">
-              <Crown /> {hud.meta.best_wave}
-            </span>
-            <span className="pill">
-              <BookOpen /> {unlockedCnt}/{db.species.length}
-            </span>
-          </div>
-          {hud.team.length > 0 && (
-            <div className="showcase-squad">
-              {hud.team.map((m, i) => (
-                <img
-                  key={m.uid}
-                  className={i === hud.active ? "cur" : ""}
-                  src={portrait(m.id, m.evo, m.shiny)}
-                  alt={t(db.species[m.id].name)}
-                />
-              ))}
+              <small className="showcase-kicker">{t("Menu Overview")}</small>
+              <strong className="showcase-name">
+                {lead && leadSp
+                  ? (lead.shiny ? "✦ " : "") + t(leadSp.evolutions[lead.evo])
+                  : t(db.maps[hud.map].name)}
+              </strong>
+              {lead && leadSp && (
+                <small className="showcase-meta">
+                  {t(db.types[leadSp.kind])} · {"★".repeat(lead.stars)} · {t(`Stage ${lead.evo}`)}
+                </small>
+              )}
+              <div className="banner-stats">
+                <span className="pill shard-pill">
+                  <PixelShardIcon size={13} /> {hud.meta.shards}
+                </span>
+                <span className="pill">
+                  <PixelUiIcon name="egg" size={13} /> {eggsSum}
+                </span>
+                <span className="pill">
+                  <PixelUiIcon name="crown" size={13} /> {hud.meta.best_wave}
+                </span>
+                <span className="pill">
+                  <PixelUiIcon name="book" size={13} /> {unlockedCnt}/{db.species.length}
+                </span>
+              </div>
+              {hud.team.length > 0 && (
+                <div className="showcase-squad">
+                  {hud.team.map((m, i) => (
+                    <img
+                      key={m.uid}
+                      className={i === hud.active ? "cur" : ""}
+                      src={portrait(m.id, m.evo, m.shiny)}
+                      alt={t(db.species[m.id].name)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <div className="menu-actions">
-          <div className="menu-primary-row">
-            {hud.map === 2 && (
-              <button className="btn-gold" onClick={() => open("")}>
-                <Play />
-                {t("Resume")}
-              </button>
-            )}
-            {hud.map === 2 && (
-              <button onClick={() => send("ReturnVillage")}>
-                <Home />
-                {t("Return to Village")}
-              </button>
-            )}
-            {hud.map !== 2 && hud.team.length > 0 && (
-              <button className="btn-gold" onClick={() => send("EnterWild")}>
-                <Swords />
-                {t("Enter Wild Battle")}
-              </button>
-            )}
-          </div>
-          <CrestDivider className="tight" />
-          <div className="grid">
-            {menuItems.map(([s, I]) => (
+            <div className="menu-actions">
+              <div className="menu-primary-row">
+                {inWild && (
+                  <button className="btn-gold" onClick={() => open("")}>
+                    <PixelUiIcon name="play" size={14} />
+                    {t("Resume")}
+                  </button>
+                )}
+                {inWild && (
+                  <button onClick={() => send("ReturnVillage")}>
+                    <PixelUiIcon name="home" size={14} />
+                    {t("Return to Village")}
+                  </button>
+                )}
+                {!inWild && hud.team.length > 0 && (
+                  <button className="btn-gold" onClick={() => send("EnterWild")}>
+                    <PixelUiIcon name="sword" size={14} />
+                    {t("Enter Wild Battle")}
+                  </button>
+                )}
+              </div>
+              <CrestDivider className="tight" />
+              <div className="grid">
+                {(
+                  [
+                    ["Sanctuary", "sparkles"],
+                    ["Party", "users"],
+                    ["Field guide", "book"],
+                    ["Journal", "flag"],
+                    ["Save & load", "save"],
+                    ["Settings", "settings"],
+                  ] as const
+                ).map(([s, icon]) => (
+                  <button
+                    key={s}
+                    onClick={() => (s === "Sanctuary" ? openSanctuary("incubator") : open(s))}
+                  >
+                    <PixelUiIcon name={icon} size={15} />
+                    {t(s)}
+                  </button>
+                ))}
+              </div>
               <button
-                key={s}
-                onClick={() => (s === "Sanctuary" ? openSanctuary("incubator") : open(s))}
+                className="menu-title-btn"
+                onClick={() => {
+                  open("");
+                  onTitle = true;
+                  titleExiting = false;
+                  view.setTitleCamera(true);
+                  render();
+                }}
               >
-                <I />
-                {t(s)}
+                <PixelUiIcon name="compass" size={14} /> {t("Title Screen")}
               </button>
-            ))}
+            </div>
           </div>
-          <button
-            className="menu-title-btn"
-            onClick={() => {
-              open("");
-              onTitle = true;
-              titleExiting = false;
-              view.setTitleCamera(true);
-              render();
-            }}
-          >
-            <Compass /> {t("Title Screen")}
-          </button>
-        </div>
+        )}
       </div>
     );
   }
@@ -1292,6 +1520,21 @@ function panelContent() {
               {t(label)}
             </button>
           ))}
+        </div>
+        <div className="row">
+          <span className="setting-label">{t("Auto Burst & Assist")}</span>
+          <button
+            className={hud.auto_cast ? "active" : ""}
+            onClick={() => toggleAutoCast(true)}
+          >
+            {t("On")}
+          </button>
+          <button
+            className={!hud.auto_cast ? "active" : ""}
+            onClick={() => toggleAutoCast(false)}
+          >
+            {t("Off")}
+          </button>
         </div>
         <div className="row">
           <button onClick={toggleSound}>
@@ -1520,19 +1763,24 @@ function WildHud() {
             {t("Kills")} {hud.kills}
           </span>
           <span className="pill">
-            <Egg /> +{hud.collected_eggs_total}
+            <PixelUiIcon name="egg" size={12} /> +{hud.collected_eggs_total}
           </span>
           <span className="pill shard-pill">
             <PixelShardIcon size={13} /> +{hud.earned_shards}
           </span>
           {hud.shield_hp > 0.5 && (
             <span className="pill shield-pill">
-              <Shield /> {Math.round(hud.shield_hp)}
+              <PixelStatIcon stat="shield" size={12} /> {Math.round(hud.shield_hp)}
+            </span>
+          )}
+          {hud.endless && (
+            <span className="pill endless-pill">
+              <PixelUiIcon name="crown" size={12} /> {t("Endless")} ×{hud.enemy_scale.toFixed(1)}
             </span>
           )}
           {hud.phenomenon > 0 && (
             <span className={"pill phen-pill phen-" + hud.phenomenon}>
-              <Sparkles />{" "}
+              <PixelUiIcon name="sparkles" size={12} />{" "}
               {t(
                 hud.phenomenon === 1
                   ? "Starfall Storm"
@@ -1545,7 +1793,14 @@ function WildHud() {
           )}
         </div>
         {(hud.synergies.length > 0 || hud.relics.length > 0) && (
-          <div className="build-strip">
+          <button
+            className="build-strip"
+            aria-label={t("Current Build")}
+            onClick={() => {
+              menuTab = "build";
+              open("Menu");
+            }}
+          >
             {hud.synergies.map((sid) => {
               const s = db.synergies[sid];
               if (!s) return null;
@@ -1554,28 +1809,43 @@ function WildHud() {
                   key={"syn" + sid}
                   className="syn-chip"
                   style={{ "--element": palette[s.kind] } as React.CSSProperties}
-                  title={`${t(s.name)} (${t(s.req)}): ${t(s.desc)}`}
                 >
-                  <PixelElementIcon kind={s.kind} size={12} />
+                  <PixelElementIcon kind={s.kind} size={11} />
                   {t(s.name)}
                 </span>
               );
             })}
-            {hud.relics.map((rid, idx) => {
+            {db.relic_sets.map((rs) => {
+              const cnt = hud.relic_tag_counts?.[rs.id] ?? 0;
+              if (cnt < 2) return null;
+              return (
+                <span
+                  key={"rset" + rs.id}
+                  className={"syn-chip set-active" + (cnt >= 4 ? " t4" : "")}
+                  style={{ "--element": palette[rs.kind] } as React.CSSProperties}
+                >
+                  <PixelSetIcon tag={rs.id} size={11} />
+                  {t(rs.name)} {cnt}
+                </span>
+              );
+            })}
+            {hud.relics.slice(0, 6).map((rid, idx) => {
               const r = db.relics[rid];
               if (!r) return null;
               return (
                 <span
                   key={"rel" + rid + "_" + idx}
-                  className="rel-chip"
+                  className={`rel-chip rarity-${r.rarity}`}
                   style={{ "--element": palette[r.kind] } as React.CSSProperties}
-                  title={`${t(r.name)}: ${t(r.desc)}`}
                 >
-                  <PixelElementIcon kind={r.kind} size={12} />
+                  <PixelElementIcon kind={r.kind} size={11} />
                 </span>
               );
             })}
-          </div>
+            {hud.relics.length > 6 && (
+              <span className="rel-more">+{hud.relics.length - 6}</span>
+            )}
+          </button>
         )}
         {hud.boss && (
           <div
@@ -1587,7 +1857,7 @@ function WildHud() {
           >
             <CornerFiligree />
             <strong>
-              <Crown />{" "}
+              <PixelUiIcon name="crown" size={14} />{" "}
               {hud.boss.mini_boss ? `${t("MINI-BOSS")} · ` : `${t("Boss")} · `}
               {t(db.species[hud.boss.species].name)}
               {hud.boss.enraged ? ` · ${t("Enraged")}` : ""}
@@ -1598,7 +1868,7 @@ function WildHud() {
             <div className="boss-break-row">
               {!hud.boss.broken && hud.boss.shield_max > 0 && (
                 <span className="boss-shield-badge">
-                  <Shield /> {hud.boss.shield}/{hud.boss.shield_max}
+                  <PixelStatIcon stat="shield" size={12} /> {hud.boss.shield}/{hud.boss.shield_max}
                 </span>
               )}
               {hud.boss.weak_mask > 0 && (
@@ -1627,19 +1897,28 @@ function WildHud() {
         )}
       </div>
 
-      <nav>
+      <nav className="wild-nav">
         <button
-          aria-label={t("Return to Village")}
-          title={t("Return to Village")}
-          onClick={() => send("ReturnVillage")}
+          className={"auto-btn" + (hud.auto_cast ? " on" : "")}
+          aria-label={t("Auto Burst & Assist")}
+          aria-pressed={hud.auto_cast}
+          title={t("Auto Burst & Assist")}
+          onClick={() => toggleAutoCast()}
         >
-          <Home />
+          <PixelUiIcon name="sparkles" size={14} />
+          <span>{t("AutoCast")}</span>
         </button>
         <button aria-label={t("Sound")} onClick={toggleSound}>
-          {sound ? <Volume2 /> : <VolumeX />}
+          <PixelUiIcon name={sound ? "sound_on" : "sound_off"} size={17} />
         </button>
-        <button aria-label={t("Pause")} onClick={back}>
-          <Pause />
+        <button
+          aria-label={t("Pause")}
+          onClick={() => {
+            menuTab = "actions";
+            open("Menu");
+          }}
+        >
+          <PixelUiIcon name="pause" size={17} />
         </button>
       </nav>
 
@@ -1879,25 +2158,24 @@ function WildHud() {
         );
       })()}
 
-      {/* Level Up Draft Modal (Tarot / Crest Cards) */}
+      {/* Level Up Draft Modal (Compact HD-2D JRPG Cards) */}
       {hud.status === "LevelUp" && (
         <div className="shade">
           <section className="draft-modal ornate-panel">
             <CornerFiligree />
             <h2>
               <span>
-                <Sparkles /> {t("Level Up! Choose a Skill")} · Lv.{hud.run_level}
+                <PixelUiIcon name="sparkles" size={16} /> {t("Level Up! Choose a Skill")} · Lv.{hud.run_level}
               </span>
               {hud.rerolls_left > 0 && (
                 <button
                   className="reroll-btn"
                   onClick={() => send("RerollUpgrade")}
                 >
-                  <RefreshCw /> {t("Reroll")} ({hud.rerolls_left})
+                  <PixelUiIcon name="refresh" size={13} /> {t("Reroll")} ({hud.rerolls_left})
                 </button>
               )}
             </h2>
-            <CrestDivider className="tight" />
             <div className="draft-grid">
               {hud.level_choices.map((ch, idx) => {
                 if (ch.kind === "HealBonus") {
@@ -1907,15 +2185,16 @@ function WildHud() {
                       className="draft-card bonus tarot"
                       onClick={() => send({ PickUpgrade: idx })}
                     >
-                      <CornerFiligree />
-                      <div className="draft-top">
-                        <span className="draft-badge">{t("BONUS")}</span>
-                      </div>
                       <div className="draft-emblem">
-                        <Heart />
+                        <PixelStatIcon stat="hp" size={24} />
                       </div>
-                      <strong>{t("Restored health · +5% ATK")}</strong>
-                      <p>{t("Restore 40% team HP and gain +5% ATK permanently")}</p>
+                      <div className="draft-body">
+                        <div className="draft-top">
+                          <span className="draft-badge">{t("BONUS")}</span>
+                        </div>
+                        <strong>{t("Restored health · +5% ATK")}</strong>
+                        <p>{t("Restore 40% team HP and gain +5% ATK permanently")}</p>
+                      </div>
                       <kbd>{idx + 1}</kbd>
                     </button>
                   );
@@ -1929,14 +2208,15 @@ function WildHud() {
                       style={{ "--element": palette[def.kind] } as React.CSSProperties}
                       onClick={() => send({ PickUpgrade: idx })}
                     >
-                      <CornerFiligree />
-                      <div className="draft-top">
-                        <span className="draft-badge">★ {t("EVOLVE")}</span>
-                        <span className="draft-lv">Lv.5 → ★MAX</span>
+                      <div className="draft-emblem">{elemIcon(def.kind, 26)}</div>
+                      <div className="draft-body">
+                        <div className="draft-top">
+                          <span className="draft-badge">★ {t("EVOLVE")}</span>
+                          <span className="draft-lv">Lv.5 › ★MAX</span>
+                        </div>
+                        <strong>{t(def.evolved_name)}</strong>
+                        <p>{t(def.evolved_desc)}</p>
                       </div>
-                      <div className="draft-emblem">{elemIcon(def.kind, 28)}</div>
-                      <strong>{t(def.evolved_name)}</strong>
-                      <p>{t(def.evolved_desc)}</p>
                       <kbd>{idx + 1}</kbd>
                     </button>
                   );
@@ -1963,30 +2243,31 @@ function WildHud() {
                     style={{ "--element": tint } as React.CSSProperties}
                     onClick={() => send({ PickUpgrade: idx })}
                   >
-                    <CornerFiligree />
-                    <div className="draft-top">
-                      <span className="draft-badge">
-                        {t(isAct ? "ACTIVE" : "PASSIVE")}
-                      </span>
-                      <span className="draft-lv">
-                        {ch.next_level === 1
-                          ? t("NEW")
-                          : `Lv.${ch.next_level - 1} → Lv.${ch.next_level}`}
-                      </span>
-                    </div>
                     <div className="draft-emblem">
                       {isAct
-                        ? elemIcon(db.active_skills[ch.id].kind, 26)
-                        : passiveIcon(db.passive_skills[ch.id].stat)}
+                        ? elemIcon(db.active_skills[ch.id].kind, 24)
+                        : passiveIcon(db.passive_skills[ch.id].stat, 24)}
                     </div>
-                    <strong>{t(def.name)}</strong>
-                    <p>{t(def.desc)}</p>
-                    {pairPassive && (
-                      <small className={"pair-hint" + (pairOwned ? " ready" : "")}>
-                        {t("Pair:")} {t(pairPassive.name)}
-                        {pairOwned ? ` · ${t("✓ Evo Ready")}` : ""}
-                      </small>
-                    )}
+                    <div className="draft-body">
+                      <div className="draft-top">
+                        <span className="draft-badge">
+                          {t(isAct ? "ACTIVE" : "PASSIVE")}
+                        </span>
+                        <span className="draft-lv">
+                          {ch.next_level === 1
+                            ? t("NEW")
+                            : `Lv.${ch.next_level - 1}›${ch.next_level}`}
+                        </span>
+                      </div>
+                      <strong>{t(def.name)}</strong>
+                      <p>{t(def.desc)}</p>
+                      {pairPassive && (
+                        <small className={"pair-hint" + (pairOwned ? " ready" : "")}>
+                          {t("Pair:")} {t(pairPassive.name)}
+                          {pairOwned ? ` · ${t("✓ Evo Ready")}` : ""}
+                        </small>
+                      )}
+                    </div>
                     <kbd>{idx + 1}</kbd>
                   </button>
                 );
@@ -1996,44 +2277,71 @@ function WildHud() {
         </div>
       )}
 
-      {/* Relic Blessing Draft Modal */}
+      {/* Relic Blessing Draft Modal (Compact Rarity + Set + Skip) */}
       {hud.status === "RelicDraft" && (
         <div className="shade">
           <section className="draft-modal relic-modal ornate-panel">
             <CornerFiligree />
             <h2>
               <span>
-                <Crown /> {t("Relic Blessing")} · {t("Choose 1 Relic Blessing")}
+                <PixelUiIcon name="crown" size={16} /> {t("Relic Blessing")}
               </span>
-              {hud.rerolls_left > 0 && (
+              <span className="draft-hdr-btns">
+                {hud.rerolls_left > 0 && (
+                  <button
+                    className="reroll-btn"
+                    onClick={() => send("RerollUpgrade")}
+                  >
+                    <PixelUiIcon name="refresh" size={13} /> {t("Reroll")} ({hud.rerolls_left})
+                  </button>
+                )}
                 <button
-                  className="reroll-btn"
-                  onClick={() => send("RerollUpgrade")}
+                  className="skip-btn"
+                  onClick={() => send("SkipRelic")}
                 >
-                  <RefreshCw /> {t("Reroll")} ({hud.rerolls_left})
+                  <PixelUiIcon name="skip" size={13} /> {t("Skip (+15% HP · +10 Shards)")}
                 </button>
-              )}
+              </span>
             </h2>
-            <CrestDivider className="tight" />
             <div className="draft-grid">
               {hud.relic_choices.map((rid, idx) => {
                 const rel = db.relics[rid];
                 if (!rel) return null;
                 const tint = palette[rel.kind] || "#ffda86";
+                const rSet = db.relic_sets[rel.tag];
+                const curCnt = hud.relic_tag_counts?.[rel.tag] ?? 0;
+                const targetCnt = curCnt >= 2 ? 4 : 2;
                 return (
                   <button
                     key={"rel" + rid + "_" + idx}
-                    className="draft-card relic tarot"
+                    className={`draft-card relic tarot rarity-${rel.rarity}`}
                     style={{ "--element": tint } as React.CSSProperties}
                     onClick={() => send({ PickUpgrade: idx })}
                   >
-                    <CornerFiligree />
-                    <div className="draft-top">
-                      <span className="draft-badge">{t("Relics")}</span>
+                    <div className="draft-emblem">
+                      {rel.rarity === "cursed" ? (
+                        <PixelUiIcon name="curse" size={26} />
+                      ) : (
+                        elemIcon(rel.kind, 26)
+                      )}
                     </div>
-                    <div className="draft-emblem">{elemIcon(rel.kind, 28)}</div>
-                    <strong>{t(rel.name)}</strong>
-                    <p>{t(rel.desc)}</p>
+                    <div className="draft-body">
+                      <div className="draft-top">
+                        <span className={`rarity-pill r-${rel.rarity}`}>
+                          {t(rel.rarity)}
+                        </span>
+                        {rSet && (
+                          <span className="set-mini">
+                            <PixelSetIcon tag={rel.tag} size={11} /> {t(rSet.name)} {curCnt}/{targetCnt}
+                          </span>
+                        )}
+                      </div>
+                      <strong>{t(rel.name)}</strong>
+                      <p>{t(rel.desc)}</p>
+                      {rel.curse && (
+                        <small className="curse-line">⚠ {t(rel.curse)}</small>
+                      )}
+                    </div>
                     <kbd>{idx + 1}</kbd>
                   </button>
                 );
@@ -2055,12 +2363,25 @@ function WildHud() {
             <CornerFiligree />
             <h2>
               <span>
-                {hud.status === "Victory" ? <Crown /> : <Shield />}
+                {hud.status === "Victory" ? (
+                  <PixelUiIcon name="crown" size={16} />
+                ) : (
+                  <PixelStatIcon stat="shield" size={16} />
+                )}
                 {hud.status === "Victory"
-                  ? t("Victory · Wind Crest Won!")
+                  ? hud.threat_tier === 0 && !hud.done
+                    ? t("Victory · Wind Crest Won!")
+                    : `${t("Victory")} · ${t(db.threat_tiers[hud.threat_tier]?.name ?? "Breeze Meadow")}`
                   : t("Defeated · All Spirits Fainted")}
               </span>
             </h2>
+            {hud.status === "Victory" &&
+              hud.threat_tier + 1 === hud.meta.threat_unlocked &&
+              db.threat_tiers[hud.meta.threat_unlocked] && (
+                <p className="victory-unlock">
+                  ✦ {t("Unlocked Threat Tier")}: {t(db.threat_tiers[hud.meta.threat_unlocked].name)}
+                </p>
+              )}
             <CrestDivider className="tight" />
             <div className="summary-stats">
               <div>
@@ -2094,20 +2415,20 @@ function WildHud() {
                   className="btn-gold"
                   onClick={() => send("ContinueEndless")}
                 >
-                  <Play /> {t("Continue Endless")}
+                  <PixelUiIcon name="play" size={14} /> {t("Continue Endless")}
                 </button>
               )}
               <button
                 className="btn-gold"
                 onClick={() => openSanctuary("incubator")}
               >
-                <Sparkles /> {t("Sanctuary")}
+                <PixelUiIcon name="sparkles" size={14} /> {t("Sanctuary")}
               </button>
               <button onClick={() => send("RestartRun")}>
-                <RotateCcw /> {t("Retry Wild")}
+                <PixelUiIcon name="refresh" size={14} /> {t("Retry Wild")}
               </button>
               <button onClick={() => send("ReturnVillage")}>
-                <Home /> {t("Return to Village")}
+                <PixelUiIcon name="home" size={14} /> {t("Return to Village")}
               </button>
             </div>
           </section>
@@ -2136,7 +2457,7 @@ function TitleScreen() {
           aria-label={t("Sound")}
           onClick={toggleSound}
         >
-          {sound ? <Volume2 /> : <VolumeX />}
+          <PixelUiIcon name={sound ? "sound_on" : "sound_off"} size={15} />
         </button>
       </div>
       <div className="title-hero">
@@ -2146,17 +2467,17 @@ function TitleScreen() {
         <p className="title-sub">{t("Lumen Vale • First Light")}</p>
         <CrestDivider />
         <button className="title-cta" onClick={enterGame}>
-          <Play />
+          <PixelUiIcon name="play" size={16} />
           <span>{t(canContinue ? "Continue Journey" : "Begin Journey")}</span>
         </button>
         <div className="title-secondary">
           {hasSave && (
             <button onClick={() => open("Save & load")}>
-              <Save /> {t("Load Save")}
+              <PixelUiIcon name="save" size={14} /> {t("Load Save")}
             </button>
           )}
           <button onClick={() => open("Settings")}>
-            <Settings /> {t("Settings")}
+            <PixelUiIcon name="settings" size={14} /> {t("Settings")}
           </button>
         </div>
         <small className="title-hint">
@@ -2206,7 +2527,7 @@ function App() {
                   className="pill"
                   onClick={() => openSanctuary("incubator")}
                 >
-                  <Egg /> {eggTotal}
+                  <PixelUiIcon name="egg" size={14} /> {eggTotal}
                 </button>
               </div>
             )}
@@ -2218,20 +2539,20 @@ function App() {
               className={sanctAlert ? "has-badge" : ""}
               onClick={() => openSanctuary("incubator")}
             >
-              <Sparkles />
+              <PixelUiIcon name="sparkles" size={17} />
             </button>
             <button
               title={t("Field guide")}
               aria-label={t("Field guide")}
               onClick={() => open("Field guide")}
             >
-              <BookOpen />
+              <PixelUiIcon name="book" size={17} />
             </button>
             <button aria-label={t("Sound")} onClick={toggleSound}>
-              {sound ? <Volume2 /> : <VolumeX />}
+              <PixelUiIcon name={sound ? "sound_on" : "sound_off"} size={17} />
             </button>
             <button aria-label={t("Menu")} onClick={back}>
-              <Menu />
+              <PixelUiIcon name="menu" size={17} />
             </button>
           </nav>
           <footer>
@@ -2251,7 +2572,7 @@ function App() {
                     className={"sanct-cta" + (sanctAlert ? " has-badge" : "")}
                     onClick={() => openSanctuary(eggTotal > 0 ? "incubator" : "squad")}
                   >
-                    <Egg />
+                    <PixelUiIcon name="egg" size={15} />
                     {t("Sanctuary")}
                     {eggTotal > 0 ? ` (${eggTotal})` : ""}
                   </button>
@@ -2272,7 +2593,7 @@ function App() {
                     className="wild-cta"
                     onClick={() => send("EnterWild")}
                   >
-                    <Swords />
+                    <PixelUiIcon name="sword" size={15} />
                     {t("Enter Wild Battle")}
                   </button>
                 </>
@@ -2316,7 +2637,7 @@ function App() {
             <h2>
               <span>{t(panel)}</span>
               <button aria-label={t("Close")} onClick={back}>
-                <X />
+                <PixelUiIcon name="close" size={15} />
               </button>
             </h2>
             {panelContent()}
@@ -2445,8 +2766,11 @@ pal.lifecycle(
 try {
   const s = await pal.read(0);
   if (s && core.load(s)) {
+    syncAutoCastPref();
     hud = readHud();
     hasSave = true;
+  } else {
+    syncAutoCastPref();
   }
 } catch {
   toast("Storage unavailable");

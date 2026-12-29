@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 6,
+            schema_version: 7,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,7 +81,7 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 | 5 | 6 => (),
+            4 | 5 | 6 | 7 => (),
             _ => return None,
         }
         if env.schema_version < 5 {
@@ -96,6 +96,13 @@ impl Game {
                         serde_json::to_value(SpeciesRecord::default()).ok()?
                     } else { 0.into() };
                     if items.len() == 8 { items.resize(len, fill); }
+                }
+            }
+        }
+        if env.schema_version < 7 {
+            if let Some(upgrades) = v.pointer_mut("/meta/upgrades").and_then(|x| x.as_array_mut()) {
+                if upgrades.len() == 8 {
+                    upgrades.resize(META_UPGRADES, 0.into());
                 }
             }
         }
@@ -163,6 +170,11 @@ impl Game {
             if p.id >= db.passive_skills.len() || !(1..=5).contains(&p.level) {
                 return None;
             }
+        }
+        if g.run.relics.iter().any(|&r| r >= db.relics.len())
+            || g.run.relic_choices.iter().any(|&r| r >= db.relics.len())
+        {
+            return None;
         }
         Some(g)
     }
@@ -266,4 +278,33 @@ fn migrate_v5_keeps_investments_and_defaults_mastery() {
     assert_eq!(loaded.meta.shards, 987);
     assert_eq!(loaded.meta.roster[0].paths, [0; 3]);
     assert_eq!(loaded.run.shard_fraction, 0.);
+}
+
+#[test]
+fn migrate_v6_pads_meta_upgrades_and_preserves_state() {
+    let mut g = Game::default();
+    g.act(Command::Choose(0));
+    g.meta.upgrades[2] = 3;
+    g.meta.shards = 450;
+    g.enter_wild();
+    g.run.relics = vec![0, 12];
+    let mut old = serde_json::to_value(&g).unwrap();
+    old.pointer_mut("/meta/upgrades")
+        .unwrap()
+        .as_array_mut()
+        .unwrap()
+        .truncate(8);
+    let payload = old.to_string();
+    let env = Envelope {
+        schema_version: 6,
+        checksum: checksum(&payload),
+        payload,
+    };
+    let loaded = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert_eq!(loaded.meta.upgrades.len(), META_UPGRADES);
+    assert_eq!(loaded.meta.upgrades[2], 3);
+    assert_eq!(loaded.meta.upgrades[8], 0);
+    assert_eq!(loaded.meta.upgrades[9], 0);
+    assert_eq!(loaded.meta.shards, 450);
+    assert_eq!(loaded.run.relics, vec![0, 12]);
 }

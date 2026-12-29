@@ -338,6 +338,72 @@
       "pair_passive": 4,
       "evolved_name": "Tesla Spire",
       "evolved_desc": "Twin overcharged spires firing rapid lightning arcs and shock rings"
+    },
+    {
+      "id": 12,
+      "name": "Tidal Geyser",
+      "kind": 1,
+      "cooldown": 3.0,
+      "power": 21,
+      "desc": "Delayed water geysers erupt beneath foes, applying Wet and knockup",
+      "pair_passive": 8,
+      "evolved_name": "Abyssal Deluge",
+      "evolved_desc": "Chained triple geysers erupt with crushing tidal waves"
+    },
+    {
+      "id": 13,
+      "name": "Bramble Bloom",
+      "kind": 2,
+      "cooldown": 3.6,
+      "power": 17,
+      "desc": "Summons thorny flower familiars that lash nearby foes with poison vines",
+      "pair_passive": 8,
+      "evolved_name": "Worldtree Canopy",
+      "evolved_desc": "Twin guardians fire piercing razor vines and restore 1 HP on cast"
+    },
+    {
+      "id": 14,
+      "name": "Crystal Aegis",
+      "kind": 4,
+      "cooldown": 4.2,
+      "power": 19,
+      "desc": "Grants shield and orbits 2 stone prisms that block bullets and counterattack",
+      "pair_passive": 10,
+      "evolved_name": "Bastion Monolith",
+      "evolved_desc": "4 fortified prisms smash bullets and burst into piercing crystal shards"
+    },
+    {
+      "id": 15,
+      "name": "Glacial Prism",
+      "kind": 6,
+      "cooldown": 2.7,
+      "power": 20,
+      "desc": "Plants a frost crystal that refracts chilling ice beams between nearby foes",
+      "pair_passive": 9,
+      "evolved_name": "Absolute Domain",
+      "evolved_desc": "Twin prisms freeze clusters solid and shred Break shields"
+    },
+    {
+      "id": 16,
+      "name": "Magma Mines",
+      "kind": 0,
+      "cooldown": 2.9,
+      "power": 24,
+      "desc": "Drops volcanic mines that arm and detonate in burning blasts",
+      "pair_passive": 11,
+      "evolved_name": "Caldera Core",
+      "evolved_desc": "Volatile mine clusters trigger Overload shockwaves and scorch rings"
+    },
+    {
+      "id": 17,
+      "name": "Astral Ward",
+      "kind": 7,
+      "cooldown": 4.6,
+      "power": 18,
+      "desc": "Consecrates a rune circle that damages, shreds Break shields, and clears bullets",
+      "pair_passive": 9,
+      "evolved_name": "Sanctum Nova",
+      "evolved_desc": "Rapid radiant domain firing sky beams and charging Resonance"
     }
   ],
   "passive_skills": [
@@ -396,6 +462,34 @@
       "stat": "luck",
       "value": 0.05,
       "desc": "+5% relative egg chance, +7% defense, faster bench healing"
+    },
+    {
+      "id": 8,
+      "name": "Reaction Catalyst",
+      "stat": "react",
+      "value": 0.18,
+      "desc": "+18% elemental reaction damage and +12% reaction radius per level"
+    },
+    {
+      "id": 9,
+      "name": "Breaker's Edge",
+      "stat": "break",
+      "value": 0.16,
+      "desc": "+16% damage vs Broken & Boss foes and faster Break shred per level"
+    },
+    {
+      "id": 10,
+      "name": "Aegis Weave",
+      "stat": "shield",
+      "value": 8.0,
+      "desc": "Gain +8 shield every 14s and +10% ATK while shielded per level"
+    },
+    {
+      "id": 11,
+      "name": "Zephyr Impulse",
+      "stat": "dash",
+      "value": 0.12,
+      "desc": "-10% dash cooldown, +18% graze Resonance, and dash wind pulse per level"
     }
   ],
   "progression": {
@@ -483,6 +577,26 @@
       "cost_step": 95,
       "value": 1.0,
       "desc": "Revive once per run with burst; +8% armor per rank"
+    },
+    {
+      "id": 8,
+      "name": "Treasure Compass",
+      "stat": "relic_luck",
+      "max_lv": 4,
+      "base_cost": 45,
+      "cost_step": 55,
+      "value": 0.15,
+      "desc": "+15% Rare and Legendary relic odds per rank"
+    },
+    {
+      "id": 9,
+      "name": "Astral Reforge",
+      "stat": "reforge",
+      "max_lv": 3,
+      "base_cost": 50,
+      "cost_step": 65,
+      "value": 1.0,
+      "desc": "+1 reroll per run and +10% starting Resonance per rank"
     }
   ],
   "threat_tiers": [
@@ -514,90 +628,362 @@
       "desc": "Relentless elites and frost/light packs · +120% Shards, +80% Eggs"
     }
   ],
+  "relic_sets": [
+    {
+      "id": 0,
+      "key": "reaction",
+      "name": "Flux Covenant",
+      "kind": 7,
+      "bonus2": "+25% elemental reaction damage and +20% reaction radius",
+      "bonus4": "Elemental reactions trigger a secondary blast and restore 8% Resonance"
+    },
+    {
+      "id": 1,
+      "key": "break",
+      "name": "Shatter Oath",
+      "kind": 4,
+      "bonus2": "+30% damage to Broken foes and crits strip +1 Break shield (1.5s ICD)",
+      "bonus4": "Breaking a foe cuts active skill cooldowns by 35% and heals 10% team HP"
+    },
+    {
+      "id": 2,
+      "key": "bastion",
+      "name": "Iron Bastion",
+      "kind": 6,
+      "bonus2": "+25 max shield capacity and -12% damage taken while shielded",
+      "bonus4": "Losing shield unleashes a bullet-clearing stone shockwave"
+    },
+    {
+      "id": 3,
+      "key": "tempo",
+      "name": "Zephyr Tempo",
+      "kind": 5,
+      "bonus2": "+12% move speed and Perfect Dash grants +25% crit rate for 3s",
+      "bonus4": "Every 3rd Graze or Dash fires 3 piercing wind blades at nearby foes"
+    },
+    {
+      "id": 4,
+      "key": "relay",
+      "name": "Starlight Relay",
+      "kind": 3,
+      "bonus2": "+30% Assist and Resonance charge speed",
+      "bonus4": "Assist Burst grants +20% ATK for 4s and fires a mini elemental nova"
+    },
+    {
+      "id": 5,
+      "key": "domain",
+      "name": "Arcane Domain",
+      "kind": 2,
+      "bonus2": "+22% skill area and +25% hazard/summon duration",
+      "bonus4": "Hazards and summons tick 25% faster and boost skill damage +15%"
+    }
+  ],
   "relics": [
     {
       "id": 0,
       "name": "Dawn Prism",
       "kind": 7,
+      "rarity": "rare",
+      "tag": 0,
+      "curse": "",
       "desc": "Elemental reaction radius +40% and reactions strip +1 extra Break shield"
     },
     {
       "id": 1,
       "name": "Thunder Pocketwatch",
       "kind": 3,
+      "rarity": "rare",
+      "tag": 3,
+      "curse": "",
       "desc": "Perfect Dash reduces all active skill cooldowns by 30%"
     },
     {
       "id": 2,
       "name": "Assist Emblem",
       "kind": 5,
+      "rarity": "common",
+      "tag": 4,
+      "curse": "",
       "desc": "Assist charge +50% faster; switching grants +15 shield"
     },
     {
       "id": 3,
       "name": "Breaker Maul",
       "kind": 4,
+      "rarity": "rare",
+      "tag": 1,
+      "curse": "",
       "desc": "+40% crit rate and +45% crit damage against Broken foes"
     },
     {
       "id": 4,
       "name": "Gilded Chalice",
       "kind": 7,
+      "rarity": "common",
+      "tag": 5,
+      "curse": "",
       "desc": "+35% Shards & egg drops; pickups restore 1 HP"
     },
     {
       "id": 5,
       "name": "Starlight Hourglass",
       "kind": 7,
+      "rarity": "legendary",
+      "tag": 4,
+      "curse": "",
       "desc": "+35% Resonance charge; cooldowns halved for 4s after Burst"
     },
     {
       "id": 6,
       "name": "Wildfire Seed",
       "kind": 0,
+      "rarity": "common",
+      "tag": 0,
+      "curse": "",
       "desc": "Burn spreads to nearby foes on hit and deals +35% damage"
     },
     {
       "id": 7,
       "name": "Permafrost Core",
       "kind": 6,
+      "rarity": "rare",
+      "tag": 0,
+      "curse": "",
       "desc": "Shatter launches 6 homing frost shards at nearby foes"
     },
     {
       "id": 8,
       "name": "Bramble Crown",
       "kind": 2,
+      "rarity": "rare",
+      "tag": 2,
+      "curse": "",
       "desc": "Taking damage clears nearby bullets and grants +25% Resonance"
     },
     {
       "id": 9,
       "name": "Tempest Pinion",
       "kind": 5,
+      "rarity": "common",
+      "tag": 3,
+      "curse": "",
       "desc": "Continuous movement builds up to +30% speed and attack speed"
     },
     {
       "id": 10,
       "name": "Horn of Plenty",
       "kind": 2,
+      "rarity": "common",
+      "tag": 5,
+      "curse": "",
       "desc": "Each new wave restores 15% squad HP and magnetizes XP gems"
     },
     {
       "id": 11,
       "name": "Gemini Ring",
       "kind": 3,
+      "rarity": "legendary",
+      "tag": 5,
+      "curse": "",
       "desc": "Every 4th active skill cast triggers twice"
     },
     {
       "id": 12,
       "name": "Basalt Bulwark",
       "kind": 4,
+      "rarity": "common",
+      "tag": 2,
+      "curse": "",
       "desc": "Gain 20 shield every 12s; +25% ATK while shielded"
     },
     {
       "id": 13,
       "name": "Hunter's Pact",
       "kind": 0,
+      "rarity": "common",
+      "tag": 1,
+      "curse": "",
       "desc": "+35% damage to Elites, Mini-Bosses, and Bosses"
+    },
+    {
+      "id": 14,
+      "name": "Tideglass Vial",
+      "kind": 1,
+      "rarity": "common",
+      "tag": 0,
+      "curse": "",
+      "desc": "+22% elemental reaction damage and wider wet splash"
+    },
+    {
+      "id": 15,
+      "name": "Chisel Spike",
+      "kind": 4,
+      "rarity": "common",
+      "tag": 1,
+      "curse": "",
+      "desc": "+25% damage to Broken foes and +15% knockback"
+    },
+    {
+      "id": 16,
+      "name": "Moss Buckler",
+      "kind": 2,
+      "rarity": "common",
+      "tag": 2,
+      "curse": "",
+      "desc": "Start runs and each wave with +16 shield"
+    },
+    {
+      "id": 17,
+      "name": "Feather Anklet",
+      "kind": 5,
+      "rarity": "common",
+      "tag": 3,
+      "curse": "",
+      "desc": "+10% move speed and +25% graze radius"
+    },
+    {
+      "id": 18,
+      "name": "Echo Bell",
+      "kind": 7,
+      "rarity": "common",
+      "tag": 4,
+      "curse": "",
+      "desc": "Switching spirits restores 12% Resonance and grants +15% speed"
+    },
+    {
+      "id": 19,
+      "name": "Voltaic Coil",
+      "kind": 3,
+      "rarity": "rare",
+      "tag": 0,
+      "curse": "",
+      "desc": "Reactions zap nearby foes with shock lightning (+30% reaction DMG)"
+    },
+    {
+      "id": 20,
+      "name": "Executioner's Crest",
+      "kind": 0,
+      "rarity": "rare",
+      "tag": 1,
+      "curse": "",
+      "desc": "+40% damage vs foes below 35% HP and +15% crit damage"
+    },
+    {
+      "id": 21,
+      "name": "Mirror Carapace",
+      "kind": 6,
+      "rarity": "rare",
+      "tag": 2,
+      "curse": "",
+      "desc": "Taking damage while shielded fires 6 piercing ice counter-shards"
+    },
+    {
+      "id": 22,
+      "name": "Phantom Boots",
+      "kind": 5,
+      "rarity": "rare",
+      "tag": 3,
+      "curse": "",
+      "desc": "-20% dash cooldown; dashing releases a damaging wind ring"
+    },
+    {
+      "id": 23,
+      "name": "Twin Lantern",
+      "kind": 7,
+      "rarity": "rare",
+      "tag": 4,
+      "curse": "",
+      "desc": "Bench spirits recover 60% faster and gain +35% Assist charge"
+    },
+    {
+      "id": 24,
+      "name": "Totem Heart",
+      "kind": 2,
+      "rarity": "rare",
+      "tag": 5,
+      "curse": "",
+      "desc": "+28% hazard and summon duration and +18% skill area"
+    },
+    {
+      "id": 25,
+      "name": "Prism Singularity",
+      "kind": 7,
+      "rarity": "legendary",
+      "tag": 0,
+      "curse": "",
+      "desc": "+55% reaction damage and reactions strip +1 Break shield in AoE"
+    },
+    {
+      "id": 26,
+      "name": "Titan's Gavel",
+      "kind": 4,
+      "rarity": "legendary",
+      "tag": 1,
+      "curse": "",
+      "desc": "Weakness hits shred +1 extra Break shield; +50% DMG vs Broken foes"
+    },
+    {
+      "id": 27,
+      "name": "Aegis Sovereign",
+      "kind": 6,
+      "rarity": "legendary",
+      "tag": 2,
+      "curse": "",
+      "desc": "+35 shield every 10s; -22% damage taken while shielded"
+    },
+    {
+      "id": 28,
+      "name": "Chrono Astrolabe",
+      "kind": 3,
+      "rarity": "legendary",
+      "tag": 5,
+      "curse": "",
+      "desc": "-18% all skill cooldowns and +30% hazard/summon tick speed"
+    },
+    {
+      "id": 29,
+      "name": "Bloodfire Pact",
+      "kind": 0,
+      "rarity": "cursed",
+      "tag": 0,
+      "curse": "-20% max HP",
+      "desc": "+50% ATK and elemental reaction damage"
+    },
+    {
+      "id": 30,
+      "name": "Obsidian Shackles",
+      "kind": 4,
+      "rarity": "cursed",
+      "tag": 1,
+      "curse": "-12% move speed",
+      "desc": "+65% damage against Elites, Bosses, and Broken foes"
+    },
+    {
+      "id": 31,
+      "name": "Hollow Carapace",
+      "kind": 6,
+      "rarity": "cursed",
+      "tag": 2,
+      "curse": "Healing and HP regen halved",
+      "desc": "Gain 35 shield every 10s and +30% ATK"
+    },
+    {
+      "id": 32,
+      "name": "Gale Reckoning",
+      "kind": 5,
+      "rarity": "cursed",
+      "tag": 3,
+      "curse": "Take +20% damage when hit",
+      "desc": "+35% crit rate, +25% move speed, and -25% dash CD"
+    },
+    {
+      "id": 33,
+      "name": "Frenzy Grimoire",
+      "kind": 3,
+      "rarity": "cursed",
+      "tag": 4,
+      "curse": "Enemy projectile speed +15%",
+      "desc": "-28% skill cooldowns and +40% Resonance gain"
     }
   ],
   "synergies": [

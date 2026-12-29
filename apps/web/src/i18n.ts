@@ -346,7 +346,7 @@ Object.assign(zh, {
 });
 
 register(
-  db.active_skills.map((s) => s.name),
+  db.active_skills.slice(0, 12).map((s) => s.name),
   [
     "环绕火球",
     "潮汐新星",
@@ -363,7 +363,7 @@ register(
   ],
 );
 register(
-  db.active_skills.map((s) => s.desc),
+  db.active_skills.slice(0, 12).map((s) => s.desc),
   [
     "火球围绕自身旋转，灼烧并击退靠近的敌人",
     "扩散水环击退敌人，2 级起可清除敌方弹幕",
@@ -380,7 +380,7 @@ register(
   ],
 );
 register(
-  db.active_skills.map((s) => s.evolved_name),
+  db.active_skills.slice(0, 12).map((s) => s.evolved_name),
   [
     "日冕火环",
     "沧澜净潮",
@@ -397,7 +397,7 @@ register(
   ],
 );
 register(
-  db.active_skills.map((s) => s.evolved_desc),
+  db.active_skills.slice(0, 12).map((s) => s.evolved_desc),
   [
     "8 枚烈日火球高速环绕并周期喷射爆裂火弹",
     "大范围清弹海啸脉冲，每次释放恢复生命",
@@ -414,11 +414,11 @@ register(
   ],
 );
 register(
-  db.passive_skills.map((s) => s.name),
+  db.passive_skills.slice(0, 8).map((s) => s.name),
   ["余烬之心", "疾风脚步", "雷光脉动", "露水生机", "星辰磁铁", "棱彩分裂", "锐利之眼", "孵化祝福"],
 );
 register(
-  db.passive_skills.map((s) => s.desc),
+  db.passive_skills.slice(0, 8).map((s) => s.desc),
   [
     "每级提升 16% 所有普攻与技能伤害",
     "每级提升 10% 移动速度并缩短闪避冷却",
@@ -431,11 +431,11 @@ register(
   ],
 );
 register(
-  db.meta_upgrades.map((u) => u.name),
+  db.meta_upgrades.slice(0, 8).map((u) => u.name),
   ["微光生机", "余烬精通", "疾风步法", "聚星磁核", "寻宝罗盘", "编队战旗", "命运之骰", "圣盾复生"],
 );
 register(
-  db.meta_upgrades.map((u) => u.desc),
+  db.meta_upgrades.slice(0, 8).map((u) => u.desc),
   [
     "每级永久提升 12% 生命上限",
     "每级永久提升 12% 攻击与技能伤害",
@@ -460,7 +460,7 @@ register(
   ],
 );
 register(
-  db.relics.map((r) => r.name),
+  db.relics.slice(0, 14).map((r) => r.name),
   [
     "晨曦棱镜",
     "雷鸣怀表",
@@ -479,7 +479,7 @@ register(
   ],
 );
 register(
-  db.relics.map((r) => r.desc),
+  db.relics.slice(0, 14).map((r) => r.desc),
   [
     "元素反应范围 +40%，触发反应额外削减 1 层破防盾",
     "极限闪避时，所有主动技能剩余冷却缩短 30%",
@@ -548,6 +548,135 @@ Object.assign(zh, {
   "BROKEN +75% DMG": "已破防 · 伤害 +75%",
   "Assist Ready": "连携就绪",
   "MINI-BOSS": "小首领",
+  // New active skills (12..17)
+  "Tidal Geyser": "潮汐喷泉",
+  "Delayed water geysers erupt beneath foes, applying Wet and knockup": "在敌足下延迟喷涌水柱，击飞并施加潮湿",
+  "Abyssal Deluge": "沧海怒涛",
+  "Chained triple geysers erupt with crushing tidal waves": "三连喷涌巨浪水柱，席卷并击退敌群",
+  "Bramble Bloom": "棘灵花苞",
+  "Summons thorny flower familiars that lash nearby foes with poison vines": "召唤藤蔓花灵，发射剧毒鞭刺攻击近敌",
+  "Worldtree Canopy": "世界树冠",
+  "Twin guardians fire piercing razor vines and restore 1 HP on cast": "双生守卫发射穿透刃藤，施放时回复1生命",
+  "Crystal Aegis": "晶岩护盾",
+  "Grants shield and orbits 2 stone prisms that block bullets and counterattack": "获得护盾并环绕2枚岩晶挡弹并反击",
+  "Bastion Monolith": "永固磐石",
+  "4 fortified prisms smash bullets and burst into piercing crystal shards": "4枚晶棱碎弹并迸射穿透晶刺",
+  "Glacial Prism": "冰棱折射",
+  "Plants a frost crystal that refracts chilling ice beams between nearby foes": "布置霜晶在近敌间折射寒冰射线",
+  "Absolute Domain": "绝对零域",
+  "Twin prisms freeze clusters solid and shred Break shields": "双生冰棱冻结敌群并削减破防盾层",
+  "Magma Mines": "熔岩地雷",
+  "Drops volcanic mines that arm and detonate in burning blasts": "布设熔岩雷，触碰或定时引燃爆破",
+  "Caldera Core": "火山熔核",
+  "Volatile mine clusters trigger Overload shockwaves and scorch rings": "连环熔雷引发过载冲击波与灼烧火环",
+  "Astral Ward": "星辉圣域",
+  "Consecrates a rune circle that damages, shreds Break shields, and clears bullets": "展开圣辉符阵，伤敌、破盾并周期净弹",
+  "Sanctum Nova": "圣辉天穹",
+  "Rapid radiant domain firing sky beams and charging Resonance": "高频光辉圣域，加速破盾并充能共鸣",
+  // New passive skills (8..11)
+  "Reaction Catalyst": "反应触媒",
+  "+18% elemental reaction damage and +12% reaction radius per level": "每级元素反应伤害 +18%、范围 +12%",
+  "Breaker's Edge": "破韧锋芒",
+  "+16% damage vs Broken & Boss foes and faster Break shred per level": "每级破防与首领伤害 +16%，加速削韧",
+  "Aegis Weave": "灵盾编织",
+  "Gain +8 shield every 14s and +10% ATK while shielded per level": "每14秒获得8×等级护盾，持盾攻击每级+10%",
+  "Zephyr Impulse": "疾风残影",
+  "-10% dash cooldown, +18% graze Resonance, and dash wind pulse per level": "每级闪避冷却-10%、擦弹共鸣+18%并释放风环",
+  // New meta upgrades (8..9)
+  "Treasure Compass": "秘宝罗盘",
+  "+15% Rare and Legendary relic odds per rank": "每级稀有与传说遗物出现权重 +15%",
+  "Astral Reforge": "星辉重铸",
+  "+1 reroll per run and +10% starting Resonance per rank": "每级每局重随 +1、开局共鸣 +10%",
+  // Relic sets (0..5)
+  "Flux Covenant": "反应协约",
+  "+25% elemental reaction damage and +20% reaction radius": "元素反应伤害 +25%、范围 +20%",
+  "Elemental reactions trigger a secondary blast and restore 8% Resonance": "元素反应触发二次爆破并恢复 8% 共鸣",
+  "Shatter Oath": "破防誓言",
+  "+30% damage to Broken foes and crits strip +1 Break shield (1.5s ICD)": "破防伤害 +30%，暴击额外削 1 盾（1.5秒冷却）",
+  "Breaking a foe cuts active skill cooldowns by 35% and heals 10% team HP": "击破时主动冷却缩减 35% 并恢复全队 10% 生命",
+  "Iron Bastion": "铁壁圣盾",
+  "+25 max shield capacity and -12% damage taken while shielded": "护盾上限 +25，持盾减伤 12%",
+  "Losing shield unleashes a bullet-clearing stone shockwave": "护盾破裂时释放清弹岩波",
+  "Zephyr Tempo": "疾风律动",
+  "+12% move speed and Perfect Dash grants +25% crit rate for 3s": "移速 +12%，完美闪避获 +25% 暴击 3 秒",
+  "Every 3rd Graze or Dash fires 3 piercing wind blades at nearby foes": "每第 3 次擦弹/闪避发射 3 道穿透风刃",
+  "Starlight Relay": "星辉接力",
+  "+30% Assist and Resonance charge speed": "连携与共鸣充能速度 +30%",
+  "Assist Burst grants +20% ATK for 4s and fires a mini elemental nova": "连携爆发获 +20% 攻击 4 秒并触发元素新星",
+  "Arcane Domain": "奥术领域",
+  "+22% skill area and +25% hazard/summon duration": "技能范围 +22%，领域与召唤持续 +25%",
+  "Hazards and summons tick 25% faster and boost skill damage +15%": "领域与召唤频率 +25%，全技能伤害 +15%",
+  // New relics (14..33) & curses
+  "Tideglass Vial": "潮璃瓶",
+  "+22% elemental reaction damage and wider wet splash": "元素反应伤害 +22%，潮湿溅射更广",
+  "Chisel Spike": "凿岩尖锥",
+  "+25% damage to Broken foes and +15% knockback": "破防敌人伤害 +25%，击退力度 +15%",
+  "Moss Buckler": "苔纹圆盾",
+  "Start runs and each wave with +16 shield": "开局与每波开始获得 16 点护盾",
+  "Feather Anklet": "羽翼脚环",
+  "+10% move speed and +25% graze radius": "移速 +10%，擦弹判定范围 +25%",
+  "Echo Bell": "回响星铃",
+  "Switching spirits restores 12% Resonance and grants +15% speed": "切换精灵恢复 12% 共鸣并提升 15% 移速",
+  "Voltaic Coil": "伏特线圈",
+  "Reactions zap nearby foes with shock lightning (+30% reaction DMG)": "元素反应额外连锁雷击近敌（反应伤害 +30%）",
+  "Executioner's Crest": "处决之纹",
+  "+40% damage vs foes below 35% HP and +15% crit damage": "对低血量（<35%）敌人增伤 40%，暴伤 +15%",
+  "Mirror Carapace": "镜霜甲壳",
+  "Taking damage while shielded fires 6 piercing ice counter-shards": "持盾受击时迸射 6 枚穿透冰晶反击",
+  "Phantom Boots": "幻影疾靴",
+  "-20% dash cooldown; dashing releases a damaging wind ring": "闪避冷却 -20%，闪避时释放风环伤敌",
+  "Twin Lantern": "双生提灯",
+  "Bench spirits recover 60% faster and gain +35% Assist charge": "后排精灵回复加速 60%，连携充能 +35%",
+  "Totem Heart": "图腾之心",
+  "+28% hazard and summon duration and +18% skill area": "领域/召唤持续 +28%，技能范围 +18%",
+  "Prism Singularity": "棱镜奇点",
+  "+55% reaction damage and reactions strip +1 Break shield in AoE": "反应伤害 +55%，范围额外削减 1 点护盾",
+  "Titan's Gavel": "泰坦巨锤",
+  "Weakness hits shred +1 extra Break shield; +50% DMG vs Broken foes": "弱点命中额外削 1 盾，破防伤害 +50%",
+  "Aegis Sovereign": "苍穹圣盾",
+  "+35 shield every 10s; -22% damage taken while shielded": "每10秒获 35 护盾，持盾减伤 22%",
+  "Chrono Astrolabe": "时计星盘",
+  "-18% all skill cooldowns and +30% hazard/summon tick speed": "全技能冷却 -18%，领域/召唤频率 +30%",
+  "Bloodfire Pact": "血焰契约",
+  "+50% ATK and elemental reaction damage": "攻击与元素反应伤害 +50%",
+  "-20% max HP": "最大生命 -20%",
+  "Obsidian Shackles": "黑曜镣铐",
+  "+65% damage against Elites, Bosses, and Broken foes": "对精英、首领与破防敌人伤害 +65%",
+  "-12% move speed": "移速 -12%",
+  "Hollow Carapace": "空壳圣骸",
+  "Gain 35 shield every 10s and +30% ATK": "每10秒获 35 护盾并提升 30% 攻击",
+  "Healing and HP regen halved": "所有治疗与回血效果减半",
+  "Gale Reckoning": "狂风裁决",
+  "+35% crit rate, +25% move speed, and -25% dash CD": "暴击率 +35%，移速 +25%，闪避冷却 -25%",
+  "Take +20% damage when hit": "受到伤害增加 20%",
+  "Frenzy Grimoire": "狂乱魔导书",
+  "-28% skill cooldowns and +40% Resonance gain": "技能冷却 -28%，共鸣获取 +40%",
+  "Enemy projectile speed +15%": "敌方弹幕速度 +15%",
+  // Rarities & UI labels
+  common: "普通",
+  rare: "稀有",
+  legendary: "传说",
+  cursed: "诅咒",
+  "Current Build": "当前构筑",
+  Pause: "暂停",
+  Skip: "跳过",
+  "Skipped Relic · +15% HP · +10 Shards": "跳过遗物 · 恢复15%生命 +10晶尘",
+  "Set Bonus": "套装加成",
+  Curse: "诅咒代价",
+  "2-Piece": "2件套",
+  "4-Piece": "4件套",
+  "Tap relic to inspect": "点击遗物查看词条",
+  "No relics yet": "暂未获得遗物",
+  "Skip (+15% HP · +10 Shards)": "跳过（+15%血 · +10尘）",
+  "Tap to inspect": "点击查看详情",
+  Victory: "胜利",
+  Endless: "无尽",
+  "Unlocked Threat Tier": "解锁新险度",
+  On: "开启",
+  AutoCast: "自动",
+  "Auto Burst & Assist": "自动爆发与连携",
+  "Auto Burst & Assist ON": "已开启自动爆发与连携",
+  "Auto Burst & Assist OFF": "已关闭自动爆发与连携",
 });
 
 for (const s of db.species) {
@@ -569,6 +698,8 @@ for (const s of db.species) {
 export function t(s: string) {
   if (language === "en") return s;
   if (zh[s]) return zh[s];
+  const cleared = s.match(/^(.+) cleared!$/);
+  if (cleared) return `${zh[cleared[1]] || cleared[1]}通关！`;
   const assist = s.match(/^Assist Burst · (.+)!$/);
   if (assist) return `连携爆发 · ${zh[assist[1]] || assist[1]}！`;
   const relic = s.match(/^✦ (.+)$/);

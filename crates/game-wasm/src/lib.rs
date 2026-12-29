@@ -159,6 +159,27 @@ impl Engine {
                     ]);
                 }
             }
+            // Pack Crystal Aegis / Bastion Monolith orbiting shields
+            if g.run.crystal_orbs > 0 {
+                let evolved = g.run.crystal_max_orbs >= 4;
+                let orb_r = 1.65 * stats.area_mult.min(1.35);
+                for oi in 0..g.run.crystal_orbs as usize {
+                    let ang = g.run.crystal_phase + (oi as f32 * TAU) / (g.run.crystal_orbs.max(1) as f32);
+                    let ox = g.x + ang.cos() * orb_r;
+                    let oy = g.y + ang.sin() * orb_r;
+                    self.bullets_buf.extend_from_slice(&[
+                        0.0,
+                        9.0,
+                        if evolved { 7.0 } else { 4.0 },
+                        ox,
+                        oy,
+                        -ang.sin() * 3.0,
+                        ang.cos() * 3.0,
+                        if evolved { 0.42 } else { 0.34 },
+                        g.run.crystal_phase,
+                    ]);
+                }
+            }
         }
 
         // drops_buf (stride 6)

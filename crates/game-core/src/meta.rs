@@ -40,7 +40,7 @@ pub struct MetaState {
     pub eggs: [u32; PARTNERS],
     pub roster: [SpeciesRecord; PARTNERS],
     pub squad: Vec<usize>,
-    pub upgrades: [u8; 8],
+    pub upgrades: [u8; META_UPGRADES],
     pub threat_unlocked: u8,
     pub selected_threat: u8,
     pub runs_completed: u32,
@@ -55,7 +55,7 @@ impl Default for MetaState {
             eggs: [0; PARTNERS],
             roster: [SpeciesRecord::default(); PARTNERS],
             squad: vec![],
-            upgrades: [0; 8],
+            upgrades: [0; META_UPGRADES],
             threat_unlocked: 0,
             selected_threat: 0,
             runs_completed: 0,
@@ -72,7 +72,7 @@ pub struct MetaSnapshot {
     pub roster: [SpeciesRecord; PARTNERS],
     pub squad: Vec<usize>,
     pub max_squad: usize,
-    pub upgrades: [u8; 8],
+    pub upgrades: [u8; META_UPGRADES],
     pub threat_unlocked: u8,
     pub selected_threat: u8,
     pub runs_completed: u32,
@@ -284,7 +284,7 @@ impl Game {
 
     pub fn refund_meta(&mut self) -> Vec<String> {
         let mut refunded = 0u32;
-        for id in 0..8 {
+        for id in 0..META_UPGRADES {
             let lv = self.meta.upgrades[id];
             for r in 0..lv {
                 refunded += meta_upgrade_cost(id, r);

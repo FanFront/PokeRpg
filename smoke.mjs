@@ -17,7 +17,10 @@ try {
     console.error(e);
   });
   p.on("console", (m) => {
-    if (m.type() === "error") console.error(m.text());
+    if (m.type() === "error") {
+      errors.push(m.text());
+      console.error(m.text());
+    }
   });
   p.setDefaultTimeout(120000);
 
@@ -48,18 +51,18 @@ try {
   await p.getByText("炭绒狐").waitFor();
   await tap("炭绒狐");
 
-  // 3. Open Sanctuary modal and inspect all 3 tabs (Incubator / Squad & Evolution / Permanent Upgrades)
+  // 3. Open Sanctuary modal and inspect all 3 tabs (compact grid + inspector)
   await p.locator(".sanct-cta").waitFor();
   await p.locator(".sanct-cta").click();
   await p.locator(".sanctuary-modal").waitFor();
   await tap("编队与进化");
-  await p.locator(".roster-grid .roster-card").first().waitFor();
-  await p.locator(".roster-card .evo-chain").first().waitFor();
-  await p.locator(".mastery summary").first().click();
-  assert.equal(await p.locator(".mastery[open] strong").count(), 3);
+  await p.locator(".roster-grid .roster-tile").first().waitFor();
+  await p.locator(".inspector-panel .evo-chain").first().waitFor();
+  assert.equal(await p.locator(".mastery-btns .m-btn").count(), 3);
   await shot("sanctuary");
   await tap("永久强化");
-  await p.locator(".upgrade-list .upgrade-row").first().waitFor();
+  await p.locator(".talent-grid .talent-tile").first().waitFor();
+  assert.equal(await p.locator(".talent-grid .talent-tile").count(), 10);
   await p.keyboard.press("Escape");
 
   // 4. Enter wild survivor arena (Breeze Trail)
@@ -84,6 +87,38 @@ try {
   await shot("wild");
   console.log("Run HUD:", await p.locator(".survivor-top").innerText());
 
+  // 5b. Bug #4 regression: real clicks (NO force: true) on combat top-right .wild-nav
+  const clickNav = async (label) => {
+    const btn = p.locator(`.wild-nav button[aria-label="${label}"]`);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (await p.locator(".draft-modal").isVisible()) {
+        await shot("draft");
+        await p.locator(".draft-card").first().click();
+        await p.waitForTimeout(150);
+      }
+      try {
+        await btn.click({ timeout: 2500 });
+        return;
+      } catch (err) {
+        if (await p.locator(".draft-modal").isVisible()) continue;
+        throw err;
+      }
+    }
+    await btn.click();
+  };
+  await clickNav("自动爆发与连携");
+  await p.locator(".wild-nav .auto-btn.on").waitFor();
+  await clickNav("自动爆发与连携");
+  assert.equal(await p.locator(".wild-nav .auto-btn.on").count(), 0);
+  await clickNav("声音");
+  await clickNav("声音");
+  await clickNav("暂停");
+  await p.locator(".menu-modal").waitFor();
+  await tap("当前构筑");
+  await p.locator(".build-view").waitFor();
+  await p.keyboard.press("Escape");
+  await p.locator(".menu-modal").waitFor({ state: "detached" });
+
   // 6. Verify offline PWA reload restores cleanly through Title Screen
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.context().setOffline(true);
@@ -93,10 +128,26 @@ try {
   await p.locator(".survivor-top, h1").first().waitFor();
   assert.equal(await p.locator(".survivor-top").count(), 1);
 
-  // 7. Mobile viewport check
+  // 7. Mobile portrait viewport check + real click on Pause & Current Build
   await p.setViewportSize({ width: 390, height: 760 });
   await p.waitForTimeout(450);
   await shot("phone");
+  await clickNav("暂停");
+  await p.locator(".menu-modal").waitFor();
+  await tap("当前构筑");
+  await p.locator(".build-view").waitFor();
+  await p.keyboard.press("Escape");
+  await p.locator(".menu-modal").waitFor({ state: "detached" });
+
+  // 7b. Mobile landscape viewport check + real click on Pause
+  await p.setViewportSize({ width: 760, height: 390 });
+  await p.waitForTimeout(350);
+  await clickNav("暂停");
+  await p.locator(".menu-modal").waitFor();
+  await shot("landscape");
+  await p.keyboard.press("Escape");
+  await p.locator(".menu-modal").waitFor({ state: "detached" });
+
   await p.setViewportSize({ width: 960, height: 540 });
 
   // 8. Pause Menu dual-column showcase -> Settings -> Virtual Controls Always On -> English -> Reload
@@ -115,7 +166,7 @@ try {
   await p.getByText(/Wave/).waitFor();
 
   assert.deepEqual(errors, []);
-  console.log("HD-2D Gilded UI/UX + Title Screen + Sprites smoke test passed with 0 errors");
+  console.log("HD-2D Gilded UI/UX + Title Screen + Sprites + Nav Click smoke test passed with 0 errors");
 } finally {
   await b.close();
 }
