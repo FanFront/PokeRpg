@@ -189,11 +189,11 @@ register(db.quests, [
   "挑战更高荒野险度",
 ]);
 register(
-  db.species.map((s) => s.name),
+  db.species.slice(0, 8).map((s) => s.name),
   ["炭绒狐", "露鳍鱼", "芽团", "闪耳兔", "岩砾仔", "雾羽", "霜晶灵", "星辉灵"],
 );
 register(
-  db.species.flatMap((s) => s.evolutions),
+  db.species.slice(0, 8).flatMap((s) => s.evolutions),
   [
     "炭绒狐", "炎尾狐", "日冕狐",
     "露鳍鱼", "沧澜鱼", "深渊蛟",
@@ -206,11 +206,11 @@ register(
   ],
 );
 register(
-  db.species.map((s) => s.trait),
+  db.species.slice(0, 8).map((s) => s.trait),
   ["余烬涌动", "潮汐涌流", "孢子吸取", "静电步", "岩石庇护", "疾风锐击", "永冻之霜", "光耀共鸣"],
 );
 register(
-  db.species.map((s) => s.trait_desc),
+  db.species.slice(0, 8).map((s) => s.trait_desc),
   [
     "+10/15/20% 灼烧与元素反应伤害",
     "每秒回复 1/1.5/2 生命并扩大潮湿溅射",
@@ -223,11 +223,11 @@ register(
   ],
 );
 register(
-  db.species.map((s) => s.ult_name),
+  db.species.slice(0, 8).map((s) => s.ult_name),
   ["日冕火雨", "海啸脉冲", "青藤盛放", "雷霆牢狱", "群山壁垒", "岚域风暴", "绝对零度", "星辉裁决"],
 );
 register(
-  db.species.map((s) => s.ult_desc),
+  db.species.slice(0, 8).map((s) => s.ult_desc),
   [
     "向四周释放 12 枚爆裂火球并降下 5 颗流星",
     "释放清弹巨浪海啸并恢复 25% 当前生命",
@@ -240,7 +240,7 @@ register(
   ],
 );
 register(
-  db.species.map((s) => s.note),
+  db.species.slice(0, 8).map((s) => s.note),
   [
     "哪怕在寒冬，尾巴里也藏着一颗不灭的火种。",
     "河流最轻的吟唱，也逃不过它的双鳍。",
@@ -253,7 +253,7 @@ register(
   ],
 );
 register(
-  db.species.slice(3).map((s) => s.home),
+  db.species.slice(3, 8).map((s) => s.home),
   [
     "微风小径 · 白天",
     "微风小径 · 全天",
@@ -262,6 +262,89 @@ register(
     "微风小径 · 精英与首领",
   ],
 );
+Object.assign(zh, {
+  "Cindhorn": "炭角犀",
+  "Pyroplate": "焰甲犀",
+  "Caldrake": "熔山犀王",
+  "Scorch Run": "燃途",
+  "Dash leaves a trail of fire. Evolution widens each blast.": "闪避沿途留下火径，进化扩大爆炸范围。",
+  "Caldera Rush": "熔岩冲锋",
+  "Charge forward and detonate a chain of fire.": "向前冲锋，沿途连续引爆。",
+  "It strikes sparks by scraping its horn on stone.": "它用犀角擦亮岩石里的火星。",
+  "Breeze Trail · Wave 1+": "微风小径 · 第 1 波起",
+  "Pinclet": "泡钳蟹",
+  "Tideclaw": "潮钳蟹",
+  "Reefguard": "沧礁将军",
+  "Riposte": "潮汐反击",
+  "Guard part of each hit and store pressure for the next volley.": "双钳减伤蓄压，强化下一轮水弹。",
+  "Breaker Shell": "怒潮铁壁",
+  "Raise a shield and launch a fan of crushing waves.": "获得护盾并发射扇形巨浪。",
+  "One claw measures the tide while the other keeps watch.": "一钳量潮，一钳守夜。",
+  "Sporelet": "菇芽鹿",
+  "Mycohart": "菌冠鹿",
+  "Grovekeeper": "万蕈森王",
+  "Fairy Ring": "菌丝共生",
+  "Every third shot plants a mushroom familiar that attacks nearby foes.": "每三击种下一只菌兽，协同攻击附近敌人。",
+  "Forest Court": "万菌庭院",
+  "Summon a triangle of three mushroom familiars.": "在身边三角阵位召唤三只菌兽。",
+  "A whole forest sleeps between its antlers.": "一座森林沉睡在它的鹿角之间。",
+  "Breeze Trail · Wave 2+": "微风小径 · 第 2 波起",
+  "Sparkid": "幼电螳",
+  "Arcscythe": "闪刃螳",
+  "Voltreaper": "雷霆刃皇",
+  "Live Wire": "蓄电追猎",
+  "Every third cut discharges. Stage two kills reset dash. Stage three adds a delayed strike.": "第三击放电，二阶击杀刷新闪避，三阶追加延迟斩。",
+  "Storm Shears": "雷霆剪影",
+  "Cut enemies in a wide arc and call down delayed lightning.": "大范围挥斩后降下延迟雷击。",
+  "Static crackles along its folded blades.": "合拢的双刃间噼啪作响。",
+  "Pebblin": "砾甲龟",
+  "Prismback": "晶背龟",
+  "Geotitan": "晶峰巨龟",
+  "Shard Mail": "晶棘护甲",
+  "Finishers grow a shield. A broken shield sprays crystal spikes.": "第三击生盾，碎盾时向四周射出晶刺。",
+  "Citadel": "晶山堡垒",
+  "Build a thick shield and fire a ring of piercing gems.": "获得厚盾并射出环形穿透晶刺。",
+  "Each year adds another facet to its shell.": "每过一年，龟甲便多出一道晶面。",
+  "Breeze Trail · Wave 3+": "微风小径 · 第 3 波起",
+  "Wispelt": "绒尾鼬",
+  "Galeweft": "回旋鼬",
+  "Skyribbon": "风环灵鼬",
+  "Tailwind": "回风",
+  "Returning blades hit again for bonus damage. Move to steer them.": "回旋刃折返时可再次命中并增伤，走位能改变归途。",
+  "Crosswinds": "千回风阵",
+  "Cast eight returning blades in a circle.": "向八个方向掷出折返风刃。",
+  "It chases its own tail through pockets of wind.": "它借风追逐自己的尾巴。",
+  "Floeling": "雪泡鲸",
+  "Rimehorn": "霜角鲸",
+  "Glaciera": "极洋鲸皇",
+  "Floe": "冰垒",
+  "Every third shot creates a wall that stops bullets then bursts.": "第三击竖起冰墙，拦截敌弹后炸裂。",
+  "Ice Shelf": "极地冰架",
+  "Surround yourself with four exploding ice walls.": "四面冰墙环绕自身，碎裂时冰封敌人。",
+  "Its song turns mist into tiny floating icebergs.": "歌声把水雾凝成漂浮的小冰山。",
+  "Breeze Trail · Wave 4+": "微风小径 · 第 4 波起",
+  "Chimlet": "铃光兔",
+  "Bellune": "星铃兔",
+  "Astrabell": "星轨月兔",
+  "Relay": "铃音接力",
+  "Light shots mark enemies. Switch spirits to trigger a follow-up.": "光弹命中留下星标，换人触发追击。",
+  "Constellation": "群星共鸣",
+  "Mark nearby enemies and immediately ready a switch.": "标记附近敌人并立即刷新换人冷却。",
+  "Each hop rings a different note of the night sky.": "每次跳跃都会摇响一颗星星。",
+  "Burrowmole": "钻地鼹",
+  "Leave the circle before it surfaces.": "潜地后扑向预警圈，及时离开。",
+  "Mirrorbug": "镜甲虫",
+  "Flank the reflective shell during its guard.": "举盾时正面反弹飞弹，绕到背后攻击。",
+  "Drumfrog": "鼓鸣蛙",
+  "Its drum speeds up nearby foes. Target it first.": "鼓声加速附近敌人，优先击败它。",
+  "Splitdrop": "分裂泥团",
+  "Breaks into two smaller blobs. Save an area attack.": "分裂成两个小泥团，留好范围攻击。",
+  "Veilbat": "虚影蝠",
+  "The real bat has a health bar. Dodge its dive.": "带血条的是真身，避开俯冲。",
+  "Gridjelly": "磁暴水母",
+  "Step between the crossing warning lines.": "电网交叉放电，躲开预警线。"
+});
+
 register(
   db.active_skills.map((s) => s.name),
   [

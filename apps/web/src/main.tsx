@@ -217,11 +217,11 @@ function setTouchMode(next: TouchMode) {
 }
 applyTouchModeClass();
 
-// Pre-baked egg icons & lazy portrait cache: 8 species × 3 evo stages × normal/shiny
+// Pre-baked egg icons & lazy portrait cache: playable species × 3 evo stages × normal/shiny
 const portraitCache = new Map<string, string>();
 const eggIcons = db.species.map((_, sp) => eggArt(sp).toDataURL());
 const portrait = (sp: number, evo = 0, shiny = false) => {
-  const s = Math.min(7, Math.max(0, sp));
+  const s = Math.min(db.species.length + db.foes.length - 1, Math.max(0, sp));
   const e = Math.min(2, Math.max(0, evo));
   const k = `${s}_${e}_${shiny ? 1 : 0}`;
   let url = portraitCache.get(k);
@@ -1235,7 +1235,7 @@ function panelContent() {
     );
   }
   const choose = panel.startsWith("Choose");
-  return db.species.slice(0, choose ? 3 : 8).map((s, i) => (
+  return (choose ? db.species.slice(0, 3) : [...db.species, ...db.foes]).map((s, i) => (
     <button
       className="wide"
       key={i}

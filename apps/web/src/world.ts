@@ -300,6 +300,26 @@ export function world(
     return { sprite, spriteMat, shadow, ring, ringMat, hpBg, hpFill, hpFillMat };
   });
 
+  // Non-interactive silhouettes use a separate pool, without target rings or HP bars.
+  const echoes = Array.from({ length: 16 }, () => {
+    const mesh = new T.Mesh(plane, new T.MeshBasicMaterial({
+      transparent: true, depthWrite: false, opacity: 0.58, color: 0xb98aff,
+      map: spiritMat(20, false).map,
+    }));
+    mesh.rotation.x = -0.28;
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  });
+  const familiars = Array.from({ length: 12 }, () => {
+    const mesh = new T.Mesh(plane, spiritMat(10, false));
+    mesh.rotation.x = -0.28;
+    mesh.scale.setScalar(0.76);
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  });
+
   // Drop sprite pool
   const dropRingGeo = new T.RingGeometry(0.28, 0.37, 16);
   const dropPool = Array.from({ length: DROP_POOL }, () => {
@@ -854,11 +874,20 @@ export function world(
       return { sx, sy, onScreen };
     };
 
+    let echoCount = 0;
+    let familiarCount = 0;
+    for (let j = 0; j < bufs.hazards.length && familiarCount < familiars.length; j += 7) {
+      if (bufs.hazards[j] !== 10) continue;
+      const pet = familiars[familiarCount++];
+      pet.position.set(bufs.hazards[j+2], 0.45 + 0.06 * Math.sin(t * 0.009 + j), bufs.hazards[j+3]);
+      pet.visible = true;
+    }
+    for (; familiarCount < familiars.length; familiarCount++) familiars[familiarCount].visible = false;
     const enemies = bufs.enemies;
     let ei = 0;
     for (let i = 0; i + 14 < enemies.length && ei < ENEMY_POOL; i += 15) {
       const uid = Math.floor(enemies[i]);
-      const sp = Math.min(7, Math.max(0, Math.floor(enemies[i + 1])));
+      const sp = Math.floor(enemies[i + 1]);
       const ex = enemies[i + 2];
       const ez = enemies[i + 3];
       const hpRatio = enemies[i + 4];
@@ -879,7 +908,7 @@ export function world(
       const poisoned = (flags & 32) !== 0;
       const shocked = (flags & 64) !== 0;
       const wet = (flags & 128) !== 0;
-      const sc = boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
+      const sc = (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
 
       const slot = enemyPool[ei++];
       const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0, treasure);
@@ -910,7 +939,17 @@ export function world(
               ? 0.82
               : 1 - Math.sin(t * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
 
-      slot.sprite.visible = true;
+      const buried = sp === 16 && windup;
+      if (sp === 20 && windup) {
+        for (const side of [-1, 1]) {
+          if (echoCount >= echoes.length) break;
+          const echo = echoes[echoCount++];
+          echo.visible = true;
+          echo.position.set(ex + side * 1.25, 0.72, ez + Math.sin(t * 0.01) * 0.5);
+          echo.scale.set(side * sc, sc, 1);
+        }
+      }
+      slot.sprite.visible = !buried;
       slot.sprite.scale.set(sc * squashX, sc * squashY, 1);
       slot.sprite.rotation.z = broken
         ? Math.sin(t * 0.02 + i) * 0.14
@@ -984,7 +1023,22 @@ export function world(
                       : 0xff475e,
       );
 
-      const showHp = (hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
+      if (buried) slot.ring.visible = slot.shadow.visible = false;
+      if ((flags & 256) !== 0) {
+        slot.ringMat.color.set(0xffd337);
+        slot.ringMat.opacity = 1;
+        if (emitStatus) fxDirector.emitAmbient(ex, ez, 7);
+      }
+      if (windup && sp === 17) {
+        slot.ringMat.color.set(0x6dffff);
+        slot.ring.position.set(ex + enemies[i+10]*0.45, 0.06, ez + enemies[i+11]*0.45);
+      }
+      if (windup && sp === 18) {
+        slot.ringMat.color.set(0x94ff74);
+        slot.ring.scale.setScalar(2 + 8 * ((t % 620) / 620));
+        slot.ringMat.opacity = 0.25;
+      }
+      const showHp = !buried && (sp === 20 || hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
       slot.hpBg.visible = slot.hpFill.visible = showHp;
       if (showHp) {
         const hy = sc * 1.08 + 0.14;
@@ -1030,6 +1084,7 @@ export function world(
         }
       }
     }
+    for (; echoCount < echoes.length; echoCount++) echoes[echoCount].visible = false;
     for (; ei < ENEMY_POOL; ei++) {
       const s = enemyPool[ei];
       s.sprite.visible = s.shadow.visible = s.ring.visible = s.hpBg.visible = s.hpFill.visible = false;

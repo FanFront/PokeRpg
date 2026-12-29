@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 4,
+            schema_version: 5,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,10 +81,29 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 => (),
+            4 | 5 => (),
             _ => return None,
         }
+        if env.schema_version < 5 {
+            // Keep all legacy IDs and in-flight run rewards at their original indices.
+            for (path, len) in [
+                ("/seen", CREATURES), ("/meta/eggs", PARTNERS),
+                ("/run/collected_eggs", PARTNERS), ("/run/earned_cores", PARTNERS),
+                ("/meta/roster", PARTNERS),
+            ] {
+                if let Some(items) = v.pointer_mut(path).and_then(|x| x.as_array_mut()) {
+                    let fill = if path == "/meta/roster" {
+                        serde_json::to_value(SpeciesRecord::default()).ok()?
+                    } else { 0.into() };
+                    if items.len() == 8 { items.resize(len, fill); }
+                }
+            }
+        }
         let g: Game = serde_json::from_value(v).ok()?;
+        if g.run.enemies.iter().any(|e| e.species >= CREATURES || (e.boss && e.species >= PARTNERS))
+            || g.run.drops.iter().any(|d| d.kind == 1 && d.value as usize >= PARTNERS) {
+            return None;
+        }
         let db = data();
         let map = db.maps.get(g.map)?;
         if !g.x.is_finite()
@@ -190,5 +209,32 @@ fn migrate_v1_v2_v3() {
     assert_eq!(loaded.meta.squad, vec![0]);
     assert_eq!(loaded.meta.shards, 80);
     assert_eq!(loaded.meta.threat_unlocked, 1);
-    assert_eq!(loaded.seen.len(), 8);
+    assert_eq!(loaded.seen.len(), CREATURES);
+}
+
+#[test]
+fn migrate_v4_preserves_incubator_team_and_run() {
+    let mut g = Game::default();
+    g.act(Command::Choose(0));
+    g.meta.eggs[7] = 3;
+    g.enter_wild();
+    g.run.collected_eggs[7] = 2;
+    g.run.earned_cores[5] = 4;
+    let mut old = serde_json::to_value(&g).unwrap();
+    for path in ["/seen", "/meta/eggs", "/meta/roster", "/run/collected_eggs", "/run/earned_cores"] {
+        old.pointer_mut(path).unwrap().as_array_mut().unwrap().truncate(8);
+    }
+    old["run"].as_object_mut().unwrap().remove("pressure");
+    for enemy in old["run"]["enemies"].as_array_mut().unwrap() {
+        enemy.as_object_mut().unwrap().remove("fragment");
+        enemy.as_object_mut().unwrap().remove("mark_t");
+    }
+    let payload = old.to_string();
+    let file = serde_json::to_string(&Envelope {
+        schema_version: 4,
+        checksum: checksum(&payload),
+        payload,
+    }).unwrap();
+    let loaded = Game::load(&file).unwrap();
+    assert_eq!(loaded, g);
 }

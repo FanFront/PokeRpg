@@ -130,6 +130,58 @@
       "trait_desc": "+25/38/50% faster Resonance charge and +10% XP",
       "ult_name": "Celestial Judgment",
       "ult_desc": "10 radiant sky-beams strike clusters and restore 20% Resonance"
+    },
+    {"name": "Cindhorn", "kind": 0, "stats": [34, 15, 11, 8, 9, 10], "moves": [0, 18, 1, 2], "rate": 35, "color": "#ff6942", "home": "Breeze Trail \u00b7 Wave 1+", "note": "It strikes sparks by scraping its horn on stone.", "evolutions": ["Cindhorn", "Pyroplate", "Caldrake"], "trait": "Scorch Run", "trait_desc": "Dash leaves a trail of fire. Evolution widens each blast.", "ult_name": "Caldera Rush", "ult_desc": "Charge forward and detonate a chain of fire."},
+    {"name": "Pinclet", "kind": 1, "stats": [35, 10, 15, 13, 11, 8], "moves": [3, 18, 4, 5], "rate": 35, "color": "#39cdd9", "home": "Breeze Trail \u00b7 Wave 1+", "note": "One claw measures the tide while the other keeps watch.", "evolutions": ["Pinclet", "Tideclaw", "Reefguard"], "trait": "Riposte", "trait_desc": "Guard part of each hit and store pressure for the next volley.", "ult_name": "Breaker Shell", "ult_desc": "Raise a shield and launch a fan of crushing waves."},
+    {"name": "Sporelet", "kind": 2, "stats": [29, 9, 10, 14, 13, 11], "moves": [6, 18, 7, 8], "rate": 35, "color": "#a8d756", "home": "Breeze Trail \u00b7 Wave 2+", "note": "A whole forest sleeps between its antlers.", "evolutions": ["Sporelet", "Mycohart", "Grovekeeper"], "trait": "Fairy Ring", "trait_desc": "Every third shot plants a mushroom familiar that attacks nearby foes.", "ult_name": "Forest Court", "ult_desc": "Summon a triangle of three mushroom familiars."},
+    {"name": "Sparkid", "kind": 3, "stats": [27, 17, 9, 9, 8, 16], "moves": [9, 18, 10, 11], "rate": 55, "color": "#f7c931", "home": "Breeze Trail \u00b7 Wave 2+", "note": "Static crackles along its folded blades.", "evolutions": ["Sparkid", "Arcscythe", "Voltreaper"], "trait": "Live Wire", "trait_desc": "Every third cut discharges. Stage two kills reset dash. Stage three adds a delayed strike.", "ult_name": "Storm Shears", "ult_desc": "Cut enemies in a wide arc and call down delayed lightning."},
+    {"name": "Pebblin", "kind": 4, "stats": [40, 14, 16, 7, 10, 6], "moves": [12, 18, 13, 14], "rate": 60, "color": "#bf91f3", "home": "Breeze Trail \u00b7 Wave 3+", "note": "Each year adds another facet to its shell.", "evolutions": ["Pebblin", "Prismback", "Geotitan"], "trait": "Shard Mail", "trait_desc": "Finishers grow a shield. A broken shield sprays crystal spikes.", "ult_name": "Citadel", "ult_desc": "Build a thick shield and fire a ring of piercing gems."},
+    {"name": "Wispelt", "kind": 5, "stats": [28, 14, 8, 11, 10, 16], "moves": [15, 18, 16, 17], "rate": 50, "color": "#6ad7bc", "home": "Breeze Trail \u00b7 Wave 3+", "note": "It chases its own tail through pockets of wind.", "evolutions": ["Wispelt", "Galeweft", "Skyribbon"], "trait": "Tailwind", "trait_desc": "Returning blades hit again for bonus damage. Move to steer them.", "ult_name": "Crosswinds", "ult_desc": "Cast eight returning blades in a circle."},
+    {"name": "Floeling", "kind": 6, "stats": [36, 8, 12, 14, 13, 8], "moves": [4, 18, 14, 19], "rate": 45, "color": "#8aceff", "home": "Breeze Trail \u00b7 Wave 4+", "note": "Its song turns mist into tiny floating icebergs.", "evolutions": ["Floeling", "Rimehorn", "Glaciera"], "trait": "Floe", "trait_desc": "Every third shot creates a wall that stops bullets then bursts.", "ult_name": "Ice Shelf", "ult_desc": "Surround yourself with four exploding ice walls."},
+    {"name": "Chimlet", "kind": 7, "stats": [28, 9, 9, 15, 14, 14], "moves": [18, 16, 19, 19], "rate": 40, "color": "#ffb1d9", "home": "Breeze Trail \u00b7 Wave 4+", "note": "Each hop rings a different note of the night sky.", "evolutions": ["Chimlet", "Bellune", "Astrabell"], "trait": "Relay", "trait_desc": "Light shots mark enemies. Switch spirits to trigger a follow-up.", "ult_name": "Constellation", "ult_desc": "Mark nearby enemies and immediately ready a switch."}
+  ],
+  "foes": [
+    {
+      "name": "Burrowmole",
+      "kind": 4,
+      "note": "Leave the circle before it surfaces.",
+      "color": "#bf91f3",
+      "home": "Leave the circle before it surfaces."
+    },
+    {
+      "name": "Mirrorbug",
+      "kind": 7,
+      "note": "Flank the reflective shell during its guard.",
+      "color": "#ffb1d9",
+      "home": "Flank the reflective shell during its guard."
+    },
+    {
+      "name": "Drumfrog",
+      "kind": 2,
+      "note": "Its drum speeds up nearby foes. Target it first.",
+      "color": "#a8d756",
+      "home": "Its drum speeds up nearby foes. Target it first."
+    },
+    {
+      "name": "Splitdrop",
+      "kind": 1,
+      "note": "Breaks into two smaller blobs. Save an area attack.",
+      "color": "#39cdd9",
+      "home": "Breaks into two smaller blobs. Save an area attack."
+    },
+    {
+      "name": "Veilbat",
+      "kind": 5,
+      "note": "The real bat has a health bar. Dodge its dive.",
+      "color": "#6ad7bc",
+      "home": "The real bat has a health bar. Dodge its dive."
+    },
+    {
+      "name": "Gridjelly",
+      "kind": 3,
+      "note": "Step between the crossing warning lines.",
+      "color": "#f7c931",
+      "home": "Step between the crossing warning lines."
     }
   ],
   "moves": [

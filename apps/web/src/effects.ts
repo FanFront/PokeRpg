@@ -769,14 +769,14 @@ export function effects(scene: T.Scene) {
         // Player projectile / orbital / homing wisp
         const tint = colorFor(elem);
         const dirAngle = Math.atan2(-vz, vx);
-        const isBlade = style === 4;
+        const isBlade = style === 4 || style === 7;
         const isLance = style === 1 || style === 3 || style === 5;
         const target = isBlade ? bulletBladeMesh : isLance ? bulletLanceMesh : bulletOrbMesh;
         const idx = isBlade ? bbi : isLance ? lbi : obi;
 
         const sx = style === 5 ? rad * 2.6 : style === 4 ? rad * 2.35 : style === 6 ? rad * 2.05 : rad * 1.85;
         const sy = style === 5 ? rad * 1.3 : style === 4 ? rad * 2.25 : style === 6 ? rad * 2.05 : rad * 1.85;
-        const rotZ = style === 2 || style === 4 ? age * 11 : dirAngle;
+        const rotZ = style === 2 || isBlade ? age * 11 : dirAngle;
         euler.set(-0.28, 0, rotZ);
         quat.setFromEuler(euler);
         mat4.compose(pos.set(bx, by, bz), quat, scale.set(sx, sy, 1));
@@ -891,7 +891,7 @@ export function effects(scene: T.Scene) {
         slot.outer.visible = slot.inner.visible = slot.beam.visible = true;
         slot.outer.position.set(hx, 0.05, hz);
         slot.outer.scale.setScalar(radius * (1.2 - 0.35 * progress));
-        slot.outerMat.color.set("#ffdf73").multiplyScalar(1.4);
+        slot.outerMat.color.set(colorFor(elem)).multiplyScalar(1.4);
         slot.outerMat.opacity = 0.85;
         slot.inner.position.set(hx, 0.04, hz);
         slot.inner.scale.setScalar(radius * progress);
@@ -930,6 +930,24 @@ export function effects(scene: T.Scene) {
             drag: 0.5,
             shape: 2,
           });
+        }
+      } else if (kind === 10 || kind === 11) {
+        const ice = kind === 11;
+        const radius = ice ? x2 : 0.52;
+        slot.outer.visible = slot.inner.visible = true;
+        slot.outer.position.set(hx, 0.06, hz);
+        slot.inner.position.set(hx, 0.04, hz);
+        slot.outer.scale.setScalar(radius);
+        slot.inner.scale.setScalar(radius);
+        slot.outerMat.color.set(ice ? "#99edff" : "#b3ff85");
+        slot.innerMat.color.copy(slot.outerMat.color);
+        slot.outerMat.opacity = 0.86;
+        slot.innerMat.opacity = 0.21;
+        if (ice && emitTrail) {
+          for (let j = 0; j < 8; j++) {
+            const angle = j * TAU / 8;
+            emitAmbient(hx + Math.cos(angle) * radius, hz + Math.sin(angle) * radius, 6);
+          }
         }
       } else if (kind === 7) {
         // Player Volt Turret: glowing electric totem + aura ring

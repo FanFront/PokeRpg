@@ -2,6 +2,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+pub const PARTNERS: usize = 16;
+pub const CREATURES: usize = PARTNERS + 6;
+
+#[derive(Deserialize)]
+pub struct Foe {
+    pub kind: usize,
+}
+
+pub fn creature_kind(id: usize) -> usize {
+    if id < PARTNERS { data().species[id].kind } else { data().foes[id - PARTNERS].kind }
+}
+
 #[derive(Deserialize)]
 pub struct Species {
     pub name: String,
@@ -110,6 +122,7 @@ pub type Skill = (String, usize, i32, u32, i32, i32, String);
 #[derive(Deserialize)]
 pub struct Registry {
     pub species: Vec<Species>,
+    pub foes: Vec<Foe>,
     pub moves: Vec<Skill>,
     pub active_skills: Vec<ActiveSkillDef>,
     pub passive_skills: Vec<PassiveSkillDef>,
@@ -262,7 +275,7 @@ pub struct Game {
     pub team: Vec<Mon>,
     #[serde(default)]
     pub active: usize,
-    pub seen: [u8; 8],
+    pub seen: [u8; CREATURES],
     pub won: bool,
     pub done: bool,
     pub serial: u32,
@@ -318,7 +331,7 @@ impl Default for Game {
             seed: 77,
             team: vec![],
             active: 0,
-            seen: [0; 8],
+            seen: [0; CREATURES],
             won: false,
             done: false,
             serial: 0,

@@ -1,4 +1,6 @@
 use super::*;
+mod roster;
+use roster::*;
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, Default)]
@@ -100,9 +102,13 @@ pub struct Enemy {
     pub shield_icd: f32,
     #[serde(default)]
     pub treasure: bool,
+    #[serde(default)]
+    pub mark_t: f32,
+    #[serde(default)]
+    pub fragment: bool,
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Bullet {
     pub uid: u32,
     pub enemy: bool,
@@ -133,7 +139,7 @@ pub struct Bullet {
     pub curve: f32,
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Hazard {
     /// 0=SporePool, 1=StarfallWarn, 2=EnemySlamWarn, 3=EnemyDashLine, 4=TideNova,
     /// 5=VenomVortex, 6=EnemyBeamTelegraph, 7=VoltTurret, 8=EnemyMortarWarn
@@ -196,6 +202,8 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub basic_count: u32,
     #[serde(default)]
+    pub pressure: f32,
+    #[serde(default)]
     pub cast_pulse: f32,
     pub dash_cd: f32,
     pub dash_t: f32,
@@ -221,8 +229,8 @@ pub struct SurvivorRun {
     pub revives_left: u8,
     pub shield_hp: f32,
     pub earned_shards: u32,
-    pub collected_eggs: [u32; 8],
-    pub earned_cores: [u32; 8],
+    pub collected_eggs: [u32; PARTNERS],
+    pub earned_cores: [u32; PARTNERS],
     pub threat_tier: u8,
     pub dmg_acc: f32,
     pub regen_acc: f32,
@@ -289,6 +297,7 @@ impl Default for SurvivorRun {
             level_choices: vec![],
             basic_cd: 0.2,
             basic_count: 0,
+            pressure: 0.0,
             cast_pulse: 0.0,
             dash_cd: 0.0,
             dash_t: 0.0,
@@ -314,8 +323,8 @@ impl Default for SurvivorRun {
             revives_left: 0,
             shield_hp: 0.0,
             earned_shards: 0,
-            collected_eggs: [0; 8],
-            earned_cores: [0; 8],
+            collected_eggs: [0; PARTNERS],
+            earned_cores: [0; PARTNERS],
             threat_tier: 0,
             dmg_acc: 0.0,
             regen_acc: 0.0,
@@ -409,7 +418,7 @@ pub struct HudSnapshot {
     pub quest: usize,
     pub team: Vec<TeamView>,
     pub active: usize,
-    pub seen: [u8; 8],
+    pub seen: [u8; CREATURES],
     pub won: bool,
     pub done: bool,
     pub best_time: f32,
@@ -646,9 +655,9 @@ impl Game {
                 e.burst_left = 0;
                 e.vx = 0.0;
                 e.vy = 0.0;
-                (e.x, e.y, data().species[e.species].kind, true, e.shield_max)
+                (e.x, e.y, creature_kind(e.species), true, e.shield_max)
             } else {
-                (e.x, e.y, data().species[e.species].kind, false, e.shield_max)
+                (e.x, e.y, creature_kind(e.species), false, e.shield_max)
             }
         };
         if already_broken {
@@ -742,6 +751,8 @@ impl Game {
             break_t: 0.0,
             shield_icd: 0.0,
             treasure: true,
+            mark_t: 0.0,
+            fragment: false,
         });
         self.run.fx.push(FxEvent {
             kind: 4,
@@ -956,6 +967,7 @@ impl Game {
             if assist_ready {
                 self.run.assist_charge[i] = 0.0;
             }
+            if self.team[self.active].id == 15 { self.relay(); }
             self.active = i;
             self.run.switch_cd = 0.6;
             self.run.invuln = self.run.invuln.max(if assist_ready { 0.85 } else { 0.45 });
@@ -1167,6 +1179,7 @@ impl Game {
         });
 
         match sp {
+            8..=15 => self.roster_ultimate(sp, mon.evo, ult_dmg),
             0 => {
                 // Solar Rain: 12 radial exploding fireballs + 5 meteors
                 for k in 0..12 {
@@ -1394,6 +1407,7 @@ curve: 0.0,
         mini_boss: bool,
         boss: bool,
     ) {
+        if species >= CREATURES || ((boss || mini_boss) && species >= PARTNERS) { return; }
         self.serial += 1;
         let w = self.run.wave as f32;
         let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
@@ -1434,7 +1448,7 @@ curve: 0.0,
         };
         let mut weak_mask: u8 = 0;
         if shield_max > 0 {
-            let def_kind = data().species[species.min(7)].kind;
+            let def_kind = creature_kind(species);
             for atk_k in 0..8usize {
                 if type_mult(atk_k, def_kind) > 1.0 {
                     weak_mask |= 1u8 << atk_k;
@@ -1455,7 +1469,7 @@ curve: 0.0,
         }
         self.run.enemies.push(Enemy {
             uid: self.serial,
-            species: species.min(7),
+            species,
             x,
             y,
             vx: 0.0,
@@ -1500,6 +1514,8 @@ curve: 0.0,
             break_t: 0.0,
             shield_icd: 0.0,
             treasure: false,
+            mark_t: 0.0,
+            fragment: false,
         });
     }
 
@@ -1806,6 +1822,10 @@ curve: 0.0,
             }
         }
 
+        if self.run.dash_t > 0.0 && self.active_mon().is_some_and(|m| m.id == 8)
+            && !self.run.hazards.iter().any(|h| h.kind == 1 && h.element == 0 && h.age < 0.085) {
+            self.fire_trail(14.0 * stats.dmg_mult, self.team[self.active].evo);
+        }
         self.tick_spawning(dt, &mut events);
         self.tick_player_weapons(dt, &stats);
         self.tick_bullets(dt, &stats);
@@ -1831,7 +1851,9 @@ curve: 0.0,
             let blood_bonus = if self.run.phenomenon == 2 && self.run.phenomenon_t > 0.0 { 0.25 } else { 0.0 };
             let interval = (1.55 - (wave as f32 - 1.0) * 0.14 - tier_bonus - blood_bonus).max(0.42);
             self.run.spawn_cd = interval;
-            let sp = self.pick_wave_species(wave);
+            let sp = if wave >= 2 && roll(&mut self.seed, 5) == 0 {
+                PARTNERS + roll(&mut self.seed, (wave * 2 - 2).min((CREATURES - PARTNERS) as u32)) as usize
+            } else { self.pick_wave_species(wave) };
             if let Some((sx, sy)) = self.find_spawn_pos() {
                 self.spawn_enemy_at(sp, sx, sy, false, false, false);
             }
@@ -1943,7 +1965,9 @@ curve: 0.0,
 
     fn pick_wave_species(&mut self, wave: u32) -> usize {
         let tier = self.run.threat_tier;
-        if tier >= 2 {
+        if roll(&mut self.seed, 5) < 2 {
+            8 + roll(&mut self.seed, wave.clamp(1, 4) * 2) as usize
+        } else if tier >= 2 {
             roll(&mut self.seed, 8) as usize
         } else if wave <= 1 && tier == 0 {
             [4, 3, 2][roll(&mut self.seed, 3) as usize]
@@ -2098,6 +2122,7 @@ curve: 0.0,
                     self.run.cast_pulse = self.run.cast_pulse.max(0.45);
                 }
                 match sp {
+                    8..=15 => self.signature(sp, evo, ang, finisher, power_base, stats),
                     0 => {
                         self.run.basic_cd = (0.68 - evo as f32 * 0.05) * stats.cdr;
                         let count = 1 + stats.extra_proj + evo as i32;
@@ -3055,7 +3080,16 @@ curve: 0.0,
             if b.age >= b.max_age {
                 continue;
             }
-            if b.boomerang && b.age >= 0.48 {
+            if b.style == RETURN_BLADE && !b.enemy && b.age >= 0.48 {
+                if b.age - dt < 0.48 {
+                    b.hit_uids.clear();
+                    b.damage *= 1.35;
+                }
+                let d = (self.x - b.x).hypot(self.y - b.y);
+                if d < 0.55 { continue; }
+                b.vx = (self.x - b.x) * 13.0 / d;
+                b.vy = (self.y - b.y) * 13.0 / d;
+            } else if b.boomerang && b.age >= 0.48 {
                 let dx = self.x - b.x;
                 let dy = self.y - b.y;
                 let d = dx.hypot(dy).max(0.1);
@@ -3117,6 +3151,10 @@ curve: 0.0,
                 continue;
             }
             if b.enemy {
+                if self.run.hazards.iter().any(|h| h.kind == ICE_WALL && (b.x-h.x).hypot(b.y-h.y) <= h.radius + b.radius) {
+                    self.run.fx.push(FxEvent{kind:8,element:6,x:b.x,y:b.y,..Default::default()});
+                    continue;
+                }
                 let d = (b.x - self.x).hypot(b.y - self.y);
                 let hit_r = b.radius + PLAYER_RADIUS * 0.82;
                 if d <= hit_r {
@@ -3196,7 +3234,24 @@ curve: 0.0,
                         0.42
                     };
                     if (b.x - self.run.enemies[ei].x).hypot(b.y - self.run.enemies[ei].y) <= b.radius + er {
-                        b.hit_uids.push(self.run.enemies[ei].uid);
+                        let target = &mut self.run.enemies[ei];
+                        if target.species == MOLE && target.state == EnemyState::Windup { continue; }
+                        if target.species == MIRROR && target.state == EnemyState::Windup
+                            && b.vx*target.aim_x + b.vy*target.aim_y < 0.0 && target.burst_left > 0 {
+                            target.burst_left -= 1;
+                            b.enemy = true;
+                            b.style = 0;
+                            b.vx *= -0.55;
+                            b.vy *= -0.55;
+                            b.homing = false;
+                            b.boomerang = false;
+                            b.damage = 5.0;
+                            b.age = 0.0;
+                            b.max_age = 1.8;
+                            break;
+                        }
+                        if b.style == STAR { target.mark_t = 4.0; }
+                        b.hit_uids.push(target.uid);
                         let (ex, ey) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
                         if b.splash > 0.0 {
                             splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn, b.chill));
@@ -3231,6 +3286,9 @@ curve: 0.0,
                 }
             }
         }
+        // Shield breaks during collision may already have queued counter shots.
+        keep.append(&mut self.run.bullets);
+        keep.truncate(300);
         self.run.bullets = keep;
 
         if graze_zap {
@@ -3301,6 +3359,10 @@ curve: 0.0,
             h.age += dt;
             let progress = (h.age / h.duration.max(0.01)).clamp(0.0, 1.0);
             match h.kind {
+                FAMILIAR | ICE_WALL => {
+                    self.tick_field(&mut h,dt);
+                    if h.age < h.duration { keep.push(h); }
+                }
                 0 | 5 => {
                     // Spore Pool / Venom Bloom Vortex
                     if h.kind == 5 {
@@ -3528,6 +3590,9 @@ curve: 0.0,
         let mut player_hit = 0.0f32;
         let mut dot_hits: Vec<(usize, f32, usize)> = vec![];
 
+        let drums: Vec<_> = self.run.enemies.iter()
+            .filter(|e| e.species == DRUM && e.hp > 0.0 && e.state == EnemyState::Windup && e.freeze_t <= 0.0)
+            .map(|e| (e.x, e.y)).collect();
         let n = self.run.enemies.len();
         for i in 0..n {
             let e = &mut self.run.enemies[i];
@@ -3535,6 +3600,7 @@ curve: 0.0,
                 continue;
             }
             for tr in [
+                &mut e.mark_t,
                 &mut e.orbit_cd,
                 &mut e.touch_cd,
                 &mut e.slow_t,
@@ -3605,7 +3671,8 @@ curve: 0.0,
                 continue;
             }
 
-            let slow_mult = (if e.slow_t > 0.0 { 0.6 } else { 1.0 })
+            let rallied = e.species != DRUM && drums.iter().any(|&(x,y)| (e.x-x).hypot(e.y-y) < 4.5);
+            let slow_mult = (if rallied { 1.35 } else { 1.0 }) * (if e.slow_t > 0.0 { 0.6 } else { 1.0 })
                 * (if e.affix == 1 { 1.25 } else { 1.0 })
                 * tier_spd;
             let dx = px - e.x;
@@ -3623,10 +3690,13 @@ curve: 0.0,
                 } else {
                     1.0
                 };
-            let elem = data().species[e.species].kind;
+            let elem = creature_kind(e.species);
             let cd_rate = if e.enraged { 1.35 } else { 1.0 };
 
-            if e.boss {
+            if e.species >= PARTNERS {
+                e.tick_special(dt,(px,py),slow_mult,base_dmg,&mut new_hazards,&mut self.run.fx);
+                if e.species == MOLE && e.state == EnemyState::Windup { continue; }
+            } else if e.boss {
                 match e.state {
                     EnemyState::Chase => {
                         let spd = 2.0 * slow_mult;
@@ -3855,7 +3925,7 @@ curve: 0.0,
             } else {
                 match e.state {
                     EnemyState::Chase => {
-                        let (spd, min_pref, max_pref) = match e.species {
+                        let (spd, min_pref, max_pref) = match elem {
                             4 => (1.9, 0.0, 1.5),
                             0 => (2.8, 0.0, 3.6),
                             2 => (2.2, 1.6, 5.2),
@@ -3872,14 +3942,14 @@ curve: 0.0,
                         } else if dist < min_pref {
                             e.x -= (dx / dist) * move_s * 0.65 * dt;
                             e.y -= (dy / dist) * move_s * 0.65 * dt;
-                        } else if matches!(e.species, 1 | 3 | 5 | 6 | 7) {
+                        } else if matches!(elem, 1 | 3 | 5 | 6 | 7) {
                             let strafe = if e.uid % 2 == 0 { 1.0 } else { -1.0 };
                             e.x += (-dy / dist) * move_s * 0.45 * strafe * dt;
                             e.y += (dx / dist) * move_s * 0.45 * strafe * dt;
                         }
                         e.attack_cd -= dt;
                         if e.attack_cd <= 0.0 {
-                            match e.species {
+                            match elem {
                                 4 if dist < 2.15 => {
                                     e.state = EnemyState::Windup;
                                     e.state_t = 0.55;
@@ -4051,7 +4121,7 @@ curve: 0.0,
                     EnemyState::Windup => {
                         e.state_t -= dt;
                         if e.state_t <= 0.0 {
-                            match e.species {
+                            match elem {
                                 0 => {
                                     e.state = EnemyState::Charge;
                                     e.state_t = 0.38;
@@ -4093,14 +4163,14 @@ curve: 0.0,
                                 }
                                 3 | 5 => {
                                     let ang = e.aim_y.atan2(e.aim_x);
-                                    let cnt = if e.species == 5 {
+                                    let cnt = if elem == 5 {
                                         if e.elite { 7 } else { 5 }
                                     } else if e.elite {
                                         5
                                     } else {
                                         3
                                     };
-                                    let spd = if e.species == 5 { 6.0 } else { 5.6 };
+                                    let spd = if elem == 5 { 6.0 } else { 5.6 };
                                     for k in 0..cnt {
                                         let off = (k as f32 - (cnt - 1) as f32 * 0.5) * 0.2;
                                         let a = ang + off;
@@ -4139,7 +4209,7 @@ curve: 0.0,
                                         10
                                     } else if e.elite {
                                         8
-                                    } else if e.species == 6 {
+                                    } else if elem == 6 {
                                         4
                                     } else {
                                         6
@@ -4324,10 +4394,12 @@ curve: 0.0,
         if ei >= self.run.enemies.len() || self.run.enemies[ei].hp <= 0.0 {
             return;
         }
+        let victim = &self.run.enemies[ei];
+        if victim.species == MOLE && victim.state == EnemyState::Windup { return; }
         let stats = self.stats();
         let (def_kind, is_broken, is_weak, is_boss_or_elite, is_burn_dot) = {
             let e = &self.run.enemies[ei];
-            let dk = data().species[e.species].kind;
+            let dk = creature_kind(e.species);
             let weak = (e.weak_mask & (1u8 << elem.min(7))) != 0;
             (dk, e.break_t > 0.0, weak, e.boss || e.mini_boss || e.elite, is_dot && elem == 0)
         };
@@ -4576,9 +4648,16 @@ curve: 0.0,
         }
         let stats = self.stats();
         let mut after_armor = (raw * stats.dmg_taken_mult).max(1.0);
+        if self.team[self.active].id == 9 {
+            self.run.pressure = (self.run.pressure + after_armor * 0.4).min(18.0);
+            after_armor *= 0.75;
+        }
         if self.run.shield_hp > 0.0 {
             let absorbed = self.run.shield_hp.min(after_armor);
             self.run.shield_hp -= absorbed;
+            if self.run.shield_hp <= 0.0 && self.team[self.active].id == 12 {
+                self.shatter_armor(&stats);
+            }
             after_armor -= absorbed;
             if after_armor <= 0.01 {
                 self.run.invuln = 0.35;
@@ -4682,6 +4761,7 @@ curve: 0.0,
         let mut alive = vec![];
         let mut drops = vec![];
         let mut boss_killed = false;
+        let mut splits = vec![];
         let enemies = std::mem::take(&mut self.run.enemies);
         for e in enemies {
             if e.hp > 0.0 {
@@ -4691,6 +4771,8 @@ curve: 0.0,
             if e.treasure && e.state_t <= 0.0 {
                 continue;
             }
+            if active_sp == 11 && self.team[self.active].evo >= 1 { self.run.dash_cd = 0.0; }
+            if e.species == SLIME && !e.fragment { splits.push((e.x,e.y)); }
             self.run.kills += 1;
             self.total_kills += 1;
             self.seen[e.species] = self.seen[e.species].max(1);
@@ -4746,7 +4828,7 @@ curve: 0.0,
             };
             drops.push((0u8, xp_val, e.x, e.y, xp_tier));
 
-            let unlocked = self.meta.roster[e.species].unlocked;
+            let unlocked = self.meta.roster.get(e.species).is_some_and(|r| r.unlocked);
             let egg_chance = if e.boss {
                 1.0
             } else if e.treasure {
@@ -4762,7 +4844,7 @@ curve: 0.0,
             } else {
                 (if !unlocked { 0.22 } else { 0.12 }) * tier_egg + stats.egg_bonus
             };
-            if randf(&mut self.seed) < egg_chance {
+            if e.species < PARTNERS && randf(&mut self.seed) < egg_chance {
                 drops.push((
                     1,
                     e.species as u32,
@@ -4788,7 +4870,7 @@ curve: 0.0,
             self.run.fx.push(FxEvent {
                 kind: 14, // Enemy disintegration
                 value: if e.boss { 1.0 } else { 0.0 },
-                element: data().species[e.species].kind,
+                element: creature_kind(e.species),
                 x: e.x,
                 y: e.y,
                 radius: if e.boss { 2.2 } else { 0.75 },
@@ -4796,6 +4878,16 @@ curve: 0.0,
             });
         }
         self.run.enemies = alive;
+        for (x,y) in splits {
+            for dx in [-0.48,0.48] {
+                if self.run.enemies.len() >= 60 { break; }
+                self.spawn_enemy_at(SLIME,x+dx,y,false,false,false);
+                let child=self.run.enemies.last_mut().unwrap();
+                child.fragment=true;
+                child.max_hp *= 0.35;
+                child.hp=child.max_hp;
+            }
+        }
         for (kind, value, x, y, tier) in drops {
             self.spawn_drop(kind, value, x, y, tier);
         }
@@ -4805,7 +4897,7 @@ curve: 0.0,
             self.run.next_boss_time = self.run.elapsed + 110.0;
             // Award +1 Evolution Core to every spirit in current squad
             for &sp in &self.meta.squad {
-                if sp < 8 {
+                if sp < PARTNERS {
                     self.meta.roster[sp].cores += 1;
                     self.run.earned_cores[sp] += 1;
                 }
@@ -4868,7 +4960,8 @@ curve: 0.0,
                     }
                     1 => {
                         // Eggs stored in Meta Incubator (NOT auto-hatched mid-run!)
-                        let sp = (d.value as usize).min(7);
+                        let sp = d.value as usize;
+                        if sp >= PARTNERS { continue; }
                         self.meta.eggs[sp] += 1;
                         self.run.collected_eggs[sp] += 1;
                         self.run.run_xp += 15;

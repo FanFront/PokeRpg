@@ -89,12 +89,12 @@ export function actor(id: string, face = 0, walk = 0) {
 const spriteCache = new Map<string, HTMLImageElement>();
 const SHINY_HUE_SHIFT = [195, 145, -85, 240, 160, -115, 85, 155];
 
-/** Preload all 24 HD-2D 48×48 spirit PNGs from /sprites/s{sp}_e{evo}.png. */
+/** Preload all HD-2D 48×48 spirit PNGs from /sprites/s{sp}_e{evo}.png. */
 export async function preloadSprites(): Promise<void> {
   if (typeof Image === "undefined") return;
   const tasks: Promise<void>[] = [];
-  for (let sp = 0; sp < db.species.length; sp++) {
-    for (let evo = 0; evo < 3; evo++) {
+  for (let sp = 0; sp < db.species.length + db.foes.length; sp++) {
+    for (let evo = 0; evo < (sp < db.species.length ? 3 : 1); evo++) {
       const key = `${sp}_${evo}`;
       if (spriteCache.has(key)) continue;
       tasks.push(
@@ -157,8 +157,8 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
 }
 
 export function spirit(i: number, flip = false, evo = 0, shiny = false) {
-  const sp = Math.min(db.species.length - 1, Math.max(0, i));
-  const stage = Math.min(2, Math.max(0, evo));
+  const sp = Math.min(db.species.length + db.foes.length - 1, Math.max(0, i));
+  const stage = sp >= db.species.length ? 0 : Math.min(2, Math.max(0, evo));
   const { canvas, rect: r, oval: o } = paint(48, 48);
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingEnabled = false;

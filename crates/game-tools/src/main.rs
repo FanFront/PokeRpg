@@ -2,7 +2,9 @@ use game_core::*;
 
 fn main() {
     let db = data();
-    assert_eq!(db.species.len(), 8);
+    assert_eq!(db.species.len(), PARTNERS);
+    assert_eq!(db.foes.len() + PARTNERS, CREATURES);
+    assert!(db.foes.iter().all(|f| f.kind < db.types.len()));
     assert_eq!(db.active_skills.len(), 12);
     assert_eq!(db.passive_skills.len(), 8);
     assert_eq!(db.meta_upgrades.len(), 8);
@@ -47,7 +49,7 @@ fn main() {
         }
     }
     println!(
-        "Verified {} maps, {} spirits (24 evos), {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
+        "Verified {} maps, {} spirits (48 forms, 6 hostile species), {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
         db.maps.len(),
         db.species.len(),
         db.active_skills.len(),
@@ -58,6 +60,37 @@ fn main() {
         db.threat_tiers.len()
     );
 
+    if std::env::args().nth(1).as_deref() == Some("roster") {
+        for id in 8..PARTNERS {
+            let mut kills = 0;
+            let mut defeats = 0;
+            let mut peak = 0;
+            for seed in 0..64 {
+                let mut g = Game { seed, ..Default::default() };
+                g.act(Command::Choose(0));
+                g.meta.eggs[id] = 1;
+                g.hatch_egg(id);
+                g.set_lead(id);
+                g.enter_wild();
+                g.run.elapsed = (seed % 4) as f32 * 40.0;
+                g.run.resonance = 100.0;
+                for step in 0..400 {
+                    let a = step as f32 * 0.085;
+                    g.tick(0.05, a.cos(), a.sin(), step % 47 == 0);
+                    if matches!(g.run.status, RunStatus::LevelUp | RunStatus::RelicDraft) {
+                        g.act(Command::PickUpgrade(0));
+                    }
+                    if g.run.resonance >= 100.0 { g.act(Command::Ultimate); }
+                    peak = peak.max(g.run.bullets.len());
+                    assert!(g.x.is_finite() && g.y.is_finite() && peak <= 300);
+                    assert!(g.run.enemies.iter().all(|e| e.species < CREATURES && e.x.is_finite() && e.y.is_finite()));
+                    if g.run.status == RunStatus::Defeat { defeats += 1; break; }
+                }
+                kills += g.run.kills;
+            }
+            println!("{} 64 runs, kills {kills}, defeats {defeats}, peak projectiles {peak}", db.species[id].name);
+        }
+    }
     if std::env::args().nth(1).as_deref() == Some("simulate") {
         let count = std::env::args()
             .nth(2)

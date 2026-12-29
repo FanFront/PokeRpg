@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import * as T from "three";
@@ -17,6 +18,7 @@ try {
   for (const text of [
     ...db.types,
     ...db.quests,
+    ...db.foes.flatMap((f) => [f.name, f.note]),
     ...db.species.flatMap((s) => [
       s.name,
       s.note,
@@ -80,6 +82,19 @@ try {
   ]) {
     assert.notEqual(t(text), text, `Missing Chinese translation for: ${text}`);
   }
+  assert.equal(db.species.length, 16);
+  assert.equal(db.foes.length, 6);
+  const sprites = new Set();
+  for (let id = 0; id < db.species.length + db.foes.length; id++) {
+    for (let stage = 0; stage < (id < db.species.length ? 3 : 1); stage++) {
+      const png = readFileSync(`apps/web/public/sprites/s${id}_e${stage}.png`);
+      assert.equal(png.readUInt32BE(16), 48);
+      assert.equal(png.readUInt32BE(20), 48);
+      assert.equal(png[25], 6, "Expected an RGBA sprite");
+      sprites.add(png.toString("base64"));
+    }
+  }
+  assert.equal(sprites.size, 54);
   assert.equal(db.active_skills.length, 12);
   assert.equal(db.relics.length, 14);
   assert.equal(db.synergies.length, 6);
@@ -109,6 +124,8 @@ try {
     7, 3, 7, 4, 5.5, 0.4, 5.5, // Player Volt Turret
     8, 6, 6, 9, 1.5, 0.5, 1.5, // Enemy Mortar / Frost-Mine
     9, 7, 5, 8, 2.2, 0.5, 2.2, // Elemental Shrine
+    10, 2, 3, 5, 5.5, 0.5, 5.5, // Mushroom familiar
+    11, 6, 7, 4, 1.2, 0.1, 1.2, // Ice wall
   ]);
   const fx = new Float32Array([
     9, 0, 7, 6, 0, 0, 3, 42,
@@ -216,7 +233,7 @@ try {
   assert.equal(damagePopups, 1);
   assert.equal(reactionPopups, 10);
   assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
-  console.log("Chinese data coverage (12 skills, 14 relics, 6 synergies, 8 spirits, 24 evos, meta, reactions) and effects test passed");
+  console.log("Chinese data coverage (12 skills, 14 relics, 6 synergies, 16 spirits, 48 forms, 6 enemy types, meta, reactions) and effects test passed");
 } finally {
   await vite.close();
 }
