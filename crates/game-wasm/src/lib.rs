@@ -81,7 +81,10 @@ impl Engine {
                 | (if e.burn_t > 0.0 { 16 } else { 0 })
                 | (if e.poison_t > 0.0 { 32 } else { 0 })
                 | (if e.shock_t > 0.0 { 64 } else { 0 })
-                | (if e.wet_t > 0.0 { 128 } else { 0 });
+                | (if e.wet_t > 0.0 { 128 } else { 0 })
+                | (if e.mark_t > 0.0 { 256 } else { 0 })
+                | (if e.fragment { 512 } else { 0 })
+                | (if e.swarm { 1024 } else { 0 });
             let state = match e.state {
                 EnemyState::Chase => 0.0,
                 EnemyState::Windup => 1.0,

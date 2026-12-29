@@ -55,6 +55,8 @@ try {
   await tap("编队与进化");
   await p.locator(".roster-grid .roster-card").first().waitFor();
   await p.locator(".roster-card .evo-chain").first().waitFor();
+  await p.locator(".mastery summary").first().click();
+  assert.equal(await p.locator(".mastery[open] strong").count(), 3);
   await shot("sanctuary");
   await tap("永久强化");
   await p.locator(".upgrade-list .upgrade-row").first().waitFor();
@@ -78,6 +80,7 @@ try {
   await p.keyboard.down("w");
   await p.waitForTimeout(800);
   await p.keyboard.up("w");
+  await p.locator(".wild-radar").waitFor();
   await shot("wild");
   console.log("Run HUD:", await p.locator(".survivor-top").innerText());
 

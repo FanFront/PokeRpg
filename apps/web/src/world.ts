@@ -36,7 +36,7 @@ for(int i=0;i<10;i++){float t=float(i)*2.4;c+=texture2D(tDiffuse,u+k*.00055*floa
 gl_FragColor=c/11.*(1.07-.58*dot(u-.5,u-.5));}`,
 });
 
-const ENEMY_POOL = 64;
+const ENEMY_POOL = 144;
 const DROP_POOL = 180;
 
 export interface OverlayEnemy {
@@ -300,6 +300,26 @@ export function world(
     return { sprite, spriteMat, shadow, ring, ringMat, hpBg, hpFill, hpFillMat };
   });
 
+  // Non-interactive silhouettes use a separate pool, without target rings or HP bars.
+  const echoes = Array.from({ length: 16 }, () => {
+    const mesh = new T.Mesh(plane, new T.MeshBasicMaterial({
+      transparent: true, depthWrite: false, opacity: 0.58, color: 0xb98aff,
+      map: spiritMat(20, false).map,
+    }));
+    mesh.rotation.x = -0.28;
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  });
+  const familiars = Array.from({ length: 12 }, () => {
+    const mesh = new T.Mesh(plane, spiritMat(10, false));
+    mesh.rotation.x = -0.28;
+    mesh.scale.setScalar(0.76);
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  });
+
   // Drop sprite pool
   const dropRingGeo = new T.RingGeometry(0.28, 0.37, 16);
   const dropPool = Array.from({ length: DROP_POOL }, () => {
@@ -391,7 +411,7 @@ export function world(
       d: number,
       a = 0,
     ) {
-      const k = (d ? "b" : "p") + key;
+      const k = (d ? "b" : "p") + key + (map === 2 ? `:${Math.floor(x/20)},${Math.floor(z/20)}` : "");
       if (!batches.has(k)) batches.set(k, []);
       const m = new T.Matrix4().makeRotationX(a);
       m.scale(new T.Vector3(w, h, d || 1));
@@ -540,7 +560,7 @@ export function world(
         }
       }
     for (const [k, list] of batches) {
-      const name = k.slice(1);
+      const name = k.slice(1).split(":")[0];
       const m = new T.InstancedMesh(
         k[0] === "b" ? box : plane,
         name === "water" ? water : mat(name),
@@ -854,11 +874,20 @@ export function world(
       return { sx, sy, onScreen };
     };
 
+    let echoCount = 0;
+    let familiarCount = 0;
+    for (let j = 0; j < bufs.hazards.length && familiarCount < familiars.length; j += 7) {
+      if (bufs.hazards[j] !== 10) continue;
+      const pet = familiars[familiarCount++];
+      pet.position.set(bufs.hazards[j+2], 0.45 + 0.06 * Math.sin(t * 0.009 + j), bufs.hazards[j+3]);
+      pet.visible = true;
+    }
+    for (; familiarCount < familiars.length; familiarCount++) familiars[familiarCount].visible = false;
     const enemies = bufs.enemies;
     let ei = 0;
     for (let i = 0; i + 14 < enemies.length && ei < ENEMY_POOL; i += 15) {
       const uid = Math.floor(enemies[i]);
-      const sp = Math.min(7, Math.max(0, Math.floor(enemies[i + 1])));
+      const sp = Math.floor(enemies[i + 1]);
       const ex = enemies[i + 2];
       const ez = enemies[i + 3];
       const hpRatio = enemies[i + 4];
@@ -879,9 +908,11 @@ export function world(
       const poisoned = (flags & 32) !== 0;
       const shocked = (flags & 64) !== 0;
       const wet = (flags & 128) !== 0;
-      const sc = boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
+      const swarm = (flags & 1024) !== 0;
+      const sc = swarm ? 0.92 : (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
 
       const slot = enemyPool[ei++];
+      slot.sprite.castShadow = !swarm;
       const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0, treasure);
       if (slot.spriteMat.map !== texMat.map) {
         slot.spriteMat.map = texMat.map;
@@ -910,7 +941,17 @@ export function world(
               ? 0.82
               : 1 - Math.sin(t * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
 
-      slot.sprite.visible = true;
+      const buried = sp === 16 && windup;
+      if (sp === 20 && windup) {
+        for (const side of [-1, 1]) {
+          if (echoCount >= echoes.length) break;
+          const echo = echoes[echoCount++];
+          echo.visible = true;
+          echo.position.set(ex + side * 1.25, 0.72, ez + Math.sin(t * 0.01) * 0.5);
+          echo.scale.set(side * sc, sc, 1);
+        }
+      }
+      slot.sprite.visible = !buried;
       slot.sprite.scale.set(sc * squashX, sc * squashY, 1);
       slot.sprite.rotation.z = broken
         ? Math.sin(t * 0.02 + i) * 0.14
@@ -956,7 +997,7 @@ export function world(
       slot.shadow.position.set(ex, 0.025, ez + 0.08);
       slot.shadow.scale.setScalar(sc * 0.9);
 
-      slot.ring.visible = true;
+      slot.ring.visible = !swarm;
       slot.ring.position.set(ex, 0.032, ez);
       slot.ring.scale.setScalar(
         treasure
@@ -984,7 +1025,22 @@ export function world(
                       : 0xff475e,
       );
 
-      const showHp = (hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
+      if (buried) slot.ring.visible = slot.shadow.visible = false;
+      if ((flags & 256) !== 0) {
+        slot.ringMat.color.set(0xffd337);
+        slot.ringMat.opacity = 1;
+        if (emitStatus) fxDirector.emitAmbient(ex, ez, 7);
+      }
+      if (windup && sp === 17) {
+        slot.ringMat.color.set(0x6dffff);
+        slot.ring.position.set(ex + enemies[i+10]*0.45, 0.06, ez + enemies[i+11]*0.45);
+      }
+      if (windup && sp === 18) {
+        slot.ringMat.color.set(0x94ff74);
+        slot.ring.scale.setScalar(2 + 8 * ((t % 620) / 620));
+        slot.ringMat.opacity = 0.25;
+      }
+      const showHp = !swarm && !buried && (sp === 20 || hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
       slot.hpBg.visible = slot.hpFill.visible = showHp;
       if (showHp) {
         const hy = sc * 1.08 + 0.14;
@@ -1030,6 +1086,7 @@ export function world(
         }
       }
     }
+    for (; echoCount < echoes.length; echoCount++) echoes[echoCount].visible = false;
     for (; ei < ENEMY_POOL; ei++) {
       const s = enemyPool[ei];
       s.sprite.visible = s.shadow.visible = s.ring.visible = s.hpBg.visible = s.hpFill.visible = false;
@@ -1150,7 +1207,7 @@ export function world(
       titleCam ? 0.8 : 0.55,
       camZ - (map === 1 ? 0 : wild ? 0.5 : 1.0),
     );
-    const dist = map === 1 ? 12 : wild ? 19.2 : 16.5;
+    const dist = map === 1 ? 12 : wild ? (cam.aspect < 1 ? 27 : 23.5) : 16.5;
     cam.position
       .copy(focus)
       .add(

@@ -2327,3 +2327,22 @@ nav button,
   }
 }
 
+
+.mastery-tip, .mastery small { font: 12px/1.5 system-ui; color: #c6dbdd; }
+.mastery { padding: 6px; background: #07182188; border-radius: 6px; font-size: 12px; }
+.mastery summary { color: var(--gold); cursor: pointer; padding: 4px 0; }
+.mastery > div { border-top: 1px solid #ffffff26; margin-top: 6px; padding-top: 6px; }
+.mastery small { display: block; margin: 4px 0; }
+.mastery b { color: #76e4c4; margin-left: 8px; }
+.mastery button { font-size: 11px; padding: 6px; margin-left: 3px; }
+.wild-radar {
+  inset: 78px var(--gap) auto auto;
+  width: clamp(90px, 14vw, 148px);
+  height: auto;
+  border: 1px solid #e4c98ca1;
+  border-radius: 6px;
+  pointer-events: none;
+  image-rendering: pixelated;
+  opacity: .9;
+}
+@media (max-height: 460px) { .wild-radar { top: 58px; width: 78px; } }

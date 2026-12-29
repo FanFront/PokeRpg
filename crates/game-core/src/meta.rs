@@ -7,6 +7,14 @@ pub struct SpeciesRecord {
     pub stars: u8,
     pub cores: u32,
     pub kills: u32,
+    #[serde(default)]
+    pub star_progress: u32,
+    #[serde(default)]
+    pub practice: u32,
+    #[serde(default)]
+    pub paths: [u8; 3],
+    #[serde(default)]
+    pub equipped: usize,
 }
 
 impl Default for SpeciesRecord {
@@ -17,6 +25,10 @@ impl Default for SpeciesRecord {
             stars: 1,
             cores: 0,
             kills: 0,
+            star_progress: 0,
+            practice: 0,
+            paths: [0; 3],
+            equipped: 0,
         }
     }
 }
@@ -25,8 +37,8 @@ impl Default for SpeciesRecord {
 pub struct MetaState {
     pub shards: u32,
     pub total_shards_earned: u32,
-    pub eggs: [u32; 8],
-    pub roster: [SpeciesRecord; 8],
+    pub eggs: [u32; PARTNERS],
+    pub roster: [SpeciesRecord; PARTNERS],
     pub squad: Vec<usize>,
     pub upgrades: [u8; 8],
     pub threat_unlocked: u8,
@@ -40,8 +52,8 @@ impl Default for MetaState {
         Self {
             shards: 0,
             total_shards_earned: 0,
-            eggs: [0; 8],
-            roster: [SpeciesRecord::default(); 8],
+            eggs: [0; PARTNERS],
+            roster: [SpeciesRecord::default(); PARTNERS],
             squad: vec![],
             upgrades: [0; 8],
             threat_unlocked: 0,
@@ -56,8 +68,8 @@ impl Default for MetaState {
 pub struct MetaSnapshot {
     pub shards: u32,
     pub total_shards_earned: u32,
-    pub eggs: [u32; 8],
-    pub roster: [SpeciesRecord; 8],
+    pub eggs: [u32; PARTNERS],
+    pub roster: [SpeciesRecord; PARTNERS],
     pub squad: Vec<usize>,
     pub max_squad: usize,
     pub upgrades: [u8; 8],
@@ -75,14 +87,33 @@ pub fn meta_upgrade_cost(id: usize, lv: u8) -> u32 {
 }
 
 pub fn evo_cost(current_evo: u8) -> Option<(u32, u32)> {
-    match current_evo {
-        0 => Some((2, 60)),
-        1 => Some((4, 150)),
-        _ => None,
-    }
+    data().progression.evolution.get(current_evo as usize).copied()
 }
 
 impl Game {
+    pub fn specialize(&mut self, sp: usize, path: usize, train: bool) -> Vec<String> {
+        if self.map == 2 || sp >= PARTNERS || path >= 3 { return vec![]; }
+        let rec = &mut self.meta.roster[sp];
+        if !rec.unlocked { return vec![]; }
+        if train {
+            let Some(&(points, cost)) = data().progression.training.get(rec.paths[path] as usize)
+                else { return vec![]; };
+            if rec.practice < points || self.meta.shards < cost { return vec![]; }
+            rec.practice -= points;
+            self.meta.shards -= cost;
+            rec.paths[path] += 1;
+        }
+        if rec.paths[path] > 0 { rec.equipped = path; }
+        vec![]
+    }
+
+    pub(crate) fn path_rank(&self, path: usize) -> u8 {
+        self.active_mon().map_or(0, |m| {
+            let rec = &self.meta.roster[m.id];
+            if rec.equipped == path { rec.paths[path] } else { 0 }
+        })
+    }
+
     pub fn max_squad_slots(&self) -> usize {
         (3 + self.meta.upgrades[5] as usize).min(5)
     }
@@ -105,7 +136,7 @@ impl Game {
 
     pub fn sync_team_from_squad(&mut self) {
         let max_slots = self.max_squad_slots();
-        self.meta.squad.retain(|&sp| sp < 8 && self.meta.roster[sp].unlocked);
+        self.meta.squad.retain(|&sp| sp < PARTNERS && self.meta.roster[sp].unlocked);
         let mut dedup = vec![];
         for &sp in &self.meta.squad {
             if !dedup.contains(&sp) && dedup.len() < max_slots {
@@ -144,7 +175,7 @@ impl Game {
     }
 
     pub fn hatch_egg(&mut self, sp: usize) -> Vec<String> {
-        if sp >= 8 || self.meta.eggs[sp] == 0 {
+        if sp >= PARTNERS || self.meta.eggs[sp] == 0 {
             return vec![];
         }
         self.meta.eggs[sp] -= 1;
@@ -166,20 +197,26 @@ impl Game {
             vec![format!("Hatched {name}! New spirit unlocked!")]
         } else {
             rec.cores += 1;
-            rec.stars = (rec.stars + 1).min(5);
-            self.meta.shards += 15;
-            self.meta.total_shards_earned += 15;
+            if rec.stars < 5 {
+                rec.star_progress += 1;
+                if rec.star_progress >= data().progression.star_copies[rec.stars as usize - 1] {
+                    rec.stars += 1;
+                    rec.star_progress = 0;
+                }
+            }
+            self.meta.shards += 5;
+            self.meta.total_shards_earned += 5;
             if self.map != 2 {
                 self.sync_team_from_squad();
             }
-            vec![format!("{name} egg hatched! +1 Core · +15 Shards")]
+            vec![format!("{name} egg hatched! +1 Core · +5 Shards")]
         }
     }
 
     pub fn hatch_all_eggs(&mut self) -> Vec<String> {
         let mut unlocked_n = 0u32;
         let mut dup_n = 0u32;
-        for sp in 0..8 {
+        for sp in 0..PARTNERS {
             while self.meta.eggs[sp] > 0 {
                 let was_unlocked = self.meta.roster[sp].unlocked;
                 self.hatch_egg(sp);
@@ -195,12 +232,12 @@ impl Game {
         }
         vec![format!(
             "Hatched {unlocked_n} new · {dup_n} bonus (+{} Shards)",
-            dup_n * 15
+            dup_n * 5
         )]
     }
 
     pub fn evolve_spirit(&mut self, sp: usize) -> Vec<String> {
-        if sp >= 8 || !self.meta.roster[sp].unlocked {
+        if sp >= PARTNERS || !self.meta.roster[sp].unlocked {
             return vec![];
         }
         let evo = self.meta.roster[sp].evo;
@@ -267,7 +304,7 @@ impl Game {
     }
 
     pub fn toggle_squad(&mut self, sp: usize) -> Vec<String> {
-        if sp >= 8 || !self.meta.roster[sp].unlocked || self.map == 2 {
+        if sp >= PARTNERS || !self.meta.roster[sp].unlocked || self.map == 2 {
             return vec![];
         }
         if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {
@@ -286,7 +323,7 @@ impl Game {
     }
 
     pub fn set_lead(&mut self, sp: usize) -> Vec<String> {
-        if sp >= 8 || !self.meta.roster[sp].unlocked || self.map == 2 {
+        if sp >= PARTNERS || !self.meta.roster[sp].unlocked || self.map == 2 {
             return vec![];
         }
         if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {

@@ -70,6 +70,10 @@ interface SpeciesRecord {
   evo: number;
   stars: number;
   cores: number;
+  star_progress: number;
+  practice: number;
+  paths: number[];
+  equipped: number;
   kills: number;
 }
 
@@ -130,6 +134,7 @@ interface HudSnapshot {
   eggs_hatched: number;
   near_npc: string | null;
   status: "Exploring" | "Fighting" | "LevelUp" | "RelicDraft" | "Victory" | "Defeat";
+  mob_count: number;
   elapsed: number;
   wave: number;
   kills: number;
@@ -217,11 +222,11 @@ function setTouchMode(next: TouchMode) {
 }
 applyTouchModeClass();
 
-// Pre-baked egg icons & lazy portrait cache: 8 species × 3 evo stages × normal/shiny
+// Pre-baked egg icons & lazy portrait cache: playable species × 3 evo stages × normal/shiny
 const portraitCache = new Map<string, string>();
 const eggIcons = db.species.map((_, sp) => eggArt(sp).toDataURL());
 const portrait = (sp: number, evo = 0, shiny = false) => {
-  const s = Math.min(7, Math.max(0, sp));
+  const s = Math.min(db.species.length + db.foes.length - 1, Math.max(0, sp));
   const e = Math.min(2, Math.max(0, evo));
   const k = `${s}_${e}_${shiny ? 1 : 0}`;
   let url = portraitCache.get(k);
@@ -300,6 +305,46 @@ function tickPopups(dt: number) {
   }
 }
 
+// Cache static terrain. Only the moving markers need refreshing with the HUD.
+let radarBase: HTMLCanvasElement | undefined;
+function updateRadar({ player, enemies }: FrameBuffers) {
+  const canvas = document.querySelector<HTMLCanvasElement>(".wild-radar");
+  const ctx = canvas?.getContext("2d");
+  if (!ctx || !canvas) return;
+  if (!radarBase) {
+    radarBase = document.createElement("canvas");
+    radarBase.width = canvas.width;
+    radarBase.height = canvas.height;
+    const base = radarBase.getContext("2d")!;
+    db.maps[2].rows.forEach((row, y) =>
+      [...row].forEach((tile, x) => {
+        base.fillStyle =
+          tile === "~"
+            ? "#305c87"
+            : tile === "T"
+              ? "#092632"
+              : tile === "="
+                ? "#967448"
+                : "#29524b";
+        base.fillRect(x * 2, y * 2, 2, 2);
+      }),
+    );
+  }
+  ctx.drawImage(radarBase, 0, 0);
+  const mark = (x: number, y: number, size: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x * 2 + 1 - size / 2), Math.round(y * 2 + 1 - size / 2), size, size);
+  };
+  for (let i = 0; i < enemies.length; i += 15) {
+    const rare = enemies[i + 5] & 3;
+    mark(enemies[i + 2], enemies[i + 3], rare ? 7 : 3, rare ? "#ff9438" : "#ff525e");
+  }
+  if (hud.shrine) mark(hud.shrine[0], hud.shrine[1], 8, "#91f9ff");
+  if (hud.treasure_pos) mark(hud.treasure_pos[0], hud.treasure_pos[1], 8, "#ffe359");
+  mark(player[0], player[1], 11, "#102332");
+  mark(player[0], player[1], 7, "#ffffff");
+}
+
 function getBuffers(): FrameBuffers {
   const mem = wasm.memory.buffer;
   return {
@@ -354,7 +399,7 @@ const formatTime = (sec: number) => {
 
 const totalEggs = (m: MetaSnapshot) => m.eggs.reduce((a, b) => a + b, 0);
 const evoCost = (evo: number): [number, number] | null =>
-  evo === 0 ? [2, 60] : evo === 1 ? [4, 150] : null;
+  (db.progression.evolution[evo] as [number,number] | undefined) ?? null;
 const upgradeCost = (id: number, lv: number) =>
   db.meta_upgrades[id].base_cost + db.meta_upgrades[id].cost_step * lv;
 
@@ -461,6 +506,7 @@ function send(c: Command) {
     render();
   }
   if (
+    (typeof c === "object" && ("Train" in c || "EquipPath" in c)) ||
     before.map !== hud.map ||
     before.team.length !== hud.team.length ||
     before.meta.shards !== hud.meta.shards ||
@@ -607,6 +653,7 @@ const view = world(
         pal.vibrate();
       }
       hud = readHud();
+      if (hud.map === 2) updateRadar(bufs);
       // Trigger boss arrival banner
       const curBossSp = hud.boss ? hud.boss.species : -1;
       if (hud.map === 2 && curBossSp >= 0 && curBossSp !== lastBossSp) {
@@ -691,6 +738,72 @@ function spiritCard(m: TeamView) {
   );
 }
 
+function Mastery({ sp, rec }: { sp: number; rec: SpeciesRecord }) {
+  const cn = language === "zh-CN";
+  const names = cn ? ["震爆", "御风", "接力"] : ["Echo", "Guard", "Relay"];
+  const next = db.progression.star_copies[rec.stars - 1];
+  const equipped = rec.paths[rec.equipped];
+  return (
+    <details className="mastery">
+      <summary>
+        {cn ? "专精" : "Mastery"} · {rec.practice} {cn ? "修习点" : "PT"}{" "}
+        {equipped > 0 && " · " + names[rec.equipped] + " " + equipped}
+      </summary>
+      {next && (
+        <small>
+          {cn ? "升星所需重复孵化" : "Duplicates to next star"} {rec.star_progress}/{next}
+        </small>
+      )}
+      {rec.paths.map((rank, path) => {
+        const cost = db.progression.training[rank];
+        const selected = !!rank && rec.equipped === path;
+        const level = Math.min(rank + 1, 5);
+        const effect = cn
+          ? [
+              `每第三击引爆，造成 ${25 + 15 * level}% 范围伤害`,
+              `闪避获得 ${1 + level} 护盾，最多叠三次`,
+              `切入时恢复 ${3 * level} 共鸣，冷却 3.5 秒`,
+            ]
+          : [
+              `Every third hit blasts for ${25 + 15 * level}% power`,
+              `Dash grants ${1 + level} shield, stacks 3 times`,
+              `Gain ${3 * level} resonance on entry every 3.5s`,
+            ];
+        return (
+          <div key={path}>
+            <strong>
+              {names[path]} {rank}/5
+            </strong>
+            {selected ? (
+              <b>✓ {cn ? "生效中" : "Active"}</b>
+            ) : (
+              rank > 0 && (
+                <button disabled={hud.map === 2} onClick={() => send({ EquipPath: { sp, path } })}>
+                  {cn ? "启用" : "Equip"}
+                </button>
+              )
+            )}
+            <small>
+              {cost && (cn ? "下一级 · " : "Next · ")}
+              {effect[path]}
+            </small>
+            {cost && (
+              <button
+                disabled={hud.map === 2 || rec.practice < cost[0] || hud.meta.shards < cost[1]}
+                onClick={() => send({ Train: { sp, path } })}
+              >
+                {cn
+                  ? `研习并启用 · ${cost[0]} 点 + ${cost[1]} 晶尘`
+                  : `Train & equip · ${cost[0]} PT + ${cost[1]} shards`}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
 function SanctuaryContent() {
   const meta = hud.meta;
   const eggsSum = totalEggs(meta);
@@ -769,7 +882,7 @@ function SanctuaryContent() {
                         </strong>
                         <small>
                           {unlocked
-                            ? `+1 ${t("Cores")} · +15 ${t("Shards")}`
+                            ? `+1 ${t("Cores")} · +5 ${t("Shards")}`
                             : t("NEW")}
                         </small>
                       </div>
@@ -814,6 +927,7 @@ function SanctuaryContent() {
               })}
             </div>
           )}
+          <p className="mastery-tip">{language==="zh-CN" ? "前 12 波每撑过 40 秒，队中每只精灵获得 1 修习点。三系均可研习，每次仅一系生效，回村免费切换。" : "Each deployed spirit earns 1 point per completed wave for 12 waves. Learn all three paths and equip one at a time. Switch freely in town."}</p>
           <div className="roster-grid">
             {db.species.map((sp, i) => {
               const rec = meta.roster[i];
@@ -895,6 +1009,7 @@ function SanctuaryContent() {
                       )}
                     </div>
                   </div>
+                  {rec.unlocked && <Mastery sp={i} rec={rec} />}
                   {rec.unlocked && (
                     <div className="roster-actions">
                       <button
@@ -1235,7 +1350,7 @@ function panelContent() {
     );
   }
   const choose = panel.startsWith("Choose");
-  return db.species.slice(0, choose ? 3 : 8).map((s, i) => (
+  return (choose ? db.species.slice(0, 3) : [...db.species, ...db.foes]).map((s, i) => (
     <button
       className="wide"
       key={i}
@@ -1382,6 +1497,7 @@ function WildHud() {
           <strong>{bossBannerName}</strong>
         </div>
       )}
+      <canvas className="wild-radar" width={db.maps[2].rows[0].length*2} height={db.maps[2].rows.length*2} aria-label={language==="zh-CN"?"野外地图":"Wild map"}/>
       <div className="survivor-top">
         <div className="xp-wrap">
           <span className="lv-pill">Lv.{hud.run_level}</span>
@@ -1396,6 +1512,9 @@ function WildHud() {
           <span className="pill">{formatTime(hud.elapsed)}</span>
           <span className="pill">
             {t("Wave")} {hud.wave}
+          </span>
+          <span className="pill">
+            {language==="zh-CN" ? (hud.elapsed%40>=30 ? "狂潮" : "在场") : (hud.elapsed%40>=30 ? "Surge" : "Foes")} {hud.mob_count}
           </span>
           <span className="pill">
             {t("Kills")} {hud.kills}

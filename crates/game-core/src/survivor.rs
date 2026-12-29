@@ -1,4 +1,7 @@
 use super::*;
+mod roster;
+mod horde;
+use roster::*;
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, Default)]
@@ -100,9 +103,15 @@ pub struct Enemy {
     pub shield_icd: f32,
     #[serde(default)]
     pub treasure: bool,
+    #[serde(default)]
+    pub mark_t: f32,
+    #[serde(default)]
+    pub fragment: bool,
+    #[serde(default)]
+    pub swarm: bool,
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Bullet {
     pub uid: u32,
     pub enemy: bool,
@@ -133,7 +142,7 @@ pub struct Bullet {
     pub curve: f32,
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Hazard {
     /// 0=SporePool, 1=StarfallWarn, 2=EnemySlamWarn, 3=EnemyDashLine, 4=TideNova,
     /// 5=VenomVortex, 6=EnemyBeamTelegraph, 7=VoltTurret, 8=EnemyMortarWarn
@@ -196,6 +205,8 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub basic_count: u32,
     #[serde(default)]
+    pub pressure: f32,
+    #[serde(default)]
     pub cast_pulse: f32,
     pub dash_cd: f32,
     pub dash_t: f32,
@@ -221,8 +232,10 @@ pub struct SurvivorRun {
     pub revives_left: u8,
     pub shield_hp: f32,
     pub earned_shards: u32,
-    pub collected_eggs: [u32; 8],
-    pub earned_cores: [u32; 8],
+    #[serde(default)]
+    pub shard_fraction: f32,
+    pub collected_eggs: [u32; PARTNERS],
+    pub earned_cores: [u32; PARTNERS],
     pub threat_tier: u8,
     pub dmg_acc: f32,
     pub regen_acc: f32,
@@ -289,6 +302,7 @@ impl Default for SurvivorRun {
             level_choices: vec![],
             basic_cd: 0.2,
             basic_count: 0,
+            pressure: 0.0,
             cast_pulse: 0.0,
             dash_cd: 0.0,
             dash_t: 0.0,
@@ -314,8 +328,9 @@ impl Default for SurvivorRun {
             revives_left: 0,
             shield_hp: 0.0,
             earned_shards: 0,
-            collected_eggs: [0; 8],
-            earned_cores: [0; 8],
+            shard_fraction: 0.0,
+            collected_eggs: [0; PARTNERS],
+            earned_cores: [0; PARTNERS],
             threat_tier: 0,
             dmg_acc: 0.0,
             regen_acc: 0.0,
@@ -409,7 +424,7 @@ pub struct HudSnapshot {
     pub quest: usize,
     pub team: Vec<TeamView>,
     pub active: usize,
-    pub seen: [u8; 8],
+    pub seen: [u8; CREATURES],
     pub won: bool,
     pub done: bool,
     pub best_time: f32,
@@ -418,6 +433,7 @@ pub struct HudSnapshot {
     pub near_npc: Option<char>,
     pub status: RunStatus,
     pub elapsed: f32,
+    pub mob_count: usize,
     pub wave: u32,
     pub kills: u32,
     pub run_level: u32,
@@ -646,9 +662,9 @@ impl Game {
                 e.burst_left = 0;
                 e.vx = 0.0;
                 e.vy = 0.0;
-                (e.x, e.y, data().species[e.species].kind, true, e.shield_max)
+                (e.x, e.y, creature_kind(e.species), true, e.shield_max)
             } else {
-                (e.x, e.y, data().species[e.species].kind, false, e.shield_max)
+                (e.x, e.y, creature_kind(e.species), false, e.shield_max)
             }
         };
         if already_broken {
@@ -674,6 +690,8 @@ impl Game {
             // Drop bonus rewards on break
             let shard_val = if shield_max >= 12 { 10 } else if shield_max >= 8 { 6 } else { 3 };
             self.run.earned_shards += shard_val;
+            self.meta.shards += shard_val;
+            self.meta.total_shards_earned += shard_val;
             let drop_n = if shield_max >= 8 { 4 } else { 2 };
             for _ in 0..drop_n {
                 let ang = randf(&mut self.seed) * TAU;
@@ -691,12 +709,7 @@ impl Game {
     }
 
     pub fn spawn_treasure_wisp(&mut self) {
-        let ang = randf(&mut self.seed) * TAU;
-        let dist = 7.5;
-        let mut wx = self.x + ang.cos() * dist;
-        let mut wy = self.y + ang.sin() * dist;
-        let map_ref = &data().maps[self.map];
-        resolve_tile_collisions(map_ref, &mut wx, &mut wy, 0.45, true);
+        let Some((wx,wy)) = self.open_point(0.0,7.5,TAU) else { return; };
         let hp = 120.0 + self.run.elapsed * 0.8 + self.run.wave as f32 * 22.0;
         self.serial += 1;
         self.run.enemies.push(Enemy {
@@ -742,6 +755,9 @@ impl Game {
             break_t: 0.0,
             shield_icd: 0.0,
             treasure: true,
+            mark_t: 0.0,
+            fragment: false,
+            swarm: false,
         });
         self.run.fx.push(FxEvent {
             kind: 4,
@@ -876,7 +892,7 @@ impl Game {
             extra_proj,
             crit_chance: crit_chance.min(0.95),
             crit_mult: 1.5 + 0.15 * crit_lv,
-            egg_bonus: (0.05 * luck_lv + 0.04 * m_greed) * tier.egg_mult * chalice_mult,
+            egg_bonus: (1.0 + 0.05 * luck_lv + 0.04 * m_greed) * chalice_mult,
             shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult * chalice_mult,
             dmg_taken_mult,
             bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench,
@@ -891,8 +907,8 @@ impl Game {
     pub fn enter_wild(&mut self) {
         self.sync_team_from_squad();
         self.map = 2;
-        self.x = 2.5;
-        self.y = 12.0;
+        self.x = 54.0;
+        self.y = 36.0;
         self.face = 2;
         let starter_kind = self
             .active_mon()
@@ -924,15 +940,7 @@ impl Game {
             threat_tier: tier,
             ..Default::default()
         };
-        for i in 0..3 {
-            let sp = match i {
-                0 => 4,
-                1 => 3,
-                _ => 2,
-            };
-            let sy = 9.5 + i as f32 * 2.5;
-            self.spawn_enemy_at(sp, 9.8 + i as f32 * 0.8, sy, false, false, false);
-        }
+        self.spawn_pack(20, TAU, 6.3);
     }
 
     pub fn return_village(&mut self) {
@@ -956,11 +964,14 @@ impl Game {
             if assist_ready {
                 self.run.assist_charge[i] = 0.0;
             }
+            if self.team[self.active].id == 15 { self.relay(); }
             self.active = i;
             self.run.switch_cd = 0.6;
             self.run.invuln = self.run.invuln.max(if assist_ready { 0.85 } else { 0.45 });
             self.run.dmg_acc = 0.0;
             if self.run.tag_cd <= 0.0 {
+                let relay = self.path_rank(2) as f32;
+                self.run.resonance = (self.run.resonance + 3.0 * relay).min(100.0);
                 self.run.tag_buff_t = 2.5;
                 self.run.tag_cd = 3.5;
             }
@@ -1167,6 +1178,7 @@ impl Game {
         });
 
         match sp {
+            8..=15 => self.roster_ultimate(sp, mon.evo, ult_dmg),
             0 => {
                 // Solar Rain: 12 radial exploding fireballs + 5 meteors
                 for k in 0..12 {
@@ -1394,6 +1406,7 @@ curve: 0.0,
         mini_boss: bool,
         boss: bool,
     ) {
+        if self.run.enemies.len() >= horde::ENTITY_LIMIT || species >= CREATURES || ((boss || mini_boss) && species >= PARTNERS) { return; }
         self.serial += 1;
         let w = self.run.wave as f32;
         let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
@@ -1408,7 +1421,7 @@ curve: 0.0,
             7 => 34.0,
             _ => 24.0,
         };
-        let hp_scale = (1.0 + (w - 1.0) * 0.28) * tier_hp;
+        let hp_scale = (1.55 + (w - 1.0) * 1.05) * tier_hp;
         let max_hp = if boss {
             (460.0 + w * 130.0) * tier_hp
         } else if mini_boss {
@@ -1434,7 +1447,7 @@ curve: 0.0,
         };
         let mut weak_mask: u8 = 0;
         if shield_max > 0 {
-            let def_kind = data().species[species.min(7)].kind;
+            let def_kind = creature_kind(species);
             for atk_k in 0..8usize {
                 if type_mult(atk_k, def_kind) > 1.0 {
                     weak_mask |= 1u8 << atk_k;
@@ -1455,7 +1468,7 @@ curve: 0.0,
         }
         self.run.enemies.push(Enemy {
             uid: self.serial,
-            species: species.min(7),
+            species,
             x,
             y,
             vx: 0.0,
@@ -1500,13 +1513,18 @@ curve: 0.0,
             break_t: 0.0,
             shield_icd: 0.0,
             treasure: false,
+            mark_t: 0.0,
+            fragment: false,
+            swarm: false,
         });
     }
 
     pub fn spawn_drop(&mut self, kind: u8, value: u32, x: f32, y: f32, tier: u8) {
         if self.run.drops.len() >= 176 && kind == 0 {
-            if let Some(i) = self.run.drops.iter().position(|d| d.kind == 0 && d.tier == 0) {
-                self.run.drops[i].value += value;
+            if let Some(d) = self.run.drops.iter_mut().filter(|d| d.kind == 0)
+                .min_by(|a,b| (a.x-x).hypot(a.y-y).total_cmp(&(b.x-x).hypot(b.y-y))) {
+                d.value += value;
+                d.age = 0.0;
                 return;
             }
         }
@@ -1579,6 +1597,11 @@ curve: 0.0,
 
         if dash && self.map == 2 && self.run.status == RunStatus::Fighting && self.run.dash_cd <= 0.0 {
             self.run.dash_cd = stats.dash_cd_max;
+            let guard = self.path_rank(1);
+            if guard > 0 {
+                let shield = 1.0 + guard as f32;
+                self.run.shield_hp = self.run.shield_hp.max((self.run.shield_hp + shield).min(shield * 3.0));
+            }
             self.run.dash_t = 0.19;
             self.run.invuln = self.run.invuln.max(0.26);
             if mag > 0.15 {
@@ -1677,6 +1700,12 @@ curve: 0.0,
         }
         let prev_wave = self.run.wave;
         self.run.wave = 1 + (self.run.elapsed / 40.0) as u32;
+        // Award each deployed spirit once for a completed wave in the main eight minutes.
+        if self.run.wave > prev_wave && self.run.wave <= 13 {
+            for m in &self.team {
+                self.meta.roster[m.id].practice += 1;
+            }
+        }
         if self.run.wave > prev_wave && self.relic_count(10) > 0 {
             // Relic 10: Horn of Plenty — heal 15% squad HP & magnetize XP gems
             for m in &mut self.team {
@@ -1806,6 +1835,10 @@ curve: 0.0,
             }
         }
 
+        if self.run.dash_t > 0.0 && self.active_mon().is_some_and(|m| m.id == 8)
+            && !self.run.hazards.iter().any(|h| h.kind == 1 && h.element == 0 && h.age < 0.085) {
+            self.fire_trail(14.0 * stats.dmg_mult, self.team[self.active].evo);
+        }
         self.tick_spawning(dt, &mut events);
         self.tick_player_weapons(dt, &stats);
         self.tick_bullets(dt, &stats);
@@ -1823,21 +1856,9 @@ curve: 0.0,
 
     fn tick_spawning(&mut self, dt: f32, events: &mut Vec<String>) {
         let wave = self.run.wave;
-        let normal_count = self.run.enemies.iter().filter(|e| !e.boss && !e.treasure).count();
-        let cap = (12 + wave * 6).min(52) as usize;
-        self.run.spawn_cd -= dt;
-        if self.run.spawn_cd <= 0.0 && normal_count < cap {
-            let tier_bonus = self.run.threat_tier as f32 * 0.08;
-            let blood_bonus = if self.run.phenomenon == 2 && self.run.phenomenon_t > 0.0 { 0.25 } else { 0.0 };
-            let interval = (1.55 - (wave as f32 - 1.0) * 0.14 - tier_bonus - blood_bonus).max(0.42);
-            self.run.spawn_cd = interval;
-            let sp = self.pick_wave_species(wave);
-            if let Some((sx, sy)) = self.find_spawn_pos() {
-                self.spawn_enemy_at(sp, sx, sy, false, false, false);
-            }
-        }
+        let cap = self.reinforce(dt);
         self.run.elite_cd -= dt;
-        if self.run.elite_cd <= 0.0 && normal_count < cap + 3 {
+        if self.run.elite_cd <= 0.0 && self.run.enemies.len() < cap + 6 {
             self.run.elite_cd = (40.0 - self.run.threat_tier as f32 * 4.0).max(26.0);
             let sp = self.pick_wave_species(wave.max(3));
             if let Some((sx, sy)) = self.find_spawn_pos() {
@@ -1850,10 +1871,7 @@ curve: 0.0,
             self.run.event_cd = 48.0 + randf(&mut self.seed) * 10.0;
             let ev_roll = roll(&mut self.seed, 3);
             if ev_roll == 0 && !self.run.shrine_active {
-                let ang = randf(&mut self.seed) * TAU;
-                let mut sx = self.x + ang.cos() * 7.2;
-                let mut sy = self.y + ang.sin() * 7.2;
-                resolve_tile_collisions(&data().maps[self.map], &mut sx, &mut sy, 0.8, true);
+                let (sx,sy) = self.open_point(0.0, 11.5, TAU).unwrap_or((self.x,self.y));
                 self.run.shrine_active = true;
                 self.run.shrine_x = sx;
                 self.run.shrine_y = sy;
@@ -1890,7 +1908,7 @@ curve: 0.0,
             let sp = 6; // Frostel
             let (sx, sy) = self
                 .find_spawn_pos()
-                .unwrap_or(((self.x + 7.5).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
+                .unwrap_or(((self.x + 7.5).clamp(2.5, data().maps[2].width() as f32 - 2.5), self.y));
             self.spawn_enemy_at(sp, sx, sy, true, true, false);
             self.run.fx.push(FxEvent {
                 kind: 13,
@@ -1906,7 +1924,7 @@ curve: 0.0,
             let sp = 4; // Craglet
             let (sx, sy) = self
                 .find_spawn_pos()
-                .unwrap_or(((self.x + 7.5).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
+                .unwrap_or(((self.x + 7.5).clamp(2.5, data().maps[2].width() as f32 - 2.5), self.y));
             self.spawn_enemy_at(sp, sx, sy, true, true, false);
             self.run.fx.push(FxEvent {
                 kind: 13,
@@ -1927,7 +1945,7 @@ curve: 0.0,
             };
             let (sx, sy) = self
                 .find_spawn_pos()
-                .unwrap_or(((self.x + 8.0).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
+                .unwrap_or(((self.x + 8.0).clamp(2.5, data().maps[2].width() as f32 - 2.5), self.y));
             self.spawn_enemy_at(sp, sx, sy, true, false, true);
             self.run.fx.push(FxEvent {
                 kind: 13,
@@ -1943,7 +1961,9 @@ curve: 0.0,
 
     fn pick_wave_species(&mut self, wave: u32) -> usize {
         let tier = self.run.threat_tier;
-        if tier >= 2 {
+        if roll(&mut self.seed, 5) < 2 {
+            8 + roll(&mut self.seed, wave.clamp(1, 4) * 2) as usize
+        } else if tier >= 2 {
             roll(&mut self.seed, 8) as usize
         } else if wave <= 1 && tier == 0 {
             [4, 3, 2][roll(&mut self.seed, 3) as usize]
@@ -1957,21 +1977,7 @@ curve: 0.0,
     }
 
     fn find_spawn_pos(&mut self) -> Option<(f32, f32)> {
-        let map = &data().maps[self.map];
-        let w = map.width() as f32;
-        let h = map.height() as f32;
-        for attempt in 0..18 {
-            let ang = randf(&mut self.seed) * TAU;
-            let dist = 9.5 + randf(&mut self.seed) * 4.0;
-            let sx = (self.x + ang.cos() * dist).clamp(2.0, w - 2.0);
-            let sy = (self.y + ang.sin() * dist).clamp(2.0, h - 2.0);
-            let c = map.tile(sx.round() as isize, sy.round() as isize);
-            let same_side = (sx < 17.5) == (self.x < 17.5) || attempt > 10;
-            if !enemy_solid_tile(c) && same_side && (sx - self.x).hypot(sy - self.y) >= 6.8 {
-                return Some((sx, sy));
-            }
-        }
-        None
+        self.open_point(0.0, 9.5, TAU)
     }
 
     fn nearest_enemy(&self, max_dist: f32) -> Option<(usize, f32, f32)> {
@@ -2001,15 +2007,25 @@ curve: 0.0,
         // 1. Spirit Signature Auto-Attack (evolves at St.1 and St.2 + 3-hit combo finisher!)
         self.run.basic_cd -= dt;
         if self.run.basic_cd <= 0.0 {
-            if let Some((target_idx, tx, ty)) = self.nearest_enemy(11.5) {
+            if let Some((target_idx, tx, ty)) = self.nearest_enemy(8.0) {
                 let ang = (ty - self.y).atan2(tx - self.x);
                 self.run.basic_count = self.run.basic_count.wrapping_add(1);
                 let finisher = self.run.basic_count % 3 == 0;
                 if finisher {
+                    let echo = self.path_rank(0);
+                    if echo > 0 {
+                        self.run.hazards.push(field(1, sp_kind, tx, ty, 1.4 + echo as f32 * 0.15,
+                            power_base * (0.25 + echo as f32 * 0.15), 0.22));
+                    }
                     self.run.cast_pulse = 1.0;
                     let dx = ang.cos();
                     let dy = ang.sin();
                     match sp {
+                        0 => {
+                            // A short-range flare opens a way through encircling mobs.
+                            self.run.hazards.push(field(1, 0, self.x, self.y,
+                                2.8 * stats.area_mult, power_base * 1.5, 0.12));
+                        }
                         1 => {
                             // Dewfin finisher: piercing tidal jet
                             self.fire_line_beam(
@@ -2098,6 +2114,7 @@ curve: 0.0,
                     self.run.cast_pulse = self.run.cast_pulse.max(0.45);
                 }
                 match sp {
+                    8..=15 => self.signature(sp, evo, ang, finisher, power_base, stats),
                     0 => {
                         self.run.basic_cd = (0.68 - evo as f32 * 0.05) * stats.cdr;
                         let count = 1 + stats.extra_proj + evo as i32;
@@ -2124,7 +2141,7 @@ curve: 0.0,
                                 burn: true,
                                 poison: false,
                                 knockback: 0.5,
-                                splash: (1.15 + evo as f32 * 0.25) * stats.area_mult,
+                                splash: (if finisher { 2.35 } else { 1.35 } + evo as f32 * 0.25) * stats.area_mult,
                                 grazed: false,
 homing: false,
 accel: 0.0,
@@ -3055,7 +3072,16 @@ curve: 0.0,
             if b.age >= b.max_age {
                 continue;
             }
-            if b.boomerang && b.age >= 0.48 {
+            if b.style == RETURN_BLADE && !b.enemy && b.age >= 0.48 {
+                if b.age - dt < 0.48 {
+                    b.hit_uids.clear();
+                    b.damage *= 1.35;
+                }
+                let d = (self.x - b.x).hypot(self.y - b.y);
+                if d < 0.55 { continue; }
+                b.vx = (self.x - b.x) * 13.0 / d;
+                b.vy = (self.y - b.y) * 13.0 / d;
+            } else if b.boomerang && b.age >= 0.48 {
                 let dx = self.x - b.x;
                 let dy = self.y - b.y;
                 let d = dx.hypot(dy).max(0.1);
@@ -3117,6 +3143,10 @@ curve: 0.0,
                 continue;
             }
             if b.enemy {
+                if self.run.hazards.iter().any(|h| h.kind == ICE_WALL && (b.x-h.x).hypot(b.y-h.y) <= h.radius + b.radius) {
+                    self.run.fx.push(FxEvent{kind:8,element:6,x:b.x,y:b.y,..Default::default()});
+                    continue;
+                }
                 let d = (b.x - self.x).hypot(b.y - self.y);
                 let hit_r = b.radius + PLAYER_RADIUS * 0.82;
                 if d <= hit_r {
@@ -3196,7 +3226,24 @@ curve: 0.0,
                         0.42
                     };
                     if (b.x - self.run.enemies[ei].x).hypot(b.y - self.run.enemies[ei].y) <= b.radius + er {
-                        b.hit_uids.push(self.run.enemies[ei].uid);
+                        let target = &mut self.run.enemies[ei];
+                        if target.species == MOLE && target.state == EnemyState::Windup { continue; }
+                        if target.species == MIRROR && target.state == EnemyState::Windup
+                            && b.vx*target.aim_x + b.vy*target.aim_y < 0.0 && target.burst_left > 0 {
+                            target.burst_left -= 1;
+                            b.enemy = true;
+                            b.style = 0;
+                            b.vx *= -0.55;
+                            b.vy *= -0.55;
+                            b.homing = false;
+                            b.boomerang = false;
+                            b.damage = 5.0;
+                            b.age = 0.0;
+                            b.max_age = 1.8;
+                            break;
+                        }
+                        if b.style == STAR { target.mark_t = 4.0; }
+                        b.hit_uids.push(target.uid);
                         let (ex, ey) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
                         if b.splash > 0.0 {
                             splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn, b.chill));
@@ -3231,6 +3278,9 @@ curve: 0.0,
                 }
             }
         }
+        // Shield breaks during collision may already have queued counter shots.
+        keep.append(&mut self.run.bullets);
+        keep.truncate(300);
         self.run.bullets = keep;
 
         if graze_zap {
@@ -3301,6 +3351,10 @@ curve: 0.0,
             h.age += dt;
             let progress = (h.age / h.duration.max(0.01)).clamp(0.0, 1.0);
             match h.kind {
+                FAMILIAR | ICE_WALL => {
+                    self.tick_field(&mut h,dt);
+                    if h.age < h.duration { keep.push(h); }
+                }
                 0 | 5 => {
                     // Spore Pool / Venom Bloom Vortex
                     if h.kind == 5 {
@@ -3528,6 +3582,9 @@ curve: 0.0,
         let mut player_hit = 0.0f32;
         let mut dot_hits: Vec<(usize, f32, usize)> = vec![];
 
+        let drums: Vec<_> = self.run.enemies.iter()
+            .filter(|e| e.species == DRUM && e.hp > 0.0 && e.state == EnemyState::Windup && e.freeze_t <= 0.0)
+            .map(|e| (e.x, e.y)).collect();
         let n = self.run.enemies.len();
         for i in 0..n {
             let e = &mut self.run.enemies[i];
@@ -3535,6 +3592,7 @@ curve: 0.0,
                 continue;
             }
             for tr in [
+                &mut e.mark_t,
                 &mut e.orbit_cd,
                 &mut e.touch_cd,
                 &mut e.slow_t,
@@ -3605,7 +3663,8 @@ curve: 0.0,
                 continue;
             }
 
-            let slow_mult = (if e.slow_t > 0.0 { 0.6 } else { 1.0 })
+            let rallied = e.species != DRUM && drums.iter().any(|&(x,y)| (e.x-x).hypot(e.y-y) < 4.5);
+            let slow_mult = (if rallied { 1.35 } else { 1.0 }) * (if e.slow_t > 0.0 { 0.6 } else { 1.0 })
                 * (if e.affix == 1 { 1.25 } else { 1.0 })
                 * tier_spd;
             let dx = px - e.x;
@@ -3623,10 +3682,18 @@ curve: 0.0,
                 } else {
                     1.0
                 };
-            let elem = data().species[e.species].kind;
+            let elem = creature_kind(e.species);
             let cd_rate = if e.enraged { 1.35 } else { 1.0 };
 
-            if e.boss {
+            if e.swarm {
+                let pace = 1.65 + (e.uid % 7) as f32 * 0.14 + (self.run.wave.min(12) as f32 - 1.0) * 0.065;
+                let travel = pace * slow_mult * dt;
+                e.x += dx / dist * travel;
+                e.y += dy / dist * travel;
+            } else if e.species >= PARTNERS {
+                e.tick_special(dt,(px,py),slow_mult,base_dmg,&mut new_hazards,&mut self.run.fx);
+                if e.species == MOLE && e.state == EnemyState::Windup { continue; }
+            } else if e.boss {
                 match e.state {
                     EnemyState::Chase => {
                         let spd = 2.0 * slow_mult;
@@ -3855,7 +3922,7 @@ curve: 0.0,
             } else {
                 match e.state {
                     EnemyState::Chase => {
-                        let (spd, min_pref, max_pref) = match e.species {
+                        let (spd, min_pref, max_pref) = match elem {
                             4 => (1.9, 0.0, 1.5),
                             0 => (2.8, 0.0, 3.6),
                             2 => (2.2, 1.6, 5.2),
@@ -3872,14 +3939,14 @@ curve: 0.0,
                         } else if dist < min_pref {
                             e.x -= (dx / dist) * move_s * 0.65 * dt;
                             e.y -= (dy / dist) * move_s * 0.65 * dt;
-                        } else if matches!(e.species, 1 | 3 | 5 | 6 | 7) {
+                        } else if matches!(elem, 1 | 3 | 5 | 6 | 7) {
                             let strafe = if e.uid % 2 == 0 { 1.0 } else { -1.0 };
                             e.x += (-dy / dist) * move_s * 0.45 * strafe * dt;
                             e.y += (dx / dist) * move_s * 0.45 * strafe * dt;
                         }
                         e.attack_cd -= dt;
                         if e.attack_cd <= 0.0 {
-                            match e.species {
+                            match elem {
                                 4 if dist < 2.15 => {
                                     e.state = EnemyState::Windup;
                                     e.state_t = 0.55;
@@ -4051,7 +4118,7 @@ curve: 0.0,
                     EnemyState::Windup => {
                         e.state_t -= dt;
                         if e.state_t <= 0.0 {
-                            match e.species {
+                            match elem {
                                 0 => {
                                     e.state = EnemyState::Charge;
                                     e.state_t = 0.38;
@@ -4093,14 +4160,14 @@ curve: 0.0,
                                 }
                                 3 | 5 => {
                                     let ang = e.aim_y.atan2(e.aim_x);
-                                    let cnt = if e.species == 5 {
+                                    let cnt = if elem == 5 {
                                         if e.elite { 7 } else { 5 }
                                     } else if e.elite {
                                         5
                                     } else {
                                         3
                                     };
-                                    let spd = if e.species == 5 { 6.0 } else { 5.6 };
+                                    let spd = if elem == 5 { 6.0 } else { 5.6 };
                                     for k in 0..cnt {
                                         let off = (k as f32 - (cnt - 1) as f32 * 0.5) * 0.2;
                                         let a = ang + off;
@@ -4139,7 +4206,7 @@ curve: 0.0,
                                         10
                                     } else if e.elite {
                                         8
-                                    } else if e.species == 6 {
+                                    } else if elem == 6 {
                                         4
                                     } else {
                                         6
@@ -4281,32 +4348,11 @@ curve: 0.0,
                 };
             if (e.x - px).hypot(e.y - py) <= hit_dist && e.touch_cd <= 0.0 {
                 e.touch_cd = 0.6;
-                player_hit = player_hit.max(base_dmg);
+                player_hit = player_hit.max(if e.swarm { base_dmg * 0.38 } else { base_dmg });
             }
         }
 
-        for i in 0..n {
-            for j in (i + 1)..n {
-                let dx = self.run.enemies[j].x - self.run.enemies[i].x;
-                let dy = self.run.enemies[j].y - self.run.enemies[i].y;
-                let min_d = if self.run.enemies[i].boss || self.run.enemies[j].boss {
-                    1.4
-                } else {
-                    0.82
-                };
-                let d2 = dx * dx + dy * dy;
-                if d2 < min_d * min_d && d2 > 1e-5 {
-                    let d = d2.sqrt();
-                    let push = (min_d - d) * 0.5 * 6.0 * dt;
-                    let nx = dx / d;
-                    let ny = dy / d;
-                    self.run.enemies[i].x -= nx * push;
-                    self.run.enemies[i].y -= ny * push;
-                    self.run.enemies[j].x += nx * push;
-                    self.run.enemies[j].y += ny * push;
-                }
-            }
-        }
+        horde::separate(&mut self.run.enemies,dt);
 
         for b in new_bullets {
             self.push_bullet(b);
@@ -4324,10 +4370,12 @@ curve: 0.0,
         if ei >= self.run.enemies.len() || self.run.enemies[ei].hp <= 0.0 {
             return;
         }
+        let victim = &self.run.enemies[ei];
+        if victim.species == MOLE && victim.state == EnemyState::Windup { return; }
         let stats = self.stats();
         let (def_kind, is_broken, is_weak, is_boss_or_elite, is_burn_dot) = {
             let e = &self.run.enemies[ei];
-            let dk = data().species[e.species].kind;
+            let dk = creature_kind(e.species);
             let weak = (e.weak_mask & (1u8 << elem.min(7))) != 0;
             (dk, e.break_t > 0.0, weak, e.boss || e.mini_boss || e.elite, is_dot && elem == 0)
         };
@@ -4576,9 +4624,16 @@ curve: 0.0,
         }
         let stats = self.stats();
         let mut after_armor = (raw * stats.dmg_taken_mult).max(1.0);
+        if self.team[self.active].id == 9 {
+            self.run.pressure = (self.run.pressure + after_armor * 0.4).min(18.0);
+            after_armor *= 0.75;
+        }
         if self.run.shield_hp > 0.0 {
             let absorbed = self.run.shield_hp.min(after_armor);
             self.run.shield_hp -= absorbed;
+            if self.run.shield_hp <= 0.0 && self.team[self.active].id == 12 {
+                self.shatter_armor(&stats);
+            }
             after_armor -= absorbed;
             if after_armor <= 0.01 {
                 self.run.invuln = 0.35;
@@ -4682,6 +4737,7 @@ curve: 0.0,
         let mut alive = vec![];
         let mut drops = vec![];
         let mut boss_killed = false;
+        let mut splits = vec![];
         let enemies = std::mem::take(&mut self.run.enemies);
         for e in enemies {
             if e.hp > 0.0 {
@@ -4691,19 +4747,21 @@ curve: 0.0,
             if e.treasure && e.state_t <= 0.0 {
                 continue;
             }
+            if active_sp == 11 && self.team[self.active].evo >= 1 { self.run.dash_cd = 0.0; }
+            if e.species == SLIME && !e.fragment { splits.push((e.x,e.y)); }
             self.run.kills += 1;
             self.total_kills += 1;
             self.seen[e.species] = self.seen[e.species].max(1);
-            self.run.resonance = (self.run.resonance + 2.0 * stats.res_mult).min(100.0);
+            self.run.resonance = (self.run.resonance + (if e.swarm { 0.65 } else { 2.0 }) * stats.res_mult).min(100.0);
 
-            // Track spirit kills & award Evolution Core every 25 kills
+            // Track spirit kills & award Evolution Core every 1200 kills
             self.meta.roster[active_sp].kills += 1;
-            if self.meta.roster[active_sp].kills % 25 == 0 {
+            if self.meta.roster[active_sp].kills % 1200 == 0 {
                 self.meta.roster[active_sp].cores += 1;
                 self.run.earned_cores[active_sp] += 1;
             }
             // Briar Spore Leech heals on kill
-            if active_sp == 2 {
+            if active_sp == 2 && (!e.swarm || self.run.kills % 6 == 0) {
                 if let Some(m) = self.team.get_mut(self.active) {
                     m.hp = (m.hp + stats.trait_scale.round() as i32).min(m.max);
                 }
@@ -4711,17 +4769,24 @@ curve: 0.0,
 
             // Shards banked directly to meta!
             let base_shards = if e.treasure {
-                60.0
+                24.0
             } else if e.boss {
                 70.0
             } else if e.mini_boss {
-                35.0
+                18.0
             } else if e.elite {
-                14.0
+                5.0
+            } else if e.fragment {
+                0.0
+            } else if self.run.kills <= 200 {
+                0.16
             } else {
-                2.0
+                0.032
             };
-            let s_gain = (base_shards * stats.shard_mult).round().max(1.0) as u32;
+            // Carry fractions between kills so common packs can pay less than one shard per kill.
+            self.run.shard_fraction += base_shards * stats.shard_mult;
+            let s_gain = self.run.shard_fraction.floor() as u32;
+            self.run.shard_fraction -= s_gain as f32;
             self.meta.shards += s_gain;
             self.meta.total_shards_earned += s_gain;
             self.run.earned_shards += s_gain;
@@ -4741,12 +4806,15 @@ curve: 0.0,
                 90
             } else if e.elite {
                 45
+            } else if e.swarm {
+                2
             } else {
-                10
+                3
             };
             drops.push((0u8, xp_val, e.x, e.y, xp_tier));
 
-            let unlocked = self.meta.roster[e.species].unlocked;
+            let unlocked = e.species < PARTNERS && (self.meta.roster[e.species].unlocked
+                || self.meta.eggs[e.species] > 0);
             let egg_chance = if e.boss {
                 1.0
             } else if e.treasure {
@@ -4755,14 +4823,14 @@ curve: 0.0,
                 0.85
             } else if e.elite {
                 if !unlocked {
-                    0.9
+                    0.45
                 } else {
-                    0.55
+                    0.14
                 }
             } else {
-                (if !unlocked { 0.22 } else { 0.12 }) * tier_egg + stats.egg_bonus
+                (if !unlocked { 0.0012 } else { 0.0004 }) * tier_egg * stats.egg_bonus
             };
-            if randf(&mut self.seed) < egg_chance {
+            if e.species < PARTNERS && randf(&mut self.seed) < egg_chance {
                 drops.push((
                     1,
                     e.species as u32,
@@ -4779,16 +4847,16 @@ curve: 0.0,
                 boss_killed = true;
             } else {
                 let r = randf(&mut self.seed);
-                if r < 0.06 {
+                if r < (if self.run.wave <= 2 { 0.019 } else { 0.008 }) {
                     drops.push((2, 0, e.x - 0.3, e.y + 0.3, 0));
-                } else if r < 0.075 {
+                } else if r > 0.997 {
                     drops.push((3, 0, e.x + 0.3, e.y - 0.3, 0));
                 }
             }
             self.run.fx.push(FxEvent {
                 kind: 14, // Enemy disintegration
                 value: if e.boss { 1.0 } else { 0.0 },
-                element: data().species[e.species].kind,
+                element: creature_kind(e.species),
                 x: e.x,
                 y: e.y,
                 radius: if e.boss { 2.2 } else { 0.75 },
@@ -4796,6 +4864,16 @@ curve: 0.0,
             });
         }
         self.run.enemies = alive;
+        for (x,y) in splits {
+            for dx in [-0.48,0.48] {
+                if self.run.enemies.len() >= horde::ENTITY_LIMIT - 6 { break; }
+                self.spawn_enemy_at(SLIME,x+dx,y,false,false,false);
+                let child=self.run.enemies.last_mut().unwrap();
+                child.fragment=true;
+                child.max_hp *= 0.35;
+                child.hp=child.max_hp;
+            }
+        }
         for (kind, value, x, y, tier) in drops {
             self.spawn_drop(kind, value, x, y, tier);
         }
@@ -4805,7 +4883,7 @@ curve: 0.0,
             self.run.next_boss_time = self.run.elapsed + 110.0;
             // Award +1 Evolution Core to every spirit in current squad
             for &sp in &self.meta.squad {
-                if sp < 8 {
+                if sp < PARTNERS {
                     self.meta.roster[sp].cores += 1;
                     self.run.earned_cores[sp] += 1;
                 }
@@ -4839,6 +4917,8 @@ curve: 0.0,
             } else {
                 1.8
             };
+            if d.kind == 0 && d.age > 12.0 && dist > 24.0 { continue; }
+            if d.kind != 0 && d.age > 15.0 { d.magnet = true; }
             if d.magnet || dist <= pull_r {
                 let speed = if d.magnet { 13.5 } else { 8.8 };
                 d.x += (dx / dist) * speed * dt;
@@ -4868,7 +4948,8 @@ curve: 0.0,
                     }
                     1 => {
                         // Eggs stored in Meta Incubator (NOT auto-hatched mid-run!)
-                        let sp = (d.value as usize).min(7);
+                        let sp = d.value as usize;
+                        if sp >= PARTNERS { continue; }
                         self.meta.eggs[sp] += 1;
                         self.run.collected_eggs[sp] += 1;
                         self.run.run_xp += 15;
@@ -5125,6 +5206,7 @@ curve: 0.0,
             near_npc: self.near_npc(),
             status: self.run.status,
             elapsed: self.run.elapsed,
+            mob_count: self.run.enemies.len(),
             wave: self.run.wave,
             kills: self.run.kills,
             run_level: self.run.run_level,
