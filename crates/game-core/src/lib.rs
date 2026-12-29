@@ -120,6 +120,13 @@ impl Map {
 pub type Skill = (String, usize, i32, u32, i32, i32, String);
 
 #[derive(Deserialize)]
+pub struct Progression {
+    pub evolution: [(u32, u32); 2],
+    pub star_copies: [u32; 4],
+    pub training: [(u32, u32); 5],
+}
+
+#[derive(Deserialize)]
 pub struct Registry {
     pub species: Vec<Species>,
     pub foes: Vec<Foe>,
@@ -127,6 +134,7 @@ pub struct Registry {
     pub active_skills: Vec<ActiveSkillDef>,
     pub passive_skills: Vec<PassiveSkillDef>,
     pub meta_upgrades: Vec<MetaUpgradeDef>,
+    pub progression: Progression,
     pub threat_tiers: Vec<ThreatTierDef>,
     pub relics: Vec<RelicDef>,
     pub synergies: Vec<SynergyDef>,
@@ -314,6 +322,8 @@ pub enum Command {
     HatchAllEggs,
     EvolveSpirit(usize),
     BuyMeta(usize),
+    Train { sp: usize, path: usize },
+    EquipPath { sp: usize, path: usize },
     RefundMeta,
     ToggleSquad(usize),
     SetLead(usize),
@@ -458,6 +468,8 @@ impl Game {
             HatchEgg(sp) => return self.hatch_egg(sp),
             HatchAllEggs => return self.hatch_all_eggs(),
             EvolveSpirit(sp) => return self.evolve_spirit(sp),
+            Train { sp, path } => return self.specialize(sp, path, true),
+            EquipPath { sp, path } => return self.specialize(sp, path, false),
             BuyMeta(id) => return self.buy_meta(id),
             RefundMeta => return self.refund_meta(),
             ToggleSquad(sp) => return self.toggle_squad(sp),
@@ -594,7 +606,7 @@ mod tests {
         let h2 = g.act(HatchEgg(6));
         assert_eq!(g.meta.roster[6].cores, 1);
         assert_eq!(g.meta.roster[6].stars, 2);
-        assert_eq!(g.meta.shards, shards_before + 15);
+        assert_eq!(g.meta.shards, shards_before + 5);
         assert!(h2.iter().any(|m| m.contains("+1 Core")));
     }
 
@@ -602,8 +614,8 @@ mod tests {
     fn spirit_evolution_and_meta_upgrades_refund() {
         let mut g = start_with_starter(0);
         let base_max = g.team[0].max;
-        g.meta.roster[0].cores = 6;
-        g.meta.shards = 300;
+        g.meta.roster[0].cores = 12;
+        g.meta.shards = 600;
         let e1 = g.act(EvolveSpirit(0));
         assert_eq!(g.meta.roster[0].evo, 1);
         assert!(g.team[0].max > base_max);
@@ -959,6 +971,8 @@ mod tests {
         let weak_elem = (0..8usize).find(|k| (weak_mask & (1u8 << k)) != 0).unwrap();
 
         // Hit with weakness element strips 1 Break shield
+        // Compare the same crit roll even as spawning consumes RNG.
+        let hit_seed = g.seed;
         let hp_before_unbroken = g.run.enemies[0].hp;
         g.apply_enemy_damage(0, 20.0, weak_elem, false);
         let dmg_unbroken = hp_before_unbroken - g.run.enemies[0].hp;
@@ -1010,6 +1024,7 @@ mod tests {
         assert!((g.run.enemies[0].x - bx).abs() < 1e-4 && (g.run.enemies[0].y - by).abs() < 1e-4);
 
         // Broken enemy takes boosted damage (x1.75)
+        g.seed = hit_seed;
         let hp_before_broken = g.run.enemies[0].hp;
         g.apply_enemy_damage(0, 20.0, weak_elem, false);
         let dmg_broken = hp_before_broken - g.run.enemies[0].hp;

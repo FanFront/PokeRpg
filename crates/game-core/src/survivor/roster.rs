@@ -527,8 +527,8 @@ mod tests {
         for id in 8..PARTNERS {
             let mut g = arena(id);
             assert_eq!(g.team[0].id, id);
-            g.meta.roster[id].cores = 6;
-            g.meta.shards = 210;
+            g.meta.roster[id].cores = 12;
+            g.meta.shards = 540;
             for stage in 0..3 {
                 if stage > 0 {
                     g.evolve_spirit(id);

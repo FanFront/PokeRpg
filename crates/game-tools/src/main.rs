@@ -60,6 +60,48 @@ fn main() {
         db.threat_tiers.len()
     );
 
+    if std::env::args().nth(1).as_deref() == Some("hordes") {
+        for seed in 0..9 {
+            let mut g = Game {
+                seed,
+                ..Default::default()
+            };
+            g.act(Command::Choose(seed as usize % 3));
+            g.enter_wild();
+            let mut peak = 0;
+            let mut nearby = 0;
+            for step in 0..9600 {
+                let a = step as f32 * 0.05;
+                g.tick(0.05, a.cos(), a.sin(), step % 47 == 0);
+                if matches!(g.run.status, RunStatus::LevelUp | RunStatus::RelicDraft) {
+                    g.act(Command::PickUpgrade(0));
+                }
+                if g.run.resonance >= 100.0 {
+                    g.act(Command::Ultimate);
+                }
+                peak = peak.max(g.run.enemies.len());
+                nearby += g
+                    .run
+                    .enemies
+                    .iter()
+                    .filter(|e| (e.x - g.x).hypot(e.y - g.y) < 10.)
+                    .count();
+                assert!(peak <= 144);
+                if matches!(g.run.status, RunStatus::Victory | RunStatus::Defeat) {
+                    break;
+                }
+            }
+            println!(
+                "seed {seed} {:?} {:.0}s, peak {peak}, nearby {:.1}, kills {}, shards {}, eggs {}",
+                g.run.status,
+                g.run.elapsed,
+                nearby as f32 * 0.05 / g.run.elapsed,
+                g.run.kills,
+                g.run.earned_shards,
+                g.run.collected_eggs.iter().sum::<u32>()
+            );
+        }
+    }
     if std::env::args().nth(1).as_deref() == Some("roster") {
         for id in 8..PARTNERS {
             let mut kills = 0;

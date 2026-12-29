@@ -36,7 +36,7 @@ for(int i=0;i<10;i++){float t=float(i)*2.4;c+=texture2D(tDiffuse,u+k*.00055*floa
 gl_FragColor=c/11.*(1.07-.58*dot(u-.5,u-.5));}`,
 });
 
-const ENEMY_POOL = 64;
+const ENEMY_POOL = 144;
 const DROP_POOL = 180;
 
 export interface OverlayEnemy {
@@ -411,7 +411,7 @@ export function world(
       d: number,
       a = 0,
     ) {
-      const k = (d ? "b" : "p") + key;
+      const k = (d ? "b" : "p") + key + (map === 2 ? `:${Math.floor(x/20)},${Math.floor(z/20)}` : "");
       if (!batches.has(k)) batches.set(k, []);
       const m = new T.Matrix4().makeRotationX(a);
       m.scale(new T.Vector3(w, h, d || 1));
@@ -560,7 +560,7 @@ export function world(
         }
       }
     for (const [k, list] of batches) {
-      const name = k.slice(1);
+      const name = k.slice(1).split(":")[0];
       const m = new T.InstancedMesh(
         k[0] === "b" ? box : plane,
         name === "water" ? water : mat(name),
@@ -908,9 +908,11 @@ export function world(
       const poisoned = (flags & 32) !== 0;
       const shocked = (flags & 64) !== 0;
       const wet = (flags & 128) !== 0;
-      const sc = (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
+      const swarm = (flags & 1024) !== 0;
+      const sc = swarm ? 0.92 : (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
 
       const slot = enemyPool[ei++];
+      slot.sprite.castShadow = !swarm;
       const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0, treasure);
       if (slot.spriteMat.map !== texMat.map) {
         slot.spriteMat.map = texMat.map;
@@ -995,7 +997,7 @@ export function world(
       slot.shadow.position.set(ex, 0.025, ez + 0.08);
       slot.shadow.scale.setScalar(sc * 0.9);
 
-      slot.ring.visible = true;
+      slot.ring.visible = !swarm;
       slot.ring.position.set(ex, 0.032, ez);
       slot.ring.scale.setScalar(
         treasure
@@ -1038,7 +1040,7 @@ export function world(
         slot.ring.scale.setScalar(2 + 8 * ((t % 620) / 620));
         slot.ringMat.opacity = 0.25;
       }
-      const showHp = !buried && (sp === 20 || hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
+      const showHp = !swarm && !buried && (sp === 20 || hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
       slot.hpBg.visible = slot.hpFill.visible = showHp;
       if (showHp) {
         const hy = sc * 1.08 + 0.14;
@@ -1205,7 +1207,7 @@ export function world(
       titleCam ? 0.8 : 0.55,
       camZ - (map === 1 ? 0 : wild ? 0.5 : 1.0),
     );
-    const dist = map === 1 ? 12 : wild ? 19.2 : 16.5;
+    const dist = map === 1 ? 12 : wild ? (cam.aspect < 1 ? 27 : 23.5) : 16.5;
     cam.position
       .copy(focus)
       .add(

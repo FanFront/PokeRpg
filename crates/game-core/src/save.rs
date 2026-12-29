@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 5,
+            schema_version: 6,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,7 +81,7 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 | 5 => (),
+            4 | 5 | 6 => (),
             _ => return None,
         }
         if env.schema_version < 5 {
@@ -125,6 +125,9 @@ impl Game {
             return None;
         }
         for (i, r) in g.meta.roster.iter().enumerate() {
+            if r.equipped >= r.paths.len()
+                || r.paths.iter().any(|&v| v as usize > db.progression.training.len())
+                || r.star_progress >= 10 { return None; }
             if i >= db.species.len() || r.evo > 2 || !(1..=5).contains(&r.stars) {
                 return None;
             }
@@ -237,4 +240,30 @@ fn migrate_v4_preserves_incubator_team_and_run() {
     }).unwrap();
     let loaded = Game::load(&file).unwrap();
     assert_eq!(loaded, g);
+}
+
+#[test]
+fn migrate_v5_keeps_investments_and_defaults_mastery() {
+    let mut g = Game::default();
+    g.act(Command::Choose(0));
+    g.meta.roster[0].stars = 4;
+    g.meta.shards = 987;
+    g.enter_wild();
+    let mut old = serde_json::to_value(g).unwrap();
+    for rec in old["meta"]["roster"].as_array_mut().unwrap() {
+        for key in ["practice", "equipped", "paths", "star_progress"] {
+            rec.as_object_mut().unwrap().remove(key);
+        }
+    }
+    old["run"].as_object_mut().unwrap().remove("shard_fraction");
+    for enemy in old["run"]["enemies"].as_array_mut().unwrap() {
+        enemy.as_object_mut().unwrap().remove("swarm");
+    }
+    let payload = old.to_string();
+    let env = Envelope { schema_version: 5, checksum: checksum(&payload), payload };
+    let loaded = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert_eq!(loaded.meta.roster[0].stars, 4);
+    assert_eq!(loaded.meta.shards, 987);
+    assert_eq!(loaded.meta.roster[0].paths, [0; 3]);
+    assert_eq!(loaded.run.shard_fraction, 0.);
 }
