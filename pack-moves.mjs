@@ -12,76 +12,184 @@ const outPath = "apps/web/public" + manifest.path;
 const args = process.argv.slice(2);
 
 if (args[0] === "--verify") {
-  const pyVerify = `
-import json, sys
+  const decodeAlpha = (path) => {
+    const errors = [];
+    const execOpts = { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 };
+
+    // 1. Python 3 + Pillow
+    try {
+      const pyDecode = `
+import struct, sys
 from PIL import Image
-
-manifest = json.load(open(sys.argv[1]))
-atlas = Image.open(sys.argv[2]).convert("RGBA")
-w, h = atlas.size
-tile = manifest["cell"]
-cols = manifest["columns"]
-expected_rows = len(manifest["sheets"]) * 8
-assert w == cols * tile, f"width mismatch: {w} != {cols * tile}"
-assert h == (expected_rows * 8 // cols) * tile, f"height mismatch: {h}"
-
-empty_tiles = []
-border_leaks = []
-max_col_osc = 0.0
-max_row_osc = 0.0
-ab = atlas.getchannel("A").tobytes()
-
-for row in range(expected_rows):
-    for col in range(8):
-        idx = row * 8 + col
-        tx = (idx % cols) * tile
-        ty = (idx // cols) * tile
-        max_a = 0
-        edge_a = 0
-        for y in range(tile):
-            off = (ty + y) * w + tx
-            for x in range(tile):
-                v = ab[off + x]
-                if v > max_a:
-                    max_a = v
-                if (x == 0 or x == tile - 1 or y == 0 or y == tile - 1) and v > edge_a:
-                    edge_a = v
-        if max_a < 100:
-            empty_tiles.append((row, col, max_a))
-        if edge_a > 0:
-            border_leaks.append((row, col, edge_a))
-
-# Check solid core smoothness on sample motion frames
-sample_tiles = [2, 3, 4, 10, 26, 50, 100, 500]
-osc_stats = []
-for tile_idx in sample_tiles:
-    tx = (tile_idx % cols) * tile
-    ty = (tile_idx // cols) * tile
-    col_means = [sum(ab[(ty + y) * w + tx + x] for y in range(20, 44)) / 24.0 for x in range(20, 44)]
-    row_means = [sum(ab[(ty + y) * w + tx + x] for x in range(20, 44)) / 24.0 for y in range(20, 44)]
-    co = sum(abs(col_means[i + 1] - col_means[i]) for i in range(23)) / 23.0
-    ro = sum(abs(row_means[i + 1] - row_means[i]) for i in range(23)) / 23.0
-    osc_stats.append((tile_idx, round(co, 2), round(ro, 2)))
-    max_col_osc = max(max_col_osc, co)
-    max_row_osc = max(max_row_osc, ro)
-
-print(json.dumps({
-    "size": [w, h],
-    "rows": expected_rows,
-    "tiles": expected_rows * 8,
-    "emptyTiles": len(empty_tiles),
-    "borderLeaks": len(border_leaks),
-    "oscStats": osc_stats,
-}))
-if empty_tiles:
-    raise SystemExit(f"Empty tiles found: {empty_tiles[:10]}")
-if border_leaks:
-    raise SystemExit(f"Border leaks found: {border_leaks[:10]}")
+im = Image.open(sys.argv[1]).convert("RGBA")
+w, h = im.size
+sys.stdout.buffer.write(struct.pack("<II", w, h))
+sys.stdout.buffer.write(im.getchannel("A").tobytes())
 `;
-  const result = execFileSync("python3", ["-c", pyVerify, manifestPath, outPath], {
-    encoding: "utf8",
-  });
-  process.stdout.write(result);
+      const buf = execFileSync("python3", ["-c", pyDecode, path], {
+        stdio: ["ignore", "pipe", "pipe"],
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      if (buf.length < 8) {
+        throw new Error(`Truncated output (${buf.length} bytes)`);
+      }
+      const width = buf.readUInt32LE(0);
+      const height = buf.readUInt32LE(4);
+      const alpha = new Uint8Array(buf.buffer, buf.byteOffset + 8, buf.length - 8);
+      if (alpha.length !== width * height) {
+        throw new Error(`Alpha byte length mismatch: ${alpha.length} != ${width * height}`);
+      }
+      return { width, height, alpha, decoder: "pillow" };
+    } catch (err) {
+      errors.push(`pillow: ${err.message.trim()}`);
+    }
+
+    // 2. ImageMagick (magick, then convert)
+    const magickCandidates = [
+      { name: "magick", idCmd: "magick", idArgs: ["identify", "-format", "%w %h", path], decCmd: "magick", decArgs: [path, "-alpha", "on", "-depth", "8", "rgba:-"] },
+      { name: "convert", idCmd: "identify", idArgs: ["-format", "%w %h", path], decCmd: "convert", decArgs: [path, "-alpha", "on", "-depth", "8", "rgba:-"] },
+    ];
+    for (const c of magickCandidates) {
+      try {
+        const dims = execFileSync(c.idCmd, c.idArgs, { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }).trim().split(/\s+/).map(Number);
+        const [width, height] = dims;
+        if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+          throw new Error(`Invalid dimensions: ${dims.join(" ")}`);
+        }
+        const buf = execFileSync(c.decCmd, c.decArgs, execOpts);
+        const expected = width * height * 4;
+        if (buf.length !== expected) {
+          throw new Error(`RGBA byte length mismatch: ${buf.length} != ${expected}`);
+        }
+        const alpha = new Uint8Array(width * height);
+        for (let i = 0; i < alpha.length; i++) {
+          alpha[i] = buf[i * 4 + 3];
+        }
+        return { width, height, alpha, decoder: c.name };
+      } catch (err) {
+        errors.push(`${c.name}: ${err.message.trim()}`);
+      }
+    }
+
+    // 3. dwebp (PAM output)
+    try {
+      const buf = execFileSync("dwebp", ["-pam", "-o", "-", path], execOpts);
+      const marker = Buffer.from("ENDHDR\n", "ascii");
+      const endHdr = buf.indexOf(marker);
+      if (endHdr === -1) {
+        throw new Error("Missing PAM ENDHDR marker");
+      }
+      const header = buf.subarray(0, endHdr).toString("ascii");
+      const getField = (name) => {
+        const m = header.match(new RegExp(`^${name}\\s+(\\d+)\\s*$`, "m"));
+        return m ? Number(m[1]) : NaN;
+      };
+      const width = getField("WIDTH");
+      const height = getField("HEIGHT");
+      const depth = getField("DEPTH");
+      const maxval = getField("MAXVAL");
+      if (!Number.isInteger(width) || !Number.isInteger(height) || depth !== 4 || maxval !== 255) {
+        throw new Error(`Unsupported PAM header: width=${width} height=${height} depth=${depth} maxval=${maxval}`);
+      }
+      const dataStart = endHdr + marker.length;
+      const expected = width * height * 4;
+      if (buf.length - dataStart !== expected) {
+        throw new Error(`PAM payload length mismatch: ${buf.length - dataStart} != ${expected}`);
+      }
+      const alpha = new Uint8Array(width * height);
+      for (let i = 0; i < alpha.length; i++) {
+        alpha[i] = buf[dataStart + i * 4 + 3];
+      }
+      return { width, height, alpha, decoder: "dwebp" };
+    } catch (err) {
+      errors.push(`dwebp: ${err.message.trim()}`);
+    }
+
+    throw new Error(`No WebP decoder available for --verify (tried pillow, magick, convert, dwebp):\n${errors.join("\n")}`);
+  };
+
+  const { width: w, height: h, alpha: ab, decoder } = decodeAlpha(outPath);
+  const tile = manifest.cell;
+  const cols = manifest.columns;
+  const expectedRows = manifest.sheets.length * 8;
+  const expectedW = cols * tile;
+  const expectedH = Math.trunc((expectedRows * 8) / cols) * tile;
+  if (w !== expectedW) {
+    throw new Error(`width mismatch: ${w} != ${expectedW}`);
+  }
+  if (h !== expectedH) {
+    throw new Error(`height mismatch: ${h} != ${expectedH}`);
+  }
+
+  const emptyTiles = [];
+  const borderLeaks = [];
+  for (let row = 0; row < expectedRows; row++) {
+    for (let col = 0; col < 8; col++) {
+      const idx = row * 8 + col;
+      const tx = (idx % cols) * tile;
+      const ty = Math.trunc(idx / cols) * tile;
+      let maxA = 0;
+      let edgeA = 0;
+      for (let y = 0; y < tile; y++) {
+        const off = (ty + y) * w + tx;
+        const isYEdge = y === 0 || y === tile - 1;
+        for (let x = 0; x < tile; x++) {
+          const v = ab[off + x];
+          if (v > maxA) maxA = v;
+          if ((isYEdge || x === 0 || x === tile - 1) && v > edgeA) edgeA = v;
+        }
+      }
+      if (maxA < 100) emptyTiles.push([row, col, maxA]);
+      if (edgeA > 0) borderLeaks.push([row, col, edgeA]);
+    }
+  }
+
+  // Check solid core smoothness on sample motion frames
+  const sampleTiles = [2, 3, 4, 10, 26, 50, 100, 500];
+  const oscStats = [];
+  for (const tileIdx of sampleTiles) {
+    const tx = (tileIdx % cols) * tile;
+    const ty = Math.trunc(tileIdx / cols) * tile;
+    const colMeans = [];
+    const rowMeans = [];
+    for (let x = 20; x < 44; x++) {
+      let sum = 0;
+      for (let y = 20; y < 44; y++) sum += ab[(ty + y) * w + tx + x];
+      colMeans.push(sum / 24.0);
+    }
+    for (let y = 20; y < 44; y++) {
+      let sum = 0;
+      for (let x = 20; x < 44; x++) sum += ab[(ty + y) * w + tx + x];
+      rowMeans.push(sum / 24.0);
+    }
+    let coSum = 0;
+    let roSum = 0;
+    for (let i = 0; i < 23; i++) {
+      coSum += Math.abs(colMeans[i + 1] - colMeans[i]);
+      roSum += Math.abs(rowMeans[i + 1] - rowMeans[i]);
+    }
+    oscStats.push([tileIdx, Math.round((coSum / 23.0) * 100) / 100, Math.round((roSum / 23.0) * 100) / 100]);
+  }
+
+  process.stdout.write(
+    JSON.stringify({
+      size: [w, h],
+      rows: expectedRows,
+      tiles: expectedRows * 8,
+      emptyTiles: emptyTiles.length,
+      borderLeaks: borderLeaks.length,
+      oscStats,
+      decoder,
+    }) + "\n",
+  );
+  if (emptyTiles.length > 0) {
+    process.stderr.write(`Empty tiles found: ${JSON.stringify(emptyTiles.slice(0, 10))}\n`);
+    process.exit(1);
+  }
+  if (borderLeaks.length > 0) {
+    process.stderr.write(`Border leaks found: ${JSON.stringify(borderLeaks.slice(0, 10))}\n`);
+    process.exit(1);
+  }
   process.exit(0);
 }
 

@@ -6,7 +6,7 @@
     "dev:web": "pnpm wasm && vite apps/web --host 0.0.0.0 --port 3000",
     "build": "pnpm wasm && tsc -p apps/web && vite build apps/web && node offline.mjs",
     "tauri": "cd apps/tauri && tauri",
-    "test": "cargo test && cargo run --release -p game-tools -- simulate 10000 && node test-effects.mjs && node test-music.mjs && node test-vfx-ui.mjs && node test-moves.mjs",
+    "test": "cargo test && cargo run --release -p game-tools -- simulate 10000 && pnpm wasm && node test-effects.mjs && node test-music.mjs && node test-vfx-ui.mjs && node test-moves.mjs",
     "android:init": "pnpm tauri android init --ci && node apps/tauri/android.mjs"
   },
   "dependencies": {
