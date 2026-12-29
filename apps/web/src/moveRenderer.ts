@@ -31,68 +31,72 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
 }`;
 
-const fragmentShader = `
+const artFragmentShader = `
 uniform sampler2D atlas;
-uniform float glow, clock, dpr, debugHitboxes;
+uniform float glow;
 varying vec4 meta, dim;
 varying vec2 p;
 void main() {
-  if (meta.x >= 0.0) {
-    float i = meta.x;
-    vec2 cell = vec2(mod(i, 32.0), floor(i / 32.0));
-    vec2 uv = (cell + 0.5 + p * vec2(0.492, -0.492)) / vec2(32.0, 38.0);
-    vec4 c = texture2D(atlas, uv);
-    if (c.a < 0.02) discard;
-    float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-    // Preserve dark pixel-art ink outlines; brighten luminous cores with bloom & tier highlight.
-    float boost = smoothstep(0.32, 0.92, lum) * (glow * 0.34 + dim.z * 0.16);
-    c.rgb = min(vec3(1.0), c.rgb * (1.0 + boost) + vec3(1.0, 0.97, 0.88) * boost * 0.28);
-    c.a *= meta.y;
-    gl_FragColor = c;
-  } else {
-    vec2 q = p * dim.xy;
-    float r = dim.z;
-    float d = length(vec2(max(abs(q.x) - dim.w, 0.0), q.y)) - r;
-    float aa = max(0.0008, fwidth(d));
-    float angle = atan(q.y, q.x);
-    if (meta.w > 0.0 && meta.w < 3.05) {
-      float a = abs(angle) - meta.w;
-      d = max(d, length(q) * sin(clamp(a, -1.57, 1.57)));
-    }
-    bool enemy = meta.y > 0.5;
-    bool boss = meta.y > 1.5;
-    float s = max(1.0, dpr);
-    float width = enemy ? 1.45 * s : 0.85 * s;
-    float edge = abs(d) / aa;
-    float line = 1.0 - smoothstep(max(0.1, width - 0.5 * s), width + 0.5 * s, edge);
-    float dark = enemy ? (1.0 - smoothstep(width + 0.35 * s, width + 1.45 * s, edge)) : 0.0;
-    float mask = 1.0;
-    if (meta.z >= 0.0) {
-      float dash = dim.w > 0.0 ? q.x * 1.8 : angle * 3.1831;
-      mask = step(0.32, fract(dash));
-      float timer = abs(d + r * meta.z) / aa;
-      line = max(line * mask, 1.0 - smoothstep(0.45 * s, 1.35 * s, timer));
-      dark *= mask;
-    }
-    if (boss) {
-      // Clamp inner pulse inset so small Boss projectiles never invert or collapse.
-      float insetWorld = min(4.2 * s * aa, r * 0.45);
-      float innerRing = 1.0 - smoothstep(0.45 * s, 1.45 * s, abs(d + insetWorld) / aa);
-      line = max(line, (0.72 + 0.28 * sin(clock * 9.0)) * innerRing);
-    }
-    float fill = d < 0.0 ? (meta.z >= 0.0 ? 0.13 : 0.05) : 0.0;
-    vec3 tint = enemy ? vec3(1.0, 0.14, 0.24) : vec3(0.22, 0.86, 0.98);
-    vec3 under = vec3(0.09, 0.01, 0.05);
-    vec3 col = mix(under, tint, max(line, 1.0 - dark));
-    float alpha = max(fill, max(line, dark)) * (enemy ? 1.0 : 0.58) * (-meta.x);
-    if (debugHitboxes > 0.5) {
-      float dbg = 1.0 - smoothstep(0.25 * s, 1.0 * s, edge);
-      col = mix(col, enemy ? vec3(1.0, 0.95, 0.1) : vec3(0.15, 1.0, 0.35), dbg);
-      alpha = max(alpha, dbg);
-    }
-    if (alpha < 0.005) discard;
-    gl_FragColor = vec4(col, alpha);
+  float i = meta.x;
+  vec2 cell = vec2(mod(i, 32.0), floor(i / 32.0));
+  vec2 uv = (cell + 0.5 + p * vec2(0.492, -0.492)) / vec2(32.0, 38.0);
+  vec4 c = texture2D(atlas, uv);
+  if (c.a < 0.02) discard;
+  float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+  // Preserve dark pixel-art ink outlines; brighten luminous cores with bloom & tier highlight.
+  float boost = smoothstep(0.32, 0.92, lum) * (glow * 0.34 + dim.z * 0.16);
+  c.rgb = min(vec3(1.0), c.rgb * (1.0 + boost) + vec3(1.0, 0.97, 0.88) * boost * 0.28);
+  c.a *= meta.y;
+  gl_FragColor = c;
+}`;
+
+const outlineFragmentShader = `
+uniform float clock, dpr, debugHitboxes;
+varying vec4 meta, dim;
+varying vec2 p;
+void main() {
+  vec2 q = p * dim.xy;
+  float r = dim.z;
+  float d = length(vec2(max(abs(q.x) - dim.w, 0.0), q.y)) - r;
+  float aa = max(0.0008, fwidth(d));
+  float angle = atan(q.y, q.x);
+  if (meta.w > 0.0 && meta.w < 3.05) {
+    float a = abs(angle) - meta.w;
+    d = max(d, length(q) * sin(clamp(a, -1.57, 1.57)));
   }
+  bool enemy = meta.y > 0.5;
+  bool boss = meta.y > 1.5;
+  float s = max(1.0, dpr);
+  float width = enemy ? 1.45 * s : 0.85 * s;
+  float edge = abs(d) / aa;
+  float line = 1.0 - smoothstep(max(0.1, width - 0.5 * s), width + 0.5 * s, edge);
+  float dark = enemy ? (1.0 - smoothstep(width + 0.35 * s, width + 1.45 * s, edge)) : 0.0;
+  float mask = 1.0;
+  if (meta.z >= 0.0) {
+    float dash = dim.w > 0.0 ? q.x * 1.8 : angle * 3.1831;
+    mask = step(0.32, fract(dash));
+    float timer = abs(d + r * meta.z) / aa;
+    line = max(line * mask, 1.0 - smoothstep(0.45 * s, 1.35 * s, timer));
+    dark *= mask;
+  }
+  if (boss) {
+    // Clamp inner pulse inset so small Boss projectiles never invert or collapse.
+    float insetWorld = min(4.2 * s * aa, r * 0.45);
+    float innerRing = 1.0 - smoothstep(0.45 * s, 1.45 * s, abs(d + insetWorld) / aa);
+    line = max(line, (0.72 + 0.28 * sin(clock * 9.0)) * innerRing);
+  }
+  float fill = d < 0.0 ? (meta.z >= 0.0 ? 0.13 : 0.05) : 0.0;
+  vec3 tint = enemy ? vec3(1.0, 0.14, 0.24) : vec3(0.22, 0.86, 0.98);
+  vec3 under = vec3(0.09, 0.01, 0.05);
+  vec3 col = mix(under, tint, max(line, 1.0 - dark));
+  float alpha = max(fill, max(line, dark)) * (enemy ? 1.0 : 0.58) * (-meta.x);
+  if (debugHitboxes > 0.5) {
+    float dbg = 1.0 - smoothstep(0.25 * s, 1.0 * s, edge);
+    col = mix(col, enemy ? vec3(1.0, 0.95, 0.1) : vec3(0.15, 1.0, 0.35), dbg);
+    alpha = max(alpha, dbg);
+  }
+  if (alpha < 0.005) discard;
+  gl_FragColor = vec4(col, alpha);
 }`;
 
 function batch(
@@ -100,6 +104,7 @@ function batch(
   order: number,
   capacity: number,
   uniforms: T.ShaderMaterialParameters["uniforms"],
+  fragmentShader: string,
 ) {
   const geo = new T.PlaneGeometry();
   const meta = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
@@ -178,17 +183,19 @@ export function moveRenderer() {
   atlas.flipY = false;
   atlas.generateMipmaps = false;
   atlas.magFilter = atlas.minFilter = T.LinearFilter;
-  const uniforms = {
+  const artUniforms = {
     atlas: { value: atlas },
-    clock: { value: 0 },
     glow: { value: 0 },
+  };
+  const uniforms = {
+    clock: { value: 0 },
     dpr: { value: 1 },
     debugHitboxes: { value: 0 },
   };
-  const art = batch(scene, 0, 2048, uniforms);
-  const friendly = batch(scene, 1, 1024, uniforms);
-  const danger = batch(scene, 2, 1024, uniforms);
-  const bossDanger = batch(scene, 3, 512, uniforms);
+  const art = batch(scene, 0, 2048, artUniforms, artFragmentShader);
+  const friendly = batch(scene, 1, 1024, uniforms, outlineFragmentShader);
+  const danger = batch(scene, 2, 1024, uniforms, outlineFragmentShader);
+  const bossDanger = batch(scene, 3, 512, uniforms, outlineFragmentShader);
   const batches = [art, friendly, danger, bossDanger];
   const impacts: Float32Array[] = [];
   const pool: Float32Array[] = [];
@@ -558,7 +565,7 @@ export function moveRenderer() {
       load += (dt - load) * 0.06;
       focus = preview || !prefs.ultimate ? 0 : Math.max(0, focus - dt * 3);
       uniforms.clock.value = preview ? previewTime : uniforms.clock.value + dt;
-      uniforms.glow.value = prefs.bloom;
+      artUniforms.glow.value = prefs.bloom;
       uniforms.debugHitboxes.value = isDebugHitboxes() ? 1 : 0;
       for (const b of batches) b.start();
       for (let i = 0; i < rows.length; i += STRIDE) {
