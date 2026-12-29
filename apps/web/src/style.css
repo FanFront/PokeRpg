@@ -403,3 +403,84 @@ img {
     gap: 4px;
   }
 }
+:lang(zh-CN) {
+  font-family:
+    system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+h1:lang(zh-CN),
+h2:lang(zh-CN) {
+  font-family: "Songti SC", "Noto Serif CJK SC", serif;
+  letter-spacing: 0.06em;
+}
+.battle .move {
+  border-bottom: 3px solid var(--element);
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--element) 15%, transparent),
+    transparent
+  );
+}
+.move svg,
+.move small {
+  color: var(--element);
+}
+.battle .move:hover:enabled {
+  border-color: var(--element);
+  background: #315760;
+}
+.battle .row:last-child {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+}
+.battle .move {
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px;
+}
+.battle .move svg {
+  display: none;
+}
+.casting {
+  bottom: auto;
+  top: var(--gap);
+  margin-top: 20px;
+  border-radius: 22px;
+  color: #ffe3a0;
+  font-weight: 600;
+}
+@media (max-width: 950px) {
+  .casting {
+    margin: 0;
+    top: 102px;
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .battle .row:last-child {
+    grid-template-columns: 1fr 1fr;
+  }
+  .battle .move {
+    padding: 3px;
+  }
+  .battle .row:first-child button {
+    padding: 5px 3px;
+  }
+}
+@media (max-height: 465px) {
+  .casting {
+    top: 78px;
+  }
+  .battle .row:last-child {
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  }
+  .battle .move {
+    padding: 3px;
+  }
+  .combat .card {
+    padding: 4px 8px;
+  }
+  .battle .move small {
+    font-size: 10px;
+  }
+}

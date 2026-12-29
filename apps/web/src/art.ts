@@ -87,61 +87,271 @@ export function actor(id: string, face = 0, walk = 0) {
   return canvas;
 }
 export function spirit(i: number) {
-  const { canvas, rect: r, oval: o } = paint(32, 32);
-  const d = "#2a203c",
-    c = db.species[i].color,
-    b = ["#b83b32", "#3177ba", "#408252", "#dc741f", "#965039", "#7653ba"][i],
-    w = "#fff1c4";
-  function gem(x: number, y: number, a: number, h: number, color = c) {
-    o(d, x, y, a, h);
-    o(color, x, y, a - 1, h - 1);
+  const { canvas, rect: r, oval: o } = paint(64, 64);
+  const ink = "#251e38",
+    cream = "#fff1c9",
+    c = db.species[i].color;
+  const shade = [
+    "#bd4037",
+    "#2c71ae",
+    "#398053",
+    "#d07432",
+    "#994d43",
+    "#6d4bb0",
+  ][i];
+  const light = [
+    "#ffbd6b",
+    "#a9faff",
+    "#d7f87e",
+    "#fff597",
+    "#ffcc93",
+    "#edccff",
+  ][i];
+  // Integer scanlines keep the diagonals sharp at every camera distance.
+  function poly(color: string, ...xy: number[]) {
+    for (let y = 0; y < 64; y++) {
+      const xs: number[] = [];
+      for (let j = 0; j < xy.length; j += 2) {
+        const k = (j + 2) % xy.length,
+          ay = xy[j + 1],
+          by = xy[k + 1];
+        if (ay > y != by > y)
+          xs.push(Math.round(xy[j] + ((y - ay) * (xy[k] - xy[j])) / (by - ay)));
+      }
+      xs.sort((a, b) => a - b);
+      for (let j = 0; j < xs.length; j += 2)
+        r(color, xs[j], y, xs[j + 1] - xs[j] + 1);
+    }
+  }
+  function gem(x: number, y: number, w: number, h: number, base = c) {
+    o(ink, x, y, w, h);
+    o(shade, x, y, w - 2, h - 2);
+    o(base, x - 1, y - 2, w - 3, h - 3);
+  }
+  function shine(x: number, y: number) {
+    r(cream, x - 1, y - 3, 2, 7);
+    r("#fff", x - 3, y - 1, 7, 2);
   }
   if (i === 0) {
-    gem(25, 20, 5, 7, b);
-    gem(27, 14, 3, 6, "#ffd457");
+    poly(
+      ink,
+      36,
+      55,
+      44,
+      36,
+      53,
+      30,
+      54,
+      18,
+      62,
+      27,
+      59,
+      28,
+      63,
+      34,
+      60,
+      47,
+      54,
+      53,
+    );
+    poly(
+      shade,
+      37,
+      53,
+      45,
+      37,
+      54,
+      32,
+      55,
+      22,
+      60,
+      27,
+      56,
+      29,
+      61,
+      35,
+      58,
+      46,
+      53,
+      51,
+    );
+    poly("#ffb935", 43, 49, 48, 38, 56, 32, 55, 27, 60, 35, 56, 44, 51, 48);
+    poly(cream, 46, 47, 51, 38, 56, 35, 54, 42);
   }
   if (i === 1) {
-    gem(26, 22, 4, 5);
-    gem(28, 17, 3, 4, w);
-    gem(15, 8, 3, 6);
+    gem(49, 44, 11, 9);
+    gem(55, 34, 7, 10);
+    gem(56, 48, 7, 6);
+    gem(33, 15, 8, 12);
   }
   if (i === 2) {
-    gem(12, 8, 5, 6);
-    gem(20, 7, 5, 5);
-    gem(16, 6, 3, 5, "#ffe974");
-  }
-  if (i === 5 || i === 1)
-    for (const x of [4, 27]) {
-      gem(x, 14, 4, 6);
-      r(w, x - 1, 12, 3, 2);
+    for (const x of [17, 42]) {
+      gem(x, 16, 12, 10);
+      r(light, x - 5, 10, 7, 2);
     }
-  if ([0, 3, 5].includes(i))
-    for (const x of [8, 23]) {
-      let h = i == 3 ? 8 : 5;
-      gem(x, 9, 4, h);
-      o(b, x, 10, 2, h - 2);
-      if (i == 3) r(d, x - 2, 3, 5, 3);
+    gem(30, 11, 8, 10);
+    gem(30, 16, 6, 6, "#ffb953");
+  }
+  if (i === 5 || i === 1) {
+    for (const s of [-1, 1])
+      for (let j = 0; j < 3; j++) {
+        const x = 31 + 22 * s,
+          y = 29 + 6 * j;
+        gem(x, y, 10 - j, 6, j == 2 ? cream : c);
+        r(light, x - 4, y - 3, 8, 2);
+      }
+  }
+  if (i === 3 || i === 0 || i === 5) {
+    for (const sign of [-1, 1]) {
+      const x = 31 + sign * 13,
+        tip = i === 3 ? 1 : i === 0 ? 6 : 10;
+      const ear = (col: string, d: number) =>
+        poly(
+          col,
+          x - 9 + d,
+          26,
+          x + sign * 7 - d,
+          tip + 2 * d,
+          x + sign * 12 - d * sign,
+          tip + 5 + 2 * d,
+          x + 10 - d,
+          29,
+        );
+      ear(ink, 0);
+      ear(c, 2);
+      poly(i == 3 ? ink : shade, x - 5, 23, x + sign * 7, tip + 8, x + 6, 25);
     }
-  gem(15, 23, 9, 7, b);
-  o(w, 15, 24, 5, 4);
-  for (let x of [9, 21]) gem(x, 28, 4, 2, c);
-  gem(15, 16, 11, i == 4 ? 9 : 8);
-  if (i == 4) {
-    r(d, 5, 9, 21, 9);
-    r(c, 6, 10, 19, 9);
-    r(b, 9, 8, 6, 4);
-    r(w, 11, 8, 4);
   }
-  if (i != 4) o(w, 15, 20, 7, 3);
-  for (let x of [10, 20]) {
-    r(d, x - 1, 14, 3, 5);
-    r("#fff", x - 1, 14, 2, 2);
-    r("#f17860", x - 2, 19, 3);
+  gem(30, 46, 17, 13);
+  o(cream, 30, 48, 10, 8);
+  for (let x of [19, 41]) {
+    gem(x, 55, 8, 5, i === 5 ? "#efa551" : c);
+    r(light, x - 3, 53, 5);
   }
-  r(d, 14, 19, 3);
-  r(d, 15, 20);
-  r("#ffffffa0", 11, 10, 5, 2);
-  r("#ffffffa0", 9, 11, 2, 2);
+  gem(30, 32, 21, 16);
+  if (i === 4) {
+    poly(
+      ink,
+      9,
+      39,
+      8,
+      24,
+      15,
+      14,
+      28,
+      14,
+      34,
+      9,
+      46,
+      14,
+      53,
+      22,
+      51,
+      38,
+      43,
+      45,
+      20,
+      45,
+    );
+    poly(
+      shade,
+      11,
+      37,
+      10,
+      25,
+      16,
+      16,
+      28,
+      16,
+      34,
+      11,
+      45,
+      16,
+      51,
+      23,
+      49,
+      37,
+      42,
+      43,
+      20,
+      43,
+    );
+    poly(
+      c,
+      11,
+      34,
+      11,
+      25,
+      16,
+      17,
+      28,
+      17,
+      34,
+      12,
+      45,
+      17,
+      41,
+      24,
+      49,
+      28,
+      43,
+      39,
+      20,
+      39,
+    );
+    poly(light, 13, 24, 17, 17, 28, 17, 24, 22);
+    poly(light, 30, 17, 34, 12, 44, 17, 35, 19);
+    for (const x of [10, 50]) gem(x, 45, 8, 8);
+  } else {
+    o(cream, 30, 39, 14, 6);
+    for (const s of [-1, 1]) {
+      const x = 30 + 15 * s;
+      poly(
+        cream,
+        x - s * 11,
+        40,
+        x + s * 4,
+        33,
+        x + s * 2,
+        39,
+        x + s * 5,
+        39,
+        x - s * 3,
+        43,
+      );
+    }
+  }
+  if (i === 0 || i === 3)
+    poly(light, 21, 20, 34, 17, 29, 23, 36, 22, 28, 29, 29, 24, 23, 25);
+  if (i === 5) shine(30, 23);
+  if (i === 2) for (let x of [25, 30, 35]) o(light, x, 23, 2, 2);
+  r(light, 18, 22, 5, 2);
+  r(cream, 21, 21, 4);
+  for (let x of [21, 39]) {
+    o(ink, x, 32, 4, 5);
+    r(shade, x - 2, 34, 5, 2);
+    r(light, x, 35, 2);
+    r("#fff", x - 2, 29, 3, 3);
+    r("#fff", x + 1, 33);
+    r("#fa856d", x + (x < 30 ? -6 : 1), 37, 5, 2);
+    if (i === 4) r(ink, x - 4, 27, 8, 2);
+  }
+  if (i === 5) poly("#e48c49", 26, 36, 34, 36, 30, 41);
+  else {
+    r(ink, 28, 36, 5, 2);
+    r(ink, 30, 38, 1, 2);
+    r(ink, 27, 40, 3);
+    r(ink, 31, 40, 3);
+  }
+  if (i === 3) {
+    shine(55, 20);
+    shine(9, 47);
+  }
+  if (i === 1)
+    for (let x of [7, 53]) {
+      o("#a6e3ff", x, 14, 3, 3);
+      r("#fff", x - 1, 12, 2);
+    }
   return canvas;
 }
 export function noise(seed: number) {
@@ -152,80 +362,160 @@ export function noise(seed: number) {
   };
 }
 export function texture(id: string) {
-  const rand = noise(8),
-    { canvas, rect: r, oval: o } = paint(32, 32);
-  if (id == "tree" || id == "gold") {
-    let cols =
-      id == "tree"
-        ? ["#174745", "#226047", "#397e48", "#65a044", "#a7c951"]
-        : ["#733f35", "#b64c2b", "#de7133", "#f6a634", "#ffd566"];
-    r("#442638", 12, 16, 8, 16);
-    r("#8a4938", 14, 20, 4, 12);
-    r("#cf8051", 14, 25, 1, 6);
-    for (let [x, y, a] of [
-      [15, 17, 10],
-      [8, 15, 8],
-      [23, 14, 8],
-      [13, 10, 9],
-      [19, 8, 8],
-      [10, 7, 6],
+  const tree = id === "tree" || id === "gold",
+    roof = id === "roof" || id === "blue";
+  const w = tree ? 80 : roof ? 96 : 48,
+    h = tree ? 80 : 48;
+  const rand = noise(id.charCodeAt(0) + (Number(id.at(-1)) || 0) * 17);
+  const { canvas, rect: r, oval: o } = paint(w, h);
+  const n = (a: number) => Math.floor(rand() * a);
+  if (tree) {
+    const p =
+      id === "tree"
+        ? [
+            "#173e40",
+            "#205343",
+            "#2f7046",
+            "#488948",
+            "#73ac4b",
+            "#a2c953",
+            "#d7e97b",
+          ]
+        : [
+            "#6b3437",
+            "#9b4034",
+            "#bb552b",
+            "#db732d",
+            "#f69d36",
+            "#ffbe49",
+            "#ffe48a",
+          ];
+    r("#442b35", 32, 44, 17, 36);
+    r("#734432", 34, 51, 11, 29);
+    for (let j = 0; j < 16; j++)
+      r(j % 2 ? "#995636" : "#542e30", 34 + n(11), 56 + n(20), 1, 6);
+    for (let j = 0; j < 6; j++) r("#593739", 31 - j, 74 + j, 20 + j * 2);
+    for (const [x, y, a] of [
+      [41, 43, 21],
+      [19, 39, 17],
+      [58, 41, 18],
+      [37, 32, 20],
+      [16, 27, 13],
+      [62, 24, 14],
+      [48, 20, 16],
+      [27, 18, 15],
+      [39, 14, 14],
     ]) {
-      o(cols[0], x, y, a, a - 1);
-      o(cols[1], x, y - 1, a - 1, a - 2);
-      for (let n = 0; n < 55; n++) {
-        let u = rand() * 2 - 1,
-          v = rand() * 2 - 1;
-        if (u * u + v * v > 0.82) continue;
-        let k = Math.min(
-          4,
-          Math.max(1, Math.floor(2.6 - u - v * 1.4 + rand())),
+      o(p[0], x, y, a, a - 3);
+      for (let k = 0; k < 100; k++) {
+        const u = n(a * 2) - a,
+          v = n(a * 2) - a;
+        if (u * u + v * v > a * a * 0.8) continue;
+        const l = Math.max(
+          1,
+          Math.min(5, Math.floor(2.4 - (u + 2 * v) / a + n(2))),
         );
-        r(cols[k], x + u * a - 1, y + v * a - 2, 3, 2);
-        r(cols[k], x + u * a, y + v * a - 3, 2);
+        const left = x + u,
+          top = y + v;
+        o(p[l - 1], left, top, 4, 3);
+        r(p[l], left - 3, top - 2, 6, 3);
+        r(p[l + 1], left - 2, top - 3, 3);
+        r(p[l], left + 2, top + 1, 2, 2);
       }
     }
     return canvas;
   }
-  if (id == "flowers" || id == "bush") {
-    for (let i = 0; i < 44; i++) {
-      let x = rand() * 31,
-        y = 32 - rand() * (id == "bush" ? 19 : 9);
-      r("#387437", x, y, 2, 9);
-      r("#c3d956", x, y, 1, 5);
-      if (i % 4 == 0 && id == "flowers") {
-        o(i % 8 ? "#fffce0" : "#ff937a", Math.round(x), Math.round(y), 2, 1);
-        r("#ffc434", x, y);
+  if (id === "bush" || id === "flowers") {
+    for (let j = 0; j < 74; j++) {
+      const x = n(w),
+        y = 47 - n(id === "bush" ? 27 : 13);
+      for (let k = 0; k < 9; k++)
+        r(k > 4 ? "#346239" : "#84ae3b", x + Math.floor(k * 0.4), y + k, 2, 3);
+      r("#cbd956", x, y, 1, 4);
+      if (id === "flowers" && j % 6 === 0) {
+        const col = ["#ff8765", "#fff6d7", "#ffcd4c"][n(3)];
+        o("#34633d", x, y, 4, 3);
+        r(col, x - 3, y - 2, 7, 3);
+        r(col, x - 1, y - 4, 3, 7);
+        r("#ffad38", x - 1, y - 2, 3, 3);
+        r("#fff3aa", x - 1, y - 2);
       }
     }
     return canvas;
   }
-  const colors: Record<string, string[]> = {
-    grass: ["#92bf55", "#aacd61", "#70a548"],
-    road: ["#e7bc80", "#f8d598", "#c79363"],
-    brick: ["#906048", "#ab7961", "#67453c"],
-    roof: ["#bd4432", "#eb7342", "#852b2e"],
-    blue: ["#316484", "#58959e", "#263c62"],
-    floor: ["#a46544", "#d08c59", "#763f39"],
-    wall: ["#ffe3ad", "#f8cc89", "#bf8156"],
-  };
-  let [base, light, deep] = colors[id];
-  r(base, 0, 0, 32, 32);
-  if (["grass", "road", "wall"].includes(id)) {
-    for (let i = 0; i < 86; i++)
-      r(
-        rand() < 0.5 ? light : deep,
-        rand() * 32,
-        rand() * 32,
-        rand() < 0.4 ? 2 : 1,
-      );
-  } else {
-    for (let y = 0; y < 32; y += 4)
-      for (let x = -(y % 8); x < 32; x += id == "floor" ? 16 : 8) {
-        r(deep, x, y, 16, 1);
-        r(deep, x, y, 1, 4);
-        r(light, x + 1, y + 1, 5, 1);
-        r(light, x + rand() * 7, y + 2, 2);
+  if (id.startsWith("grass")) {
+    r("#8db94f", 0, 0, w, h);
+    for (let j = 0; j < 64; j++) {
+      const x = n(w),
+        y = n(h);
+      r(j % 3 ? "#98c351" : "#85b34d", x, y, 6, 3);
+      if (j % 3 === 0) {
+        r("#669946", x, y, 3, 1);
+        r("#669946", x - 1, y - 2, 1, 2);
+        r("#74a546", x + 2, y - 1, 1, 2);
+        r("#c3d85d", x, y - 3, 1, 2);
+        r("#a9d353", x + 3, y - 2, 1, 2);
       }
+    }
+    return canvas;
   }
+  if (id.startsWith("road")) {
+    r("#cda170", 0, 0, w, h);
+    for (let y = 0; y < h; y += 12)
+      for (let x = -((y / 12) % 2) * 16; x < w; x += 16) {
+        const c = ["#deb780", "#e4bf8a", "#e7c38f", "#e3b67d"][n(4)];
+        r("#b68a63", x + 1, y + 2, 15, 10);
+        r(c, x, y + 2, 15, 8);
+        r(c, x + 1, y + 1, 13, 10);
+        r("#f6d59a", x + 2, y + 1, 10, 1);
+        r("#f9d99c", x + 1, y + 2, 2);
+        for (let i = 0; i < 5; i++)
+          r(i % 2 ? "#edc891" : "#d8aa76", x + 2 + n(11), y + 2 + n(7), 2);
+      }
+    return canvas;
+  }
+  if (roof) {
+    const a =
+      id === "roof"
+        ? ["#632c32", "#93322d", "#b84534", "#d65533", "#eb713a", "#ffad55"]
+        : ["#213146", "#2b445e", "#345774", "#40718a", "#5394a3", "#80c1bc"];
+    r(a[0], 0, 0, w, h);
+    for (let y = 40; y >= 0; y -= 8)
+      for (let x = -(y % 16) / 2; x < w; x += 8) {
+        const k = 2 + n(2);
+        r(a[1], x, y, 7, 8);
+        r(a[k], x + 1, y, 5, 7);
+        r(a[k + 1], x + 1, y + 1, 2, 5);
+        r(a[5], x + 1, y + 5, 2);
+        r(a[1], x + 2, y + 7, 4);
+      }
+    return canvas;
+  }
+  if (id === "wall") {
+    r("#eed39a", 0, 0, w, h);
+    for (let j = 0; j < 140; j++)
+      r(j % 3 ? "#e8c389" : "#ffe5af", n(w), n(h), 2);
+    for (let y of [0, 40]) {
+      r("#743e32", 0, y, w, 5);
+      r("#a75c37", 0, y + 1, w);
+    }
+    return canvas;
+  }
+  const wood = id === "floor";
+  r(wood ? "#64372f" : "#593e41", 0, 0, w, h);
+  for (let y = 0; y < h; y += 8)
+    for (let x = -(y % 16); x < w; x += wood ? 24 : 16) {
+      const width = wood ? 23 : 15;
+      r(wood ? "#ae6744" : "#966651", x, y, width, 7);
+      r(wood ? "#de9a60" : "#be8562", x + 1, y, width - 2);
+      for (let k = 0; k < 9; k++)
+        r(
+          wood ? "#8c4d38" : "#835542",
+          x + n(width - 5),
+          y + 1 + n(6),
+          wood ? 5 : 2,
+        );
+      if (wood) r("#5a3030", x + 1, y + 3, 2, 2);
+    }
   return canvas;
 }

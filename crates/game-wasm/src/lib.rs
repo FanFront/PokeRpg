@@ -4,6 +4,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct Engine {
     world: Game,
+    cues: Vec<Strike>,
     frame: [f32; 4],
 }
 #[wasm_bindgen]
@@ -16,10 +17,14 @@ impl Engine {
                 ..Default::default()
             },
             frame: [0.; 4],
+            cues: vec![],
         }
     }
     pub fn send(&mut self, c: Command) -> Vec<String> {
-        self.world.act(c)
+        self.world.act_with_cues(c, &mut self.cues)
+    }
+    pub fn cues(&self) -> String {
+        serde_json::to_string(&self.cues).unwrap()
     }
     pub fn quest(&self) -> usize {
         self.world.quest()

@@ -1,3 +1,4 @@
+import { effects } from "./effects";
 import * as T from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -89,6 +90,7 @@ export function world(
     ),
     left = new T.Mesh(plane, mat("#ffffff")),
     right = left.clone();
+  const director = effects(scene, left, right);
   const shadow = new T.Mesh(
     new T.CircleGeometry(0.37, 16),
     new T.MeshBasicMaterial({
@@ -105,7 +107,8 @@ export function world(
     scene.add(m);
   }
   hero.scale.set(1.1, 1.3, 1);
-  scene.add(shadow);
+  const footprints = [shadow.clone(), shadow.clone()];
+  scene.add(shadow, ...footprints);
   const terrain = new T.Group();
   scene.add(terrain);
   const groves: { mesh: T.InstancedMesh; trees: T.Matrix4[] }[] = [];
@@ -203,8 +206,8 @@ export function world(
           map == 1 || bridge
             ? "floor"
             : c == "=" || c == "s"
-              ? "road"
-              : "grass",
+              ? "road" + ((x + z * 3 + 32) % 4)
+              : "grass" + ((x * 5 + z + 64) % 4),
           x,
           y,
           z,
@@ -279,6 +282,7 @@ export function world(
             block("floor", x + side * 0.94, 0.51, z + 0.61, 0.8, 0.13, 0.25);
             block("flowers", x + side * 0.94, 0.76, z + 0.7, 0.8, 0.72, 0);
           }
+          block("#694139", x + 1, 3.29, z - 0.96, 0.56, 0.12, 0.56);
           block("brick", x + 1, 2.68, z - 0.96, 0.43, 1.23, 0.45);
           block("#482938", x, 0.73, z + 0.47, 1, 1.5, 0.12);
           block("floor", x, 0.68, z + 0.56, 0.76, 1.32, 0.08);
@@ -314,9 +318,9 @@ export function world(
         );
       list.reverse().forEach((v, i) => m.setMatrixAt(i, v));
       m.receiveShadow = true;
-      m.castShadow = !["grass", "road", "water", "flowers", "brick"].includes(
-        name,
-      );
+      m.castShadow =
+        !/^(grass|road)/.test(name) &&
+        !["water", "flowers", "brick"].includes(name);
       if (name == "tree" || name == "gold")
         groves.push({ mesh: m, trees: list });
       m.name = name;
@@ -435,7 +439,7 @@ export function world(
         [left, -1, g.team[0]],
         [right, 1, g.foe],
       ] as const) {
-        m.material = mat("mon" + mon.id, () => spirit(mon.id));
+        m.material = mat("mon" + s + ":" + mon.id, () => spirit(mon.id));
         m.material.depthTest = false;
         m.scale.setScalar(Math.min(2.1, aspect * 2.04));
         m.position.set(
@@ -444,6 +448,17 @@ export function world(
           z - s * 0.36 * aspect,
         );
       }
+    }
+    director.update(dt);
+    for (const [i, sprite] of [left, right].entries()) {
+      const footprint = footprints[i];
+      footprint.visible = sprite.visible;
+      footprint.scale.set(sprite.scale.x * 0.91, sprite.scale.x * 0.57, 1);
+      footprint.position.set(
+        sprite.position.x,
+        y + 0.035,
+        sprite.position.z + 0.16,
+      );
     }
     const focus = hero.position.clone();
     focus.z -= g.map == 1 ? 0 : 1.15 * (1 - zoom);
@@ -475,5 +490,11 @@ export function world(
     }
   }
   requestAnimationFrame(tick);
-  return { initial: q, quality, hit: () => (flash = 1), stats: () => stats };
+  return {
+    play: director.play,
+    initial: q,
+    quality,
+    hit: () => (flash = 1),
+    stats: () => stats,
+  };
 }

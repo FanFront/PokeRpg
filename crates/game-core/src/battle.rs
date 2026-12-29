@@ -1,4 +1,18 @@
 use super::*;
+/// Playback metadata, independent of display language and final turn state.
+#[derive(Debug, Serialize, Clone, PartialEq)]
+#[cfg_attr(target_arch = "wasm32", derive(tsify_next::Tsify))]
+pub struct Strike {
+    pub line: usize,
+    pub actor: u32,
+    pub skill: usize,
+    pub boosted: bool,
+    pub missed: bool,
+    pub critical: bool,
+    pub damage: i32,
+    pub hp: i32,
+    pub status: String,
+}
 fn strike(
     a: &mut Mon,
     b: &mut Mon,
@@ -6,6 +20,7 @@ fn strike(
     boost: bool,
     seed: &mut u32,
     log: &mut Vec<String>,
+    cues: &mut Vec<Strike>,
 ) {
     if a.hp == 0 || b.hp == 0 {
         return;
@@ -28,7 +43,20 @@ fn strike(
         18
     };
     let s = &db.moves[id];
+    let mut cue = Strike {
+        line: log.len(),
+        actor: a.uid,
+        skill: id,
+        boosted: boost,
+        missed: false,
+        critical: false,
+        damage: 0,
+        hp: b.hp,
+        status: b.status.clone(),
+    };
     if roll(seed, 100) >= s.3 {
+        cue.missed = true;
+        cues.push(cue);
         log.push(format!("{} missed!", a.name()));
         return;
     }
@@ -48,6 +76,11 @@ fn strike(
     if damage > 0 && !s.6.is_empty() && roll(seed, 100) < 28 {
         b.status = s.6.clone()
     }
+    cue.critical = crit;
+    cue.damage = damage;
+    cue.hp = b.hp;
+    cue.status = b.status.clone();
+    cues.push(cue);
     log.push(format!(
         "{} · {}   −{} HP{}{}",
         a.name(),
@@ -64,7 +97,7 @@ fn strike(
     ));
 }
 impl Game {
-    pub(super) fn turn(&mut self, c: Command) -> Vec<String> {
+    pub(super) fn turn(&mut self, c: Command, cues: &mut Vec<Strike>) -> Vec<String> {
         use Command::*;
         let mut log = vec![];
         let mut player = None;
@@ -114,11 +147,11 @@ impl Game {
                 if boost && self.resonance < 3 {
                     return vec![];
                 }
-                if boost {
-                    self.resonance = 0
-                }
                 if self.team[0].pp[i] == 0 && self.team[0].pp.iter().any(|&p| p > 0) {
                     return vec!["Out of PP.".into()];
+                }
+                if boost {
+                    self.resonance = 0
                 }
                 player = Some((i, boost))
             }
@@ -133,13 +166,13 @@ impl Game {
         };
         let first = player.is_some_and(|(i, _)| speed(a, i) >= speed(b, j));
         if !first {
-            strike(b, a, j, false, &mut self.seed, &mut log)
+            strike(b, a, j, false, &mut self.seed, &mut log, cues)
         }
         if let Some((i, boost)) = player {
-            strike(a, b, i, boost, &mut self.seed, &mut log)
+            strike(a, b, i, boost, &mut self.seed, &mut log, cues)
         }
         if first {
-            strike(b, a, j, false, &mut self.seed, &mut log)
+            strike(b, a, j, false, &mut self.seed, &mut log, cues)
         }
         self.resonance = (self.resonance + 1).min(3);
         for m in [&mut *a, &mut *b] {
@@ -176,4 +209,24 @@ impl Game {
         }
         log
     }
+}
+
+#[test]
+fn ordered_strikes_survive_knockout_and_mirror_matches() {
+    let mut g = Game::default();
+    g.team.push(Mon::new(0, 10, 77, 1));
+    g.encounter(0, 3, false);
+    let mut cues = vec![];
+    g.act_with_cues(Command::Move(1), &mut cues);
+    assert_eq!(cues[0].actor, 77);
+    assert_eq!(cues[0].skill, 18);
+    assert_eq!(cues[1].actor, 1);
+    assert_eq!(cues[1].line, 1);
+    assert_eq!(cues[1].hp, g.team[0].hp);
+    g.foe.as_mut().unwrap().hp = 1;
+    g.resonance = 3;
+    g.act_with_cues(Command::Boost(1), &mut cues);
+    assert_eq!(cues.len(), 1);
+    assert_eq!(cues[0].hp, 0);
+    assert!(cues[0].boosted && g.foe.is_none());
 }

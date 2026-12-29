@@ -2,7 +2,15 @@
 
 An original single-player, HD-2D monster RPG demo. Explore Firstlight Village and Breeze Trail, bind spirits and bring the Wind Crest back to Professor Aster.
 
+## 微光谷 · 初遇
+
+游戏默认使用简体中文。点击右上角菜单，进入「设置」可切换中文或英文，选择会保存在当前设备上。进入北面的红顶研究所领取伙伴，向东走到微风小径，在草丛里收服精灵，再过桥挑战罗文。战斗中点选招式即可出招，按钮显示属性、剩余次数和克制倍率。共鸣值满后可先选「共鸣」再选招式。左侧的 1× / 2× 按钮可以调整演出速度。
+
+本次更新兼容旧存档。若安卓测试版签名不同，请先在旧版的「存档与读档」中导出存档，确认文件已保存后再卸载旧版。
+
 ## Play
+
+The default language is Simplified Chinese. Open the top-right menu, choose 设置 (Settings), then select English. Your preference persists locally.
 
 Use a recent WebGL 2 browser. Walk north through the red lab door, approach Aster and press **E**. Pick a starter, walk south out of the lab and follow the road east. Explore the grass or meet Mistral in the northwest. Use an orb from the Bag during a wild battle. Take two spirits across the bridge to challenge Rowan. Aster restores health, PP, orbs and tonics.
 
@@ -53,7 +61,7 @@ The Android initializer patches the generated project for immersive landscape. B
 - **content/data/vale.json** holds maps, dialogue, six spirits, eight types, twenty moves and six items. Species and move indexes are save IDs. Append entries or migrate saves when changing IDs. Map symbols include T trees, ~ water, = paths, s steps, g grass, i lamps, W visible encounter, P professor and R trainer.
 - **apps/web** uses React 19 for menus and an independent Three.js loop with instanced scenery, pixel art, day/night lighting, bloom, tilt-shift and camera transitions. IndexedDB backs browser saves. **apps/tauri** uses the same web build with native file storage and haptics.
 
-This is the scoped v0.1 slice. It includes early resonance, status effects, field guide and storage. It uses custom tile grids and procedural art. It does not yet include editor import, full asset packing, depth-based bokeh, the expanded evolution and ability systems, later regions, localization, multiplayer or store releases. Physical Android performance, lifecycle and signing still require device validation.
+This is the scoped v0.1 slice. It includes early resonance, status effects, field guide and storage. It uses custom tile grids and procedural art. It does not yet include editor import, full asset packing, depth-based bokeh, the expanded evolution and ability systems, later regions, additional languages beyond Simplified Chinese and English, multiplayer or store releases. Physical Android performance, lifecycle and signing still require device validation.
 
 ## Publish an Android APK
 

@@ -28,11 +28,13 @@ import init, {
   type Game,
   type Command,
   type Mon,
+  type Strike,
 } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
 import { world } from "./world";
 import { spirit } from "./art";
 import * as pal from "./platform";
+import { language, setLocale, t, cast, result, palette } from "./i18n";
 import "./style.css";
 const wasm = await init();
 const core = new Engine(Math.floor(Math.random() * 4294967296));
@@ -59,14 +61,14 @@ const view = world(
 );
 quality = view.initial;
 const portraits = db.species.map((_, i) => spirit(i).toDataURL());
-const title = (m: Mon) => (m.shiny ? "✦ " : "") + db.species[m.id].name;
+const title = (m: Mon) => (m.shiny ? "✦ " : "") + t(db.species[m.id].name);
 
 function render() {
   root.render(<App />);
 }
 function toast(s: string) {
   clearTimeout(timer);
-  note = s;
+  note = t(s);
   render();
   timer = window.setTimeout(() => {
     note = "";
@@ -111,31 +113,70 @@ async function send(c: Command) {
   if (busy) return;
   const before = g,
     events = core.send(c);
-  g = state();
+  const after = state();
+  const cues: Strike[] = JSON.parse(core.cues());
   if (!events.length) {
+    g = after;
     render();
     return;
   }
   held = -1;
   boost = false;
-  open("");
-  if (events[0] == "Choose") return open("Choose a companion");
-  if (before.foe || g.foe) {
+  panel = "";
+  note = "";
+  clearTimeout(timer);
+  if (before.foe || after.foe) {
     busy = true;
-    clearTimeout(timer);
-    for (let s of events) {
-      note = s;
-      if (s.includes("HP") || s.includes("Caught")) {
-        view.hit();
-        pal.vibrate();
-      }
-      render();
-      await sleep(850 / speed);
+    // Keep the pre-turn scene visible until every hit has landed, including KOs.
+    g = before.foe ? before : after;
+    if (before.foe && typeof c === "object" && "Switch" in c && cues.length) {
+      [g.team[0], g.team[c.Switch]] = [g.team[c.Switch], g.team[0]];
     }
+    for (const [i, line] of events.entries()) {
+      const cue = cues.find((v) => v.line === i);
+      if (cue && g.foe) {
+        const enemy = cue.actor === g.foe.uid;
+        const [source, target] = enemy
+          ? [g.foe, g.team[0]]
+          : [g.team[0], g.foe];
+        note = cast(cue, source.id, enemy);
+        render();
+        await view.play(cue, enemy, speed, () => {
+          target.hp = cue.hp;
+          target.status = cue.status;
+          note = result(cue, target.id);
+          if (cue.damage) {
+            view.hit();
+            pal.vibrate();
+          }
+          render();
+        });
+        await sleep(130 / speed);
+      } else {
+        if (
+          i === 0 &&
+          typeof c === "object" &&
+          "Item" in c &&
+          c.Item >= 2 &&
+          cues.length
+        ) {
+          const hit = cues[0];
+          g.team[0].hp = Math.min(g.team[0].max, hit.hp + hit.damage);
+        }
+        note = t(line);
+        render();
+        await sleep(940 / speed);
+      }
+    }
+    g = after;
     busy = false;
     note = "";
     render();
-  } else toast(events.join(" "));
+  } else {
+    g = after;
+    if (events[0] === "Choose") return open("Choose a companion");
+    toast(events.join(" "));
+  }
   if (
     (!before.foe && g.foe) ||
     before.foe ||
@@ -158,7 +199,8 @@ function card(m: Mon) {
     <div className="card">
       <img src={portraits[m.id]} />
       <div>
-        <strong>{title(m)}</strong> · Lv {m.level} <small>{m.status}</small>
+        <strong>{title(m)}</strong> · {t("Lv")} {m.level}{" "}
+        <small>{t(m.status)}</small>
         <div className="bar">
           <div
             style={{
@@ -167,7 +209,7 @@ function card(m: Mon) {
             }}
           />
         </div>
-        {m.hp} / {m.max} HP · {db.types[db.species[m.id].kind]}
+        {m.hp} / {m.max} HP · {t(db.types[db.species[m.id].kind])}
       </div>
     </div>
   );
@@ -184,7 +226,7 @@ function content() {
         {menu.map(([s, I]) => (
           <button key={s} onClick={() => open(s)}>
             <I />
-            {s}
+            {t(s)}
           </button>
         ))}
       </div>
@@ -193,7 +235,7 @@ function content() {
     return db.quests.map((s, i) => (
       <p key={s} className={i == core.quest() ? "gold" : ""}>
         {i < core.quest() ? "✓ " : i == core.quest() ? "◆ " : "◇ "}
-        {s}
+        {t(s)}
       </p>
     ));
   if (panel == "Save & load")
@@ -201,15 +243,17 @@ function content() {
       <>
         {[1, 2, 3].map((i) => (
           <div className="row" key={i}>
-            Slot {i}
-            <button onClick={() => save(i)}>Save</button>
-            <button onClick={() => load(i)}>Load</button>
+            {t("Slot")} {i}
+            <button onClick={() => save(i)}>{t("Save")}</button>
+            <button onClick={() => load(i)}>{t("Load")}</button>
           </div>
         ))}
         <div className="row">
-          <button onClick={() => pal.download(core.save())}>Export .sav</button>
+          <button onClick={() => pal.download(core.save())}>
+            {t("Export .sav")}
+          </button>
           <label>
-            Import .sav
+            {t("Import .sav")}
             <input
               hidden
               type="file"
@@ -224,6 +268,20 @@ function content() {
     return (
       <>
         <div className="row">
+          {(["zh-CN", "en"] as const).map((lang) => (
+            <button
+              key={lang}
+              className={language === lang ? "active" : ""}
+              onClick={() => {
+                setLocale(lang);
+                render();
+              }}
+            >
+              {lang === "zh-CN" ? "简体中文" : "English"}
+            </button>
+          ))}
+        </div>
+        <div className="row">
           {["Low", "Medium", "High"].map((s, i) => (
             <button
               key={s}
@@ -233,12 +291,12 @@ function content() {
                 render();
               }}
             >
-              {s}
+              {t(s)}
             </button>
           ))}
         </div>
         <div className="row">
-          <button onClick={toggle}>{sound ? "Mute" : "Play music"}</button>
+          <button onClick={toggle}>{t(sound ? "Mute" : "Play music")}</button>
           <button
             onClick={() =>
               document.fullscreenElement
@@ -246,14 +304,14 @@ function content() {
                 : document.documentElement.requestFullscreen?.()
             }
           >
-            <Maximize /> Fullscreen
+            <Maximize /> {t("Fullscreen")}
           </button>
         </div>
         {!g.foe && (
           <p>
-            Time of day{" "}
+            {t("Time of day")}{" "}
             <input
-              aria-label="Time"
+              aria-label={t("Time")}
               type="range"
               min="0"
               max="1439"
@@ -262,10 +320,11 @@ function content() {
             />
           </p>
         )}
-        <p id="stats">{view.stats()}</p>
+        <p id="stats">{t(view.stats())}</p>
         <p>
-          Move with WASD, arrows or D-pad. E / Enter to interact. Esc opens the
-          menu.
+          {t(
+            "Move with WASD, arrows or D-pad. E / Enter to interact. Esc opens the menu.",
+          )}
         </p>
       </>
     );
@@ -282,7 +341,7 @@ function content() {
         key={s}
         onClick={() => send({ Item: i })}
       >
-        {s} ×{g.bag[i]} <small>{d}</small>
+        {t(s)} ×{g.bag[i]} <small>{t(d)}</small>
       </button>
     ));
   if (panel == "Party")
@@ -290,7 +349,7 @@ function content() {
       <>
         {g.team.map((m, i) => (
           <React.Fragment key={m.uid}>
-            {i == 6 && <h3>Storage</h3>}
+            {i == 6 && <h3>{t("Storage")}</h3>}
             <button
               className="wide"
               disabled={!i || !m.hp || (!!g.foe && i >= 6)}
@@ -298,14 +357,14 @@ function content() {
             >
               {card(m)}
               <small>
-                {i ? "Switch" : "Lead"} · {m.xp} XP
+                {t(i ? "Switch" : "Lead")} · {m.xp} {t("XP")}
               </small>
             </button>
           </React.Fragment>
         ))}
       </>
     ) : (
-      <p>Visit Professor Aster in Ember Lab.</p>
+      <p>{t("Visit Professor Aster in Ember Lab.")}</p>
     );
   const choose = panel.startsWith("Choose");
   return db.species.slice(0, choose ? 3 : 6).map((s, i) => (
@@ -318,11 +377,11 @@ function content() {
       <img src={portraits[i]} />
       <div>
         <strong style={{ color: s.color }}>
-          {choose || g.seen[i] ? s.name : "???"}
+          {choose || g.seen[i] ? t(s.name) : "???"}
         </strong>{" "}
-        · {db.types[s.kind]} {g.seen[i] == 2 ? "✓" : ""}
+        · {t(db.types[s.kind])} {g.seen[i] == 2 ? "✓" : ""}
         <br />
-        {choose ? s.note : s.home}
+        {t(choose ? s.note : s.home)}
       </div>
     </button>
   ));
@@ -354,19 +413,19 @@ function fight(f: Mon) {
             }}
           >
             <Sparkles />
-            Resonate {g.resonance}/3
+            {t("Resonate")} {g.resonance}/3
           </button>
           <button disabled={busy} onClick={() => open("Bag")}>
             <Backpack />
-            Bag
+            {t("Bag")}
           </button>
           <button disabled={busy} onClick={() => open("Party")}>
             <Users />
-            Party
+            {t("Party")}
           </button>
           <button disabled={busy || g.trainer} onClick={() => send("Run")}>
             <Footprints />
-            Run
+            {t("Run")}
           </button>
         </div>
         <div className="row">
@@ -374,14 +433,17 @@ function fight(f: Mon) {
             let m = db.moves[k];
             return (
               <button
-                disabled={busy}
+                disabled={busy || (!a.pp[i] && a.pp.some((p) => p > 0))}
+                className="move"
+                style={{ "--element": palette[+m[1]] } as React.CSSProperties}
                 key={k}
                 onClick={() => send(boost ? { Boost: i } : { Move: i })}
               >
                 <Swords />
-                {m[0]}{" "}
+                {t(String(m[0]))}{" "}
                 <small>
-                  {a.pp[i]} PP · {db.chart[+m[1]][db.species[f.id].kind]}×
+                  {t(db.types[+m[1]])} · {a.pp[i]} PP ·{" "}
+                  {db.chart[+m[1]][db.species[f.id].kind]}×
                 </small>
               </button>
             );
@@ -409,8 +471,8 @@ function App() {
             <div className="location">
               <Compass />
               <div>
-                <small>LUMEN VALE</small>
-                <h1>{db.maps[g.map].name}</h1>
+                <small>{t("LUMEN VALE")}</small>
+                <h1>{t(db.maps[g.map].name)}</h1>
               </div>
             </div>
             <div className="clock">
@@ -421,14 +483,19 @@ function App() {
           </header>
           <nav>
             {menu.slice(0, 3).map(([s, I]) => (
-              <button title={s} aria-label={s} key={s} onClick={() => open(s)}>
+              <button
+                title={t(s)}
+                aria-label={t(s)}
+                key={s}
+                onClick={() => open(s)}
+              >
                 <I />
               </button>
             ))}
-            <button aria-label="Sound" onClick={toggle}>
+            <button aria-label={t("Sound")} onClick={toggle}>
               {sound ? <Volume2 /> : <VolumeX />}
             </button>
-            <button aria-label="Menu" onClick={back}>
+            <button aria-label={t("Menu")} onClick={back}>
               <Menu />
             </button>
           </nav>
@@ -438,21 +505,22 @@ function App() {
                 <Sparkles />
               </div>
               <div>
-                <small>FIRST LIGHT</small>
-                <div>{db.quests[core.quest()]}</div>
+                <small>{t("FIRST LIGHT")}</small>
+                <div>{t(db.quests[core.quest()])}</div>
               </div>
             </button>
             <div className="keys">
-              <kbd>WASD</kbd> Move{" "}
+              <kbd>WASD</kbd> {t("Move")}{" "}
               <button onClick={() => send("Talk")}>
-                <kbd>E</kbd>Interact
+                <kbd>E</kbd>
+                {t("Interact")}
               </button>
-              <kbd>Esc</kbd> Menu
+              <kbd>Esc</kbd> {t("Menu")}
             </div>
           </footer>
           {near && !panel && (
             <button className="talk" onClick={() => send("Talk")}>
-              E · Interact
+              {"E · " + t("Interact")}
             </button>
           )}
           <div className="pad">
@@ -480,8 +548,8 @@ function App() {
         <div className="shade" onClick={back}>
           <section onClick={(e) => e.stopPropagation()}>
             <h2>
-              {panel}
-              <button aria-label="Close" onClick={back}>
+              {t(panel)}
+              <button aria-label={t("Close")} onClick={back}>
                 <X />
               </button>
             </h2>
@@ -489,7 +557,11 @@ function App() {
           </section>
         </div>
       )}
-      {note && <div className="toast">{note}</div>}
+      {note && (
+        <div role="status" className={g.foe ? "toast casting" : "toast"}>
+          {note}
+        </div>
+      )}
     </>
   );
 }
@@ -512,7 +584,7 @@ const keys = [
 function confirm() {
   if (panel || g.foe) {
     let b = document.querySelectorAll<HTMLButtonElement>(
-      "section button:enabled",
+      panel ? ".shade button:enabled" : ".battle button:enabled",
     );
     if (document.activeElement?.closest("section"))
       (document.activeElement as HTMLElement).click();
@@ -521,7 +593,9 @@ function confirm() {
 }
 function navigate(d: number) {
   let b = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("section button:enabled"),
+    document.querySelectorAll<HTMLButtonElement>(
+      panel ? ".shade button:enabled" : ".battle button:enabled",
+    ),
   );
   if (b.length)
     b[
@@ -578,7 +652,7 @@ setInterval(() => {
 }, 32);
 setInterval(() => {
   let s = document.getElementById("stats");
-  if (s) s.textContent = view.stats();
+  if (s) s.textContent = t(view.stats());
 }, 600);
 for (let event of ["keydown", "pointerdown"])
   window.addEventListener(event, () => pal.play(sound), { once: true });

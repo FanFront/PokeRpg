@@ -218,9 +218,13 @@ impl Game {
         )
     }
     pub fn act(&mut self, c: Command) -> Vec<String> {
+        self.act_with_cues(c, &mut Vec::new())
+    }
+    pub fn act_with_cues(&mut self, c: Command, cues: &mut Vec<Strike>) -> Vec<String> {
+        cues.clear();
         use Command::*;
         if self.foe.is_some() {
-            return self.turn(c);
+            return self.turn(c, cues);
         }
         let db = data();
         let msg = match c {
@@ -362,6 +366,7 @@ impl Game {
     }
 }
 mod battle;
+pub use battle::Strike;
 mod save;
 #[cfg(test)]
 mod tests {
