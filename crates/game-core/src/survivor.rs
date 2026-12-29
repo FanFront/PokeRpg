@@ -1,5 +1,8 @@
 use super::*;
 mod roster;
+mod moves;
+mod preview;
+pub use moves::MoveSource;
 mod horde;
 use roster::*;
 use std::f32::consts::TAU;
@@ -113,6 +116,8 @@ pub struct Enemy {
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Bullet {
+    #[serde(default)]
+    pub source: MoveSource,
     pub uid: u32,
     pub enemy: bool,
     pub style: u8,
@@ -144,6 +149,8 @@ pub struct Bullet {
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Hazard {
+    #[serde(default)]
+    pub source: MoveSource,
     /// 0=SporePool, 1=StarfallWarn, 2=EnemySlamWarn, 3=EnemyDashLine, 4=TideNova,
     /// 5=VenomVortex, 6=EnemyBeamTelegraph, 7=VoltTurret, 8=EnemyMortarWarn
     pub kind: u8,
@@ -310,6 +317,10 @@ pub struct SurvivorRun {
     #[serde(skip)]
     pub fx: Vec<FxEvent>,
     #[serde(skip)]
+    pub moves: Vec<[f32; 16]>,
+    #[serde(skip)]
+    visual_serial: u32,
+    #[serde(skip)]
     pub last_portal_prompt: f32,
 }
 
@@ -395,6 +406,8 @@ impl Default for SurvivorRun {
             hazards: vec![],
             drops: vec![],
             fx: vec![],
+            moves: vec![],
+            visual_serial: 0,
             last_portal_prompt: 0.0,
         }
     }
@@ -1254,9 +1267,11 @@ impl Game {
             let elem = data().species[self.team[i].id].kind;
             let radius = if assist_ready { 5.5 } else { 3.2 };
             let dmg = (if assist_ready { 38.0 } else { 14.0 }) * self.stats().dmg_mult;
+            self.run.moves.push(MoveSource::spirit(self.team[i].id, self.team[i].evo, 1).impact(elem, self.x, self.y, radius));
             if assist_ready && self.relic_tag_counts()[4] >= 4 {
                 self.run.relay_atk_t = 4.0;
                 self.run.hazards.push(Hazard {
+                    source: MoveSource::counter(),
                     kind: 4,
                     element: elem,
                     x: self.x,
@@ -1442,10 +1457,12 @@ impl Game {
             self.run.ult_cdr_t = 4.0;
         }
         let (px, py) = (self.x, self.y);
+        let source = MoveSource::spirit(sp, mon.evo, 2);
         // Clear enemy bullets in wide radius
         self.run
             .bullets
             .retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 5.8);
+        self.run.moves.push(source.impact(elem, px, py, 5.8));
         self.run.fx.push(FxEvent {
             kind: 4,
             element: elem,
@@ -1470,6 +1487,7 @@ impl Game {
                 for k in 0..12 {
                     let a = (k as f32 * TAU) / 12.0;
                     self.push_bullet(Bullet {
+                        source,
                         uid: 0,
                         enemy: false,
                         style: 0,
@@ -1499,6 +1517,7 @@ curve: 0.0,
                 let coords: Vec<(f32, f32)> = self.run.enemies.iter().take(5).map(|e| (e.x, e.y)).collect();
                 for (tx, ty) in coords {
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 1,
                         element: 0,
                         x: tx,
@@ -1519,6 +1538,7 @@ curve: 0.0,
                 // Tsunami Pulse: huge bullet-clearing wave + heal 25% HP
                 self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 7.5);
                 self.run.hazards.push(Hazard {
+                    source,
                     kind: 4,
                     element: 1,
                     x: px,
@@ -1542,6 +1562,7 @@ curve: 0.0,
                 for k in 0..5 {
                     let a = (k as f32 * TAU) / 5.0;
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 5,
                         element: 2,
                         x: px + a.cos() * 3.0,
@@ -1569,6 +1590,7 @@ curve: 0.0,
                 for k in 0..10.min(n) {
                     let ei = k;
                     let (tx, ty) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
+                    self.run.moves.push(source.impact(3, tx, ty, 1.4));
                     self.run.fx.push(FxEvent {
                         kind: 1,
                         element: 3,
@@ -1588,6 +1610,7 @@ curve: 0.0,
                 for k in 0..16 {
                     let a = (k as f32 * TAU) / 16.0;
                     self.push_bullet(Bullet {
+                        source,
                         uid: 0,
                         enemy: false,
                         style: 3,
@@ -1620,6 +1643,7 @@ curve: 0.0,
                 for k in 0..12 {
                     let a = (k as f32 * TAU) / 12.0;
                     self.push_bullet(Bullet {
+                        source,
                         uid: 0,
                         enemy: false,
                         style: 4,
@@ -1649,6 +1673,7 @@ curve: 0.0,
             }
             6 => {
                 // Absolute Zero: freeze all within 8.5 tiles for 3.0s
+                self.run.moves.push(source.impact(6, px, py, 8.5));
                 for ei in 0..self.run.enemies.len() {
                     if (self.run.enemies[ei].x - px).hypot(self.run.enemies[ei].y - py) <= 8.5 {
                         self.run.enemies[ei].freeze_t = 3.0;
@@ -1663,6 +1688,7 @@ curve: 0.0,
                 let coords: Vec<(f32, f32)> = self.run.enemies.iter().take(10).map(|e| (e.x, e.y)).collect();
                 for (tx, ty) in coords {
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 1,
                         element: 7,
                         x: tx,
@@ -1898,6 +1924,7 @@ curve: 0.0,
     pub fn tick(&mut self, dt_raw: f32, mx: f32, my: f32, dash: bool) -> Vec<String> {
         let mut events = vec![];
         self.run.fx.clear();
+        self.run.moves.clear();
         let dt = dt_raw.clamp(0.0, 0.05);
         if dt <= 0.0 {
             return events;
@@ -1982,6 +2009,7 @@ curve: 0.0,
                 let r = (2.4 + 0.35 * stats.dash_pulse_lv) * stats.area_mult;
                 let dmg = (16.0 + 9.0 * stats.dash_pulse_lv) * stats.dmg_mult;
                 self.run.hazards.push(Hazard {
+                    source: MoveSource::counter(),
                     kind: 4,
                     element: 5,
                     x: self.x,
@@ -2003,6 +2031,7 @@ curve: 0.0,
                     for off in [-0.28f32, 0.0, 0.28] {
                         let a = base + off;
                         self.push_bullet(Bullet {
+                            source: MoveSource::counter(),
                             enemy: false,
                             style: 4,
                             element: 5,
@@ -2241,6 +2270,7 @@ curve: 0.0,
                 let pick = alive_indices[roll(&mut self.seed, alive_indices.len() as u32) as usize];
                 let (ex, ey) = (self.run.enemies[pick].x, self.run.enemies[pick].y);
                 self.run.hazards.push(Hazard {
+                    source: MoveSource::skill(7, 1),
                     kind: 1,
                     element: 7,
                     x: ex,
@@ -2524,10 +2554,11 @@ curve: 0.0,
                 let ang = (ty - self.y).atan2(tx - self.x);
                 self.run.basic_count = self.run.basic_count.wrapping_add(1);
                 let finisher = self.run.basic_count % 3 == 0;
+                let source = MoveSource::spirit(sp, evo, finisher as u8);
                 if finisher {
                     let echo = self.path_rank(0);
                     if echo > 0 {
-                        self.run.hazards.push(field(1, sp_kind, tx, ty, 1.4 + echo as f32 * 0.15,
+                        self.run.hazards.push(field(source, 1, sp_kind, tx, ty, 1.4 + echo as f32 * 0.15,
                             power_base * (0.25 + echo as f32 * 0.15), 0.22));
                     }
                     self.run.cast_pulse = 1.0;
@@ -2536,7 +2567,7 @@ curve: 0.0,
                     match sp {
                         0 => {
                             // A short-range flare opens a way through encircling mobs.
-                            self.run.hazards.push(field(1, 0, self.x, self.y,
+                            self.run.hazards.push(field(source, 1, 0, self.x, self.y,
                                 2.8 * stats.area_mult, power_base * 1.5, 0.12));
                         }
                         1 => {
@@ -2550,6 +2581,7 @@ curve: 0.0,
                                 power_base * 1.15,
                                 1,
                                 false,
+                                source,
                             );
                         }
                         2 => {
@@ -2565,10 +2597,12 @@ curve: 0.0,
                                 2,
                                 false,
                                 false,
+                                source,
                             );
                         }
                         4 => {
                             // Craglet finisher: seismic shockwave
+                            self.run.moves.push(source.impact(4, self.x, self.y, 2.4 * stats.area_mult));
                             self.run.fx.push(FxEvent {
                                 kind: 3,
                                 element: 4,
@@ -2589,6 +2623,7 @@ curve: 0.0,
                         }
                         6 => {
                             // Frostel finisher: frost nova ring
+                            self.run.moves.push(source.impact(6, self.x, self.y, 2.6 * stats.area_mult));
                             self.run.fx.push(FxEvent {
                                 kind: 4,
                                 element: 6,
@@ -2619,6 +2654,7 @@ curve: 0.0,
                                 power_base * 1.2,
                                 7,
                                 false,
+                                source,
                             );
                         }
                         _ => {}
@@ -2635,6 +2671,7 @@ curve: 0.0,
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.14;
                             let a = ang + off;
                             self.push_bullet(Bullet {
+                                source,
                                 uid: 0,
                                 enemy: false,
                                 style: 0,
@@ -2669,6 +2706,7 @@ curve: 0.0,
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.16;
                             let a = ang + off;
                             self.push_bullet(Bullet {
+                                source,
                                 uid: 0,
                                 enemy: false,
                                 style: 1,
@@ -2703,6 +2741,7 @@ curve: 0.0,
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.13;
                             let a = ang + off;
                             self.push_bullet(Bullet {
+                                source,
                                 uid: 0,
                                 enemy: false,
                                 style: 1,
@@ -2741,6 +2780,7 @@ curve: 0.0,
                             let Some(idx) = cur_idx else { break };
                             let ex = self.run.enemies[idx].x;
                             let ey = self.run.enemies[idx].y;
+                            self.run.moves.push(source.beam(3, (cur_x, cur_y), (ex, ey), 0.15));
                             self.run.fx.push(FxEvent {
                                 kind: 1,
                                 element: 3,
@@ -2784,6 +2824,7 @@ curve: 0.0,
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.22;
                             let a = ang + off;
                             self.push_bullet(Bullet {
+                                source,
                                 uid: 0,
                                 enemy: false,
                                 style: 3,
@@ -2818,6 +2859,7 @@ curve: 0.0,
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.16;
                             let a = ang + off;
                             self.push_bullet(Bullet {
+                                source,
                                 uid: 0,
                                 enemy: false,
                                 style: 4,
@@ -2853,6 +2895,7 @@ curve: 0.0,
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.18;
                             let a = ang + off;
                             self.push_bullet(Bullet {
+                                source,
                                 uid: 0,
                                 enemy: false,
                                 style: 5,
@@ -2888,6 +2931,7 @@ curve: 0.0,
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.15;
                             let a = ang + off;
                             self.push_bullet(Bullet {
+                                source,
                                 uid: 0,
                                 enemy: false,
                                 style: 0,
@@ -2962,6 +3006,7 @@ curve: 0.0,
                             self.run.enemies[ei].vy += (dy / d) * 3.8;
                         }
                         self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(1.8);
+                        self.run.moves.push(MoveSource::skill(id, lv).impact(0, self.run.enemies[ei].x, self.run.enemies[ei].y, hit_r));
                         self.apply_enemy_damage(ei, skill_dmg, 0, false);
                     }
                 }
@@ -2972,6 +3017,7 @@ curve: 0.0,
                         for k in 0..4 {
                             let a = phase + (k as f32 * TAU) / 4.0;
                             self.push_bullet(Bullet {
+                                source: MoveSource::skill(id, lv),
                                 uid: 0,
                                 enemy: false,
                                 style: 0,
@@ -3029,6 +3075,7 @@ curve: 0.0,
                     }
                     for ei in hit_list {
                         self.run.enemies[ei].orbit_cd = 0.45;
+                        self.run.moves.push(MoveSource::skill(id, lv).impact(4, ox, oy, 0.65));
                         self.apply_enemy_damage(ei, skill_dmg * 0.75, 4, false);
                     }
                 }
@@ -3070,6 +3117,7 @@ curve: 0.0,
     }
 
     fn cast_active_skill(&mut self, id: usize, lv: u8, dmg: f32, stats: &Stats) -> bool {
+        let source = MoveSource::skill(id, lv);
         let evolved = lv >= 6;
         if self.run.enemies.is_empty() && !matches!(id, 1 | 6 | 14 | 16 | 17) {
             return false;
@@ -3079,6 +3127,7 @@ curve: 0.0,
                 // Tide Nova / Abyssal Tide
                 let r = (if evolved { 4.8 } else { 2.4 + 0.45 * lv as f32 }) * stats.area_mult;
                 self.run.hazards.push(Hazard {
+                    source,
                     kind: 4,
                     element: 1,
                     x: self.x,
@@ -3126,6 +3175,7 @@ curve: 0.0,
                     let ti = (roll(&mut self.seed, targets.len() as u32) as usize + k) % targets.len();
                     let (tx, ty) = targets.remove(ti.min(targets.len() - 1));
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: if evolved { 5 } else { 0 },
                         element: 2,
                         x: tx,
@@ -3164,6 +3214,7 @@ curve: 0.0,
                     let ei = cands[roll(&mut self.seed, cands.len() as u32) as usize];
                     let (tx, ty) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
                     let aoe = (if evolved { 1.6 } else { 1.1 }) * stats.area_mult;
+                    self.run.moves.push(source.impact(3, tx, ty, aoe));
                     self.run.fx.push(FxEvent {
                         kind: 1,
                         element: 3,
@@ -3199,6 +3250,7 @@ curve: 0.0,
                 for k in 0..count {
                     let a = base_ang + (k as f32 * TAU) / count as f32;
                     self.push_bullet(Bullet {
+                        source,
                         uid: 0,
                         enemy: false,
                         style: 3,
@@ -3250,6 +3302,7 @@ curve: 0.0,
                     let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.34;
                     let a = ang + off;
                     self.push_bullet(Bullet {
+                        source,
                         uid: 0,
                         enemy: false,
                         style: 4,
@@ -3289,6 +3342,7 @@ curve: 0.0,
                 for k in 0..count {
                     let a = base_ang + (k as f32 * TAU) / count as f32;
                     self.push_bullet(Bullet {
+                        source,
                         uid: 0,
                         enemy: false,
                         style: 5,
@@ -3338,6 +3392,7 @@ curve: 0.0,
                             dmg * 1.25,
                             7,
                             false,
+                            source,
                         );
                     }
                 } else {
@@ -3350,6 +3405,7 @@ curve: 0.0,
                         dmg * 1.2,
                         7,
                         false,
+                        source,
                     );
                 }
                 true
@@ -3376,6 +3432,7 @@ curve: 0.0,
                     if evolved { 7 } else { 5 },
                     true,
                     false,
+                    source,
                 );
                 true
             }
@@ -3391,6 +3448,7 @@ curve: 0.0,
                 for k in 0..count {
                     let a = base_ang + (k as f32 * TAU) / count as f32;
                     self.push_bullet(Bullet {
+                        source,
                         uid: 0,
                         enemy: false,
                         style: 6,
@@ -3427,6 +3485,7 @@ curve: 0.0,
                     let tx = (self.x + ang.cos() * 1.4).clamp(1.8, data().maps[self.map].width() as f32 - 1.8);
                     let ty = (self.y + ang.sin() * 1.4).clamp(1.8, data().maps[self.map].height() as f32 - 1.8);
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 7,
                         element: 3,
                         x: tx,
@@ -3461,6 +3520,7 @@ curve: 0.0,
                     let (tx, ty) = alive[roll(&mut self.seed, alive.len() as u32) as usize];
                     let jitter = if k == 0 { 0.0 } else { 0.9 };
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 12,
                         element: 1,
                         x: tx + (randf(&mut self.seed) - 0.5) * jitter,
@@ -3483,6 +3543,7 @@ curve: 0.0,
                     let tx = (self.x + ang.cos() * 1.6).clamp(1.8, data().maps[self.map].width() as f32 - 1.8);
                     let ty = (self.y + ang.sin() * 1.6).clamp(1.8, data().maps[self.map].height() as f32 - 1.8);
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 13,
                         element: 2,
                         x: tx,
@@ -3511,6 +3572,7 @@ curve: 0.0,
                     let tx = (self.x + ang.cos() * 1.8).clamp(1.8, data().maps[self.map].width() as f32 - 1.8);
                     let ty = (self.y + ang.sin() * 1.8).clamp(1.8, data().maps[self.map].height() as f32 - 1.8);
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 14,
                         element: 6,
                         x: tx,
@@ -3534,6 +3596,7 @@ curve: 0.0,
                     let tx = (self.x + ang.cos() * dist).clamp(1.8, data().maps[self.map].width() as f32 - 1.8);
                     let ty = (self.y + ang.sin() * dist).clamp(1.8, data().maps[self.map].height() as f32 - 1.8);
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 15,
                         element: 0,
                         x: tx,
@@ -3551,6 +3614,7 @@ curve: 0.0,
             17 => {
                 // Astral Ward / Sanctum Nova: consecrated rune circle
                 self.run.hazards.push(Hazard {
+                    source,
                     kind: 16,
                     element: 7,
                     x: self.x,
@@ -3585,6 +3649,7 @@ curve: 0.0,
                 for _ in 0..count {
                     let (tx, ty) = alive[roll(&mut self.seed, alive.len() as u32) as usize];
                     self.run.hazards.push(Hazard {
+                        source,
                         kind: 1,
                         element: 7,
                         x: tx + (randf(&mut self.seed) - 0.5) * 0.9,
@@ -3615,7 +3680,9 @@ curve: 0.0,
         dmg: f32,
         elem: usize,
         enemy: bool,
+        source: MoveSource,
     ) {
+        self.run.moves.push(source.beam(elem, (x1, y1), (x2, y2), width * 0.5));
         self.run.fx.push(FxEvent {
             kind: 11,
             element: elem,
@@ -3665,7 +3732,9 @@ curve: 0.0,
         elem: usize,
         slice_bullets: bool,
         enemy: bool,
+        source: MoveSource,
     ) {
+        self.run.moves.push(source.arc(elem, (x, y), dy.atan2(dx), arc_cos.acos(), radius));
         self.run.fx.push(FxEvent {
             kind: 12,
             element: elem,
@@ -3844,6 +3913,7 @@ curve: 0.0,
                             for k in 0..shard_cnt {
                                 let sa = ang + (k as f32 - (shard_cnt - 1) as f32 * 0.5) * 0.45;
                                 self.push_bullet(Bullet {
+                                    source: self.skill_source(14),
                                     enemy: false,
                                     style: 1,
                                     element: 4,
@@ -3859,6 +3929,7 @@ curve: 0.0,
                                     ..Default::default()
                                 });
                             }
+                            self.run.moves.push(self.skill_source(14).impact(4, ox, oy, 0.65));
                             self.run.fx.push(FxEvent { kind: 8, element: 4, x: ox, y: oy, ..Default::default() });
                             break;
                         }
@@ -3895,6 +3966,7 @@ curve: 0.0,
                         continue;
                     }
                     hit_player = hit_player.max(b.damage);
+                    self.run.moves.push(b.impact(b.x, b.y));
                     self.run.fx.push(FxEvent {
                         kind: 0,
                         element: b.element,
@@ -3938,6 +4010,7 @@ curve: 0.0,
                                 for off in [-0.28f32, 0.0, 0.28] {
                                     let a = base + off;
                                     self.push_bullet(Bullet {
+                                        source: MoveSource::counter(),
                                         enemy: false,
                                         style: 4,
                                         element: 5,
@@ -3992,6 +4065,7 @@ curve: 0.0,
                             && b.vx*target.aim_x + b.vy*target.aim_y < 0.0 && target.burst_left > 0 {
                             target.burst_left -= 1;
                             b.enemy = true;
+                            b.source = target.move_source(82);
                             b.style = 0;
                             b.vx *= -0.55;
                             b.vy *= -0.55;
@@ -4005,6 +4079,7 @@ curve: 0.0,
                         if b.style == STAR { target.mark_t = 4.0; }
                         b.hit_uids.push(target.uid);
                         let (ex, ey) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
+                        self.run.moves.push(b.impact(ex, ey));
                         if b.splash > 0.0 {
                             splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn, b.chill));
                         } else {
@@ -4045,6 +4120,7 @@ curve: 0.0,
 
         if graze_zap {
             if let Some((ei, tx, ty)) = self.nearest_enemy(7.5) {
+                self.run.moves.push(MoveSource::spirit(3, self.team[self.active].evo, 0).beam(3, (self.x, self.y), (tx, ty), 0.15));
                 self.run.fx.push(FxEvent {
                     kind: 1,
                     element: 3,
@@ -4144,6 +4220,7 @@ curve: 0.0,
                             {
                                 self.run.enemies[ei].slow_t = self.run.enemies[ei].slow_t.max(0.9);
                                 self.run.enemies[ei].poison_t = self.run.enemies[ei].poison_t.max(2.2);
+                                self.run.moves.push(h.source.impact(h.element, self.run.enemies[ei].x, self.run.enemies[ei].y, 0.5));
                                 self.apply_enemy_damage(ei, h.damage, h.element, false);
                             }
                         }
@@ -4154,6 +4231,7 @@ curve: 0.0,
                 }
                 1 => {
                     if h.age >= h.duration {
+                        self.run.moves.push(h.impact());
                         self.run.fx.push(FxEvent {
                             kind: 3,
                             element: h.element,
@@ -4175,6 +4253,7 @@ curve: 0.0,
                 }
                 2 => {
                     if h.age >= h.duration {
+                        self.run.moves.push(h.impact());
                         self.run.fx.push(FxEvent {
                             kind: 2,
                             element: h.element,
@@ -4207,6 +4286,7 @@ curve: 0.0,
                             h.damage,
                             h.element,
                             true,
+                            h.source,
                         );
                     } else {
                         keep.push(h);
@@ -4237,6 +4317,7 @@ curve: 0.0,
                             });
                         }
                         for (ei, tx, ty) in targets {
+                            self.run.moves.push(h.source.beam(3, (h.x, h.y), (tx, ty), 0.15));
                             self.run.fx.push(FxEvent {
                                 kind: 1,
                                 element: 3,
@@ -4257,6 +4338,7 @@ curve: 0.0,
                 12 => {
                     // Tidal Geyser: delayed erupting water column applying Wet + knockback
                     if h.age >= h.duration {
+                        self.run.moves.push(h.impact());
                         self.run.fx.push(FxEvent {
                             kind: 3,
                             element: 1,
@@ -4313,6 +4395,7 @@ curve: 0.0,
                                 let off = (k as f32 - (cnt - 1) as f32 * 0.5) * 0.25;
                                 let a = ang + off;
                                 self.push_bullet(Bullet {
+                                    source: h.source,
                                     enemy: false,
                                     style: if h.triggered { 4 } else { 1 },
                                     element: 2,
@@ -4351,6 +4434,7 @@ curve: 0.0,
                         }
                         let mut prev = (h.x, h.y);
                         for (ei, tx, ty) in targets {
+                            self.run.moves.push(h.source.beam(6, prev, (tx, ty), 0.15));
                             self.run.fx.push(FxEvent {
                                 kind: 1,
                                 element: 6,
@@ -4386,6 +4470,7 @@ curve: 0.0,
                                 e.hp > 0.0 && (e.x - h.x).hypot(e.y - h.y) <= h.radius * 0.65
                             }));
                     if triggered {
+                        self.run.moves.push(h.impact());
                         self.run.fx.push(FxEvent {
                             kind: 3,
                             element: 0,
@@ -4429,6 +4514,7 @@ curve: 0.0,
                         if h.clear_bullets {
                             self.run.bullets.retain(|b| !b.enemy || (b.x - h.x).hypot(b.y - h.y) > h.radius);
                         }
+                        self.run.moves.push(h.impact());
                         self.run.fx.push(FxEvent {
                             kind: 4,
                             element: 7,
@@ -4458,6 +4544,7 @@ curve: 0.0,
                 8 => {
                     // Enemy Mortar / Frost-Mine blast + radial shrapnel
                     if h.age >= h.duration {
+                        self.run.moves.push(h.impact());
                         self.run.fx.push(FxEvent {
                             kind: 3,
                             element: h.element,
@@ -4473,6 +4560,7 @@ curve: 0.0,
                         for k in 0..cnt {
                             let a = (k as f32 * TAU) / cnt as f32 + 0.4;
                             self.push_bullet(Bullet {
+                                source: h.source.shrapnel(),
                                 uid: 0,
                                 enemy: true,
                                 style: if h.element == 6 { 5 } else { 0 },
@@ -4512,6 +4600,7 @@ curve: 0.0,
                     }
                     if !h.triggered && progress >= 0.35 {
                         h.triggered = true;
+                        self.run.moves.push(h.impact());
                         for ei in 0..self.run.enemies.len() {
                             let dx = self.run.enemies[ei].x - h.x;
                             let dy = self.run.enemies[ei].y - h.y;
@@ -4684,6 +4773,7 @@ curve: 0.0,
                                     e.aim_y = dy / dist;
                                     e.attack_cd = 1.9;
                                     new_hazards.push(Hazard {
+                                        source: e.move_source(89),
                                         kind: 3,
                                         element: elem,
                                         x: e.x,
@@ -4713,6 +4803,7 @@ curve: 0.0,
                                     for off in [0.0f32, std::f32::consts::FRAC_PI_2] {
                                         let a = base_a + off;
                                         new_hazards.push(Hazard {
+                                            source: e.move_source(92),
                                             kind: 6,
                                             element: elem,
                                             x: e.x,
@@ -4732,6 +4823,7 @@ curve: 0.0,
                                         let ma = (k as f32 * TAU) / 3.0 + e.spiral_angle;
                                         let rad = if k == 0 { 0.0 } else { 2.4 };
                                         new_hazards.push(Hazard {
+                                            source: e.move_source(93),
                                             kind: 8,
                                             element: elem,
                                             x: px + ma.cos() * rad,
@@ -4763,6 +4855,7 @@ curve: 0.0,
                                     let a = e.spiral_angle + (s as f32 * TAU) / arms as f32;
                                     self.serial += 1;
                                     new_bullets.push(Bullet {
+                                        source: e.move_source(88),
                                         uid: self.serial,
                                         enemy: true,
                                         style: 0,
@@ -4810,6 +4903,7 @@ curve: 0.0,
                                     let a = offset + (s as f32 * TAU) / cnt as f32;
                                     self.serial += 1;
                                     new_bullets.push(Bullet {
+                                        source: e.move_source(91),
                                         uid: self.serial,
                                         enemy: true,
                                         style: 0,
@@ -4853,6 +4947,7 @@ curve: 0.0,
                                 let a = (s as f32 * TAU) / 4.0 + e.state_t * 3.0;
                                 self.serial += 1;
                                 new_bullets.push(Bullet {
+                                    source: e.move_source(90),
                                     uid: self.serial,
                                     enemy: true,
                                     style: 0,
@@ -4918,6 +5013,7 @@ curve: 0.0,
                                     e.state_t = 0.55;
                                     e.attack_cd = 2.6;
                                     new_hazards.push(Hazard {
+                                        source: e.move_source(75),
                                         kind: 2,
                                         element: elem,
                                         x: e.x,
@@ -4940,6 +5036,7 @@ curve: 0.0,
                                     e.aim_y = dy / dist;
                                     e.attack_cd = 2.8;
                                     new_hazards.push(Hazard {
+                                        source: e.move_source(67),
                                         kind: 3,
                                         element: elem,
                                         x: e.x,
@@ -4959,6 +5056,7 @@ curve: 0.0,
                                     // Kindlet fiery mortar lob
                                     e.attack_cd = 3.4;
                                     new_hazards.push(Hazard {
+                                        source: e.move_source(69),
                                         kind: 8,
                                         element: 0,
                                         x: px,
@@ -4979,6 +5077,7 @@ curve: 0.0,
                                     e.attack_cd = 3.1;
                                     for side in [-1.1f32, 1.1] {
                                         new_hazards.push(Hazard {
+                                            source: e.move_source(77),
                                             kind: 8,
                                             element: 6,
                                             x: px + (-dy / dist) * side,
@@ -5000,6 +5099,7 @@ curve: 0.0,
                                     e.attack_cd = 3.3;
                                     let ang = dy.atan2(dx);
                                     new_hazards.push(Hazard {
+                                        source: e.move_source(73),
                                         kind: 6,
                                         element: 3,
                                         x: e.x,
@@ -5022,6 +5122,7 @@ curve: 0.0,
                                     for off in [0.0f32, std::f32::consts::FRAC_PI_2] {
                                         let a = base_a + off;
                                         new_hazards.push(Hazard {
+                                            source: e.move_source(79),
                                             kind: 6,
                                             element: 7,
                                             x: e.x,
@@ -5043,6 +5144,7 @@ curve: 0.0,
                                     e.state_t = 0.4;
                                     e.attack_cd = 2.2;
                                     new_hazards.push(Hazard {
+                                        source: e.move_source(71),
                                         kind: 2,
                                         element: elem,
                                         x: e.x,
@@ -5096,6 +5198,7 @@ curve: 0.0,
                                         let a = ang + k as f32 * 0.28;
                                         self.serial += 1;
                                         new_bullets.push(Bullet {
+                                            source: e.move_source(72),
                                             uid: self.serial,
                                             enemy: true,
                                             style: 0,
@@ -5139,6 +5242,7 @@ curve: 0.0,
                                         let a = ang + off;
                                         self.serial += 1;
                                         new_bullets.push(Bullet {
+                                            source: e.move_source(if elem == 3 { 74 } else { 76 }),
                                             uid: self.serial,
                                             enemy: true,
                                             style: 0,
@@ -5182,6 +5286,7 @@ curve: 0.0,
                                         let a = base_ang + (k as f32 * TAU) / cnt as f32;
                                         self.serial += 1;
                                         new_bullets.push(Bullet {
+                                            source: e.move_source(if elem == 1 { 70 } else { 78 }),
                                             uid: self.serial,
                                             enemy: true,
                                             style: 0,
@@ -5218,6 +5323,7 @@ curve: 0.0,
                                         let a = base_ang + (k as f32 * TAU) / cnt as f32;
                                         self.serial += 1;
                                         new_bullets.push(Bullet {
+                                            source: e.move_source(80),
                                             uid: self.serial,
                                             enemy: true,
                                             style: 0,
@@ -5261,6 +5367,7 @@ curve: 0.0,
                             e.burst_cd = 0.2;
                             self.serial += 1;
                             new_bullets.push(Bullet {
+                                source: e.move_source(68),
                                 uid: self.serial,
                                 enemy: true,
                                 style: 0,
@@ -5304,16 +5411,10 @@ curve: 0.0,
                 true,
             );
 
-            let hit_dist = PLAYER_RADIUS
-                + if e.boss {
-                    0.78
-                } else if e.elite {
-                    0.48
-                } else {
-                    0.36
-                };
+            let hit_dist = PLAYER_RADIUS + e.contact_radius();
             if (e.x - px).hypot(e.y - py) <= hit_dist && e.touch_cd <= 0.0 {
                 e.touch_cd = 0.6;
+                self.run.moves.push(e.move_source(e.contact_id()).impact(elem, e.x, e.y, e.contact_radius()));
                 player_hit = player_hit.max(if e.swarm { base_dmg * 0.38 } else { base_dmg });
             }
         }
@@ -5501,6 +5602,7 @@ curve: 0.0,
                 for k in 0..6 {
                     let ang = (k as f32 / 6.0) * TAU;
                     self.push_bullet(Bullet {
+                        source: MoveSource::reaction(),
                         uid: 0,
                         enemy: false,
                         style: 1,
@@ -5577,6 +5679,7 @@ curve: 0.0,
                         if has_rel25 {
                             self.damage_break_shield(j, 1, false);
                         }
+                        self.run.moves.push(MoveSource::reaction().beam(3, (ex, ey), (tx, ty), 0.15));
                         self.run.fx.push(FxEvent {
                             kind: 1,
                             element: 3,
@@ -5595,6 +5698,7 @@ curve: 0.0,
                 }
             }
             if react_id != 3 {
+                self.run.moves.push(MoveSource::reaction().impact(elem, ex, ey, aoe));
                 self.run.fx.push(FxEvent {
                     kind: 3,
                     element: elem,
@@ -5646,6 +5750,7 @@ curve: 0.0,
                 for k in 0..6 {
                     let a = (k as f32 * TAU) / 6.0;
                     self.push_bullet(Bullet {
+                        source: MoveSource::counter(),
                         enemy: false,
                         style: 5,
                         element: 6,
@@ -5673,6 +5778,7 @@ curve: 0.0,
                     let (px, py) = (self.x, self.y);
                     self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 5.0);
                     self.run.hazards.push(Hazard {
+                        source: MoveSource::counter(),
                         kind: 4,
                         element: 4,
                         x: px,

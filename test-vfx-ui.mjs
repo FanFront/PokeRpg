@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { createServer } from "vite";
+import db from "./content/data/vale.json" with { type: "json" };
+
+const vite = await createServer({
+  configFile: false,
+  server: { middlewareMode: true, hmr: false, watch: null },
+  appType: "custom",
+});
+try {
+  let raw = "{invalid";
+  const key = "vale.combat-effects.v1";
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem(k) {
+        return k === key ? raw : null;
+      },
+      setItem(k, v) {
+        assert.equal(k, key);
+        raw = v;
+      },
+    },
+  });
+  let n = 0;
+  const reload = () =>
+    vite.ssrLoadModule("/apps/web/src/vfxSettings.ts?case=" + ++n);
+  const { currentPreset, vfxSettings, changeEffects } = await reload();
+  assert.equal(currentPreset(), "Balanced");
+  const defaults = {
+    ally: 0.8,
+    enemy: 1,
+    particles: 1,
+    bloom: 0.7,
+    trails: 1,
+    shake: 0.5,
+    ultimate: true,
+    numbers: true,
+    adaptive: false,
+  };
+  assert.deepEqual(vfxSettings, defaults);
+  changeEffects("Simple");
+  assert.equal(vfxSettings.ultimate, false);
+  const edited = {
+    ally: 0,
+    enemy: 0,
+    particles: 0,
+    bloom: 0,
+    trails: 0,
+    shake: 0,
+    ultimate: false,
+    numbers: false,
+    adaptive: true,
+  };
+  changeEffects(edited);
+  assert.equal(currentPreset(), "Custom");
+  assert.deepEqual((await reload()).vfxSettings, edited);
+  changeEffects("Vivid");
+  assert.equal(vfxSettings.bloom, 1);
+  changeEffects("Custom");
+  assert.deepEqual(vfxSettings, edited);
+  changeEffects("Balanced", true);
+  changeEffects("Custom");
+  assert.deepEqual(vfxSettings, defaults);
+  raw = JSON.stringify({
+    preset: "Custom",
+    custom: { ally: -2, enemy: 1.5, trails: "0", adaptive: "true", foo: 1 },
+  });
+  assert.deepEqual((await reload()).vfxSettings, { ...defaults, ally: 0 });
+  raw = JSON.stringify({ preset: "__proto__" });
+  assert.deepEqual((await reload()).vfxSettings, defaults);
+  delete globalThis.localStorage;
+  assert.equal(changeEffects("Simple"), false);
+  assert.equal(vfxSettings.shake, 0);
+
+  const { moveName, movesFor, categories, crossfire, stressTest } =
+    await vite.ssrLoadModule("/apps/web/src/moveCatalog.ts");
+  const { setLocale, t } = await vite.ssrLoadModule("/apps/web/src/i18n.ts");
+  const moves = categories.flatMap(movesFor);
+  const all = new Set(moves.map((m) => m.id));
+  assert.deepEqual(
+    [...all].sort((a, b) => a - b),
+    Array.from({ length: 97 }, (_, i) => i),
+  );
+  assert.equal(movesFor("Spirits").length, 48);
+  assert.ok(movesFor("MINI-BOSS").some((m) => m.id === 87 && m.flags === 5));
+  assert.equal(crossfire[0].id, crossfire[1].id);
+  assert.notEqual(crossfire[0].enemy, crossfire[1].enemy);
+  assert.equal(stressTest.filter((m) => m.level === 6).length, 6);
+  assert.ok(stressTest.at(-1).flags & 2);
+  setLocale("en");
+  const names = moves.map(moveName);
+  for (const m of movesFor("Active skills")) {
+    for (let level = 1; level <= 6; level++) {
+      assert.equal(
+        moveName({ ...m, level }),
+        db.active_skills[m.id][level === 6 ? "evolved_name" : "name"],
+      );
+    }
+  }
+  setLocale("zh-CN");
+  for (const name of categories) assert.notEqual(t(name), name);
+  moves.forEach((m, i) => {
+    assert.ok(names[i] && moveName(m));
+    assert.notEqual(moveName(m), names[i]);
+  });
+  console.log("Combat effects preferences and bilingual move catalog passed");
+} finally {
+  await vite.close();
+}

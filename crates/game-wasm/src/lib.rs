@@ -12,12 +12,14 @@ pub struct Engine {
     drops_buf: Vec<f32>,
     hazards_buf: Vec<f32>,
     fx_buf: Vec<f32>,
+    moves_buf: Vec<f32>,
 }
 
 impl Engine {
     fn pack(&mut self) {
+        let stats = self.world.stats();
+        self.world.pack_moves(&mut self.moves_buf, &stats);
         let g = &self.world;
-        let stats = g.stats();
         let active_mon = g.active_mon();
         let active_species = active_mon.map(|m| m.id as f32).unwrap_or(-1.0);
         let active_evo = active_mon.map(|m| m.evo as f32).unwrap_or(0.0);
@@ -266,6 +268,7 @@ impl Engine {
             drops_buf: vec![],
             hazards_buf: vec![],
             fx_buf: vec![],
+            moves_buf: vec![],
         };
         e.pack();
         e
@@ -279,6 +282,7 @@ impl Engine {
 
     pub fn send(&mut self, c: Command) -> Vec<String> {
         self.world.run.fx.clear();
+        self.world.run.moves.clear();
         let ev = self.world.act(c);
         self.pack();
         ev
@@ -336,10 +340,22 @@ impl Engine {
     pub fn hazards_len(&self) -> usize {
         self.hazards_buf.len()
     }
+    pub fn moves_ptr(&self) -> *const f32 {
+        self.moves_buf.as_ptr()
+    }
+    pub fn moves_len(&self) -> usize {
+        self.moves_buf.len()
+    }
     pub fn fx_ptr(&self) -> *const f32 {
         self.fx_buf.as_ptr()
     }
     pub fn fx_len(&self) -> usize {
         self.fx_buf.len()
     }
+}
+
+/// Each record contains a timestamp followed by a 16-float move. No live Engine access.
+#[wasm_bindgen]
+pub fn preview_moves(id: usize, level: u8, flags: u8) -> Vec<f32> {
+    Game::preview_moves(id, level, flags)
 }

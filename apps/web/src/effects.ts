@@ -1,3 +1,4 @@
+import {vfxSettings as prefs} from "./vfxSettings";
 import * as T from "three";
 import { palette } from "./i18n";
 
@@ -795,6 +796,7 @@ export function effects(scene: T.Scene) {
 
   function addParticle(p: Particle) {
     if (particles.length >= (priority ? budget : budget * 0.75)) return;
+    if(prefs.particles < 1 && Math.random()>=prefs.particles)return;
     particles.push(p);
   }
 
@@ -1114,13 +1116,14 @@ export function effects(scene: T.Scene) {
     dt: number,
     onPopup?: (popup: DamagePopup) => void,
     onShake?: (amount: number) => void,
+    atlasActive=false,
   ) {
     const step = Math.min(Math.max(dt, 0), 0.1);
     animClock += step;
     trailFrame++;
     frameTime += (step - frameTime) * 0.06;
-    budget = Math.round(qualityCap * Math.min(1, 0.024 / Math.max(0.016, frameTime)));
-    const emitTrail = hold <= 0 && trailFrame % (frameTime > 0.028 ? 4 : 2) === 0 && particles.length < budget * 0.5;
+    budget = Math.round(qualityCap * (prefs.adaptive ? Math.min(1, 0.024 / Math.max(0.016, frameTime)):1));
+    const emitTrail = prefs.trails>0 && hold <= 0 && trailFrame % (prefs.adaptive && frameTime > 0.028 ? 4 : 2) === 0 && particles.length < budget * 0.5;
     cooldown = Math.max(0, cooldown - step);
     let requestedHold = 0;
     let kills = 0;
@@ -1228,7 +1231,7 @@ export function effects(scene: T.Scene) {
       [bulletEnemyMesh, ebi],
     ] as const) {
       mesh.count = count;
-      mesh.visible = count > 0;
+      mesh.visible = !atlasActive && count > 0;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
@@ -1241,6 +1244,7 @@ export function effects(scene: T.Scene) {
     let hi = 0;
     for (let i = 0; i + 6 < hazards.length && hi < HAZARD_CAP; i += 7) {
       const kind = Math.floor(hazards[i]);
+      if(atlasActive && kind!==9)continue;
       const elem = hazards[i + 1];
       const hx = hazards[i + 2];
       const hz = hazards[i + 3];
@@ -1660,7 +1664,7 @@ export function effects(scene: T.Scene) {
     }
     particles.length = write;
     particleMesh.count = visible;
-    particleMesh.visible = visible > 0;
+    particleMesh.visible = visible > 0 && prefs.particles>0;
     particleMesh.instanceMatrix.needsUpdate = true;
     tileAttr.needsUpdate = true;
     tintAttr.needsUpdate = true;

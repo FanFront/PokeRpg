@@ -1,0 +1,32 @@
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import init,{Engine,preview_moves} from './apps/web/src/pkg/game_wasm.js'
+import atlas from './docs/move-atlas.json' with {type:'json'}
+const bytes=readFileSync('apps/web/public'+atlas.path)
+assert.equal(bytes.toString('ascii',12,16),'VP8X')
+assert.ok(bytes[20]&16)
+assert.equal(bytes.readUIntLE(24,3)+1,2048)
+assert.equal(bytes.readUIntLE(27,3)+1,2432)
+await init({module_or_path:readFileSync('apps/web/src/pkg/game_wasm_bg.wasm')})
+const core=new Engine(77)
+core.send({Choose:0});core.send('EnterWild')
+const save=core.save()
+const rows=atlas.sheets.flatMap(s=>s.rows)
+let total=0
+for(let id=0;id<=96;id++){
+ for(let lv=1;lv<=(id<18?6:id<66?3:1);lv++){
+  const row=rows.filter(r=>r.id===id&&(!r.levels||r.levels.includes(lv)))
+  assert.equal(row.length,1)
+  const trajectory=preview_moves(id,lv,id>=88&&id<=94?3:0)
+  assert.ok(trajectory.length&&trajectory.length%17===0&&trajectory.every(Number.isFinite))
+  let impact=false
+  for(let i=0;i<trajectory.length;i+=17){
+    if(trajectory[i]===2&&trajectory[i+1]===id&&trajectory[i+6]===(id===83?1:2))impact=true
+  }
+  assert.ok(impact,'missing impact '+id+'/'+lv)
+  total++
+ }
+}
+assert.equal(core.save(),save)
+core.free()
+console.log(total,'preview timelines and save isolation passed')

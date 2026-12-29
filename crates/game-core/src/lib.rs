@@ -736,6 +736,7 @@ mod tests {
         g.run.bullets.clear();
         g.run.resonance = 0.0;
         g.run.bullets.push(Bullet {
+            source: MoveSource::default(),
             uid: 999,
             enemy: true,
             style: 0,
@@ -1087,6 +1088,7 @@ mod tests {
         g.run.hazards.clear();
         g.run.fx.clear();
         g.run.hazards.push(Hazard {
+            source: MoveSource::default(),
             kind: 6,
             element: 3,
             x: g.x + 5.0,
@@ -1109,6 +1111,7 @@ mod tests {
         g.run.hazards.clear();
         g.run.bullets.clear();
         g.run.hazards.push(Hazard {
+            source: MoveSource::default(),
             kind: 8,
             element: 6,
             x: g.x + 4.0,
@@ -1184,6 +1187,7 @@ mod tests {
 
         // Place nearby enemy bullet, strip remaining shield -> BREAK! clears bullet & stuns
         g.run.bullets.push(Bullet {
+            source: MoveSource::default(),
             uid: 999,
             enemy: true,
             style: 0,

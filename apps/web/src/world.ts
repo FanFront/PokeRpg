@@ -1,3 +1,5 @@
+import {moveRenderer} from "./moveRenderer";
+import {vfxSettings as prefs} from "./vfxSettings";
 import * as T from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -14,6 +16,8 @@ export interface FrameBuffers {
   bullets: Float32Array;
   drops: Float32Array;
   hazards: Float32Array;
+  moves:Float32Array;
+  paused?:boolean;
   fx: Float32Array;
 }
 
@@ -68,6 +72,7 @@ export function world(
   step: (dt: number) => FrameBuffers,
   onPopup: (sx: number, sy: number, popup: DamagePopup) => void,
   onOverlay?: (data: WorldOverlay) => void,
+  suspended?: () => boolean,
 ) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -131,6 +136,7 @@ export function world(
   }
 
   const fxDirector = effects(scene);
+  const moves=moveRenderer();
 
   const shadowGeo = new T.CircleGeometry(0.37, 16);
   const shadowMat = new T.MeshBasicMaterial({
@@ -676,6 +682,13 @@ export function world(
 
   function tick(t: number) {
     requestAnimationFrame(tick);
+    // The guide renders its own scene. Exclude its clock from gameplay and FPS.
+    if (suspended?.()) {
+      last = 0;
+      start = t;
+      frames = 0;
+      return;
+    }
     if (lost || document.hidden || (software && t - last < 55)) return;
     const dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016;
     last = t;
@@ -708,6 +721,7 @@ export function world(
     }
 
     if (map !== current) {
+      moves.reset();
       build(map);
       camX = px;
       camZ = pz;
@@ -1160,16 +1174,19 @@ export function world(
     }
 
     // Update bullets, hazards, particles & emit damage popups
+    const power=moves.update(bufs.moves,bufs.paused?0:dt)
+    bloom.strength=prefs.bloom*.46
     fxDirector.sync(
       bufs.bullets,
       bufs.hazards,
       bufs.fx,
       dt,
       (popup) => {
+        if(!prefs.numbers && !popup.reaction)return;
         const [sx, sy] = project(popup.x, popup.y, popup.playerHit ? 1.35 : 1.15);
         onPopup(sx, sy, popup);
       },
-      addTrauma,
+      addTrauma, true,
     );
 
     // Lighting & atmosphere (preserved Lumen Vale HD-2D palette)
@@ -1193,8 +1210,8 @@ export function world(
     // Smooth camera tracking + trauma-based squared shake & subtle FOV punch
     flash *= Math.exp(-dt * 8);
     trauma = Math.max(0, trauma - dt * 1.85);
-    const shake = trauma * trauma * 0.42;
-    const targetFov = 32 + trauma * trauma * 1.8 + (dashT > 0.01 ? 0.65 : 0);
+    const shake = trauma * trauma * 0.42*prefs.shake;
+    const targetFov = 32 - power*1.2 + trauma * trauma * 1.8*prefs.shake + (dashT > 0.01 ? 0.65 : 0);
     if (Math.abs(cam.fov - targetFov) > 0.02) {
       cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-12 * dt));
       cam.updateProjectionMatrix();
@@ -1212,7 +1229,7 @@ export function world(
       .copy(focus)
       .add(
         new T.Vector3(
-          (flash * Math.sin(t * 0.1) * 0.14) + shake * Math.sin(t * 0.13),
+          (flash * Math.sin(t * 0.1) * 0.14*prefs.shake) + shake * Math.sin(t * 0.13),
           dist * (titleCam ? 0.66 : wild ? 0.66 : 0.6) + shake * Math.cos(t * 0.17) * 0.5,
           dist * (wild ? 0.78 : 0.8),
         ),
@@ -1222,6 +1239,7 @@ export function world(
     renderer.info.reset();
     if (q) comp.render();
     else renderer.render(scene, cam);
+    if(wild)moves.render(renderer,cam);
 
     if (++frames && t - start >= 1000) {
       stats =

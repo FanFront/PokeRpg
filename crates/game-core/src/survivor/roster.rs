@@ -5,7 +5,9 @@ pub(super) const ICE_WALL: u8 = 11;
 pub(super) const RETURN_BLADE: u8 = 7;
 pub(super) const STAR: u8 = 8;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn field(
+    source: MoveSource,
     kind: u8,
     element: usize,
     x: f32,
@@ -15,6 +17,7 @@ pub(super) fn field(
     duration: f32,
 ) -> Hazard {
     Hazard {
+        source,
         kind,
         element,
         x,
@@ -42,10 +45,19 @@ fn shot(x: f32, y: f32, a: f32, element: usize, damage: f32) -> Bullet {
 }
 
 impl Game {
-    fn fan(&mut self, elem: usize, angle: f32, count: usize, spacing: f32, damage: f32) {
+    fn fan(
+        &mut self,
+        source: MoveSource,
+        elem: usize,
+        angle: f32,
+        count: usize,
+        spacing: f32,
+        damage: f32,
+    ) {
         for i in 0..count {
             let a = angle + (i as f32 - (count - 1) as f32 * 0.5) * spacing;
             let mut b = shot(self.x, self.y, a, elem, damage);
+            b.source = source;
             match elem {
                 0 => {
                     b.burn = true;
@@ -86,7 +98,9 @@ impl Game {
     }
 
     pub(super) fn fire_trail(&mut self, dmg: f32, evo: u8) {
+        let source = MoveSource::spirit(8, evo, 2);
         self.run.hazards.push(field(
+            source,
             1,
             0,
             self.x,
@@ -106,6 +120,7 @@ impl Game {
         dmg: f32,
         stats: &Stats,
     ) {
+        let source = MoveSource::spirit(sp, evo, finisher as u8);
         let stage = evo as f32;
         let (x, y) = (self.x, self.y);
         let (dy, dx) = a.sin_cos();
@@ -113,7 +128,7 @@ impl Game {
         let power = dmg * (1. + 0.09 * stage);
         let cd = match sp {
             8 => {
-                self.fan(0, a, n, 0.21, power * 0.94);
+                self.fan(source, 0, a, n, 0.21, power * 0.94);
                 if finisher {
                     self.fire_crescent_slash(
                         x,
@@ -126,6 +141,7 @@ impl Game {
                         0,
                         false,
                         false,
+                        source,
                     );
                 }
                 0.69
@@ -133,6 +149,7 @@ impl Game {
             9 => {
                 let pressure = std::mem::take(&mut self.run.pressure);
                 self.fan(
+                    source,
                     1,
                     a,
                     n + 1 + (pressure > 0.) as usize,
@@ -145,9 +162,10 @@ impl Game {
                 0.76
             }
             10 => {
-                self.fan(2, a, n, 0.25, power * 0.65);
+                self.fan(source, 2, a, n, 0.25, power * 0.65);
                 if finisher {
                     self.run.hazards.push(field(
+                        source,
                         FAMILIAR,
                         2,
                         x + dx,
@@ -160,11 +178,34 @@ impl Game {
                 0.78
             }
             11 => {
-                self.fire_crescent_slash(x, y, dx, dy, 2.6, -0.15, power * 1.1, 3, finisher, false);
+                self.fire_crescent_slash(
+                    x,
+                    y,
+                    dx,
+                    dy,
+                    2.6,
+                    -0.15,
+                    power * 1.1,
+                    3,
+                    finisher,
+                    false,
+                    source,
+                );
                 if finisher {
-                    self.fire_line_beam(x, y, x + dx * 7., y + dy * 7., 0.6, power * 1.4, 3, false);
+                    self.fire_line_beam(
+                        x,
+                        y,
+                        x + dx * 7.,
+                        y + dy * 7.,
+                        0.6,
+                        power * 1.4,
+                        3,
+                        false,
+                        source,
+                    );
                     if evo == 2 {
                         self.run.hazards.push(field(
+                            source,
                             1,
                             3,
                             x + dx * 1.5,
@@ -178,20 +219,21 @@ impl Game {
                 0.39
             }
             12 => {
-                self.fan(4, a, n, 0.24, power);
+                self.fan(source, 4, a, n, 0.24, power);
                 if finisher {
                     self.run.shield_hp = (self.run.shield_hp + 3. + stage).min(80.);
                 }
                 0.75
             }
             13 => {
-                self.fan(5, a, n + finisher as usize, 0.38, power * 0.76);
+                self.fan(source, 5, a, n + finisher as usize, 0.38, power * 0.76);
                 0.73
             }
             14 => {
-                self.fan(6, a, n, 0.18, power * 0.9);
+                self.fan(source, 6, a, n, 0.18, power * 0.9);
                 if finisher {
                     self.run.hazards.push(field(
+                        source,
                         ICE_WALL,
                         6,
                         x + dx * 2.,
@@ -204,7 +246,7 @@ impl Game {
                 0.77
             }
             15 => {
-                self.fan(7, a, n + 2 * finisher as usize, 0.42, power * 0.7);
+                self.fan(source, 7, a, n + 2 * finisher as usize, 0.42, power * 0.7);
                 0.6
             }
             _ => unreachable!(),
@@ -214,6 +256,7 @@ impl Game {
 
     pub(super) fn roster_ultimate(&mut self, sp: usize, evo: u8, dmg: f32) {
         let (x, y) = (self.x, self.y);
+        let source = MoveSource::spirit(sp, evo, 2);
         let a = self
             .nearest_enemy(14.)
             .map_or(0., |(_, tx, ty)| (ty - y).atan2(tx - x));
@@ -223,16 +266,17 @@ impl Game {
                 self.run.dash_dx = a.cos();
                 self.run.dash_dy = a.sin();
                 self.fire_trail(dmg, evo);
-                self.fan(0, a, 5, 0.22, dmg * 0.85);
+                self.fan(source, 0, a, 5, 0.22, dmg * 0.85);
             }
             9 => {
                 self.run.shield_hp = (self.run.shield_hp + 22.).min(80.);
-                self.fan(1, a, 13, 0.18, dmg);
+                self.fan(source, 1, a, 13, 0.18, dmg);
             }
             10 => {
                 for j in 0..3 {
                     let angle = a + j as f32 * TAU / 3.;
                     self.run.hazards.push(field(
+                        source,
                         FAMILIAR,
                         2,
                         x + angle.cos() * 2.,
@@ -255,6 +299,7 @@ impl Game {
                     3,
                     true,
                     false,
+                    source,
                 );
                 for e in self
                     .run
@@ -265,18 +310,19 @@ impl Game {
                 {
                     self.run
                         .hazards
-                        .push(field(1, 3, e.x, e.y, 1.25, dmg, 0.28));
+                        .push(field(source, 1, 3, e.x, e.y, 1.25, dmg, 0.28));
                 }
             }
             12 => {
                 self.run.shield_hp = (self.run.shield_hp + 32.).min(80.);
-                self.fan(4, a, 18, TAU / 18., dmg);
+                self.fan(source, 4, a, 18, TAU / 18., dmg);
             }
-            13 => self.fan(5, a, 8, TAU / 8., dmg),
+            13 => self.fan(source, 5, a, 8, TAU / 8., dmg),
             14 => {
                 for j in 0..4 {
                     let angle = a + j as f32 * TAU / 4.;
                     self.run.hazards.push(field(
+                        source,
                         ICE_WALL,
                         6,
                         x + angle.cos() * 2.,
@@ -293,6 +339,7 @@ impl Game {
                     let e = &mut self.run.enemies[i];
                     if (e.x - x).hypot(e.y - y) < 9. {
                         e.mark_t = 6.;
+                        self.run.moves.push(source.impact(7, e.x, e.y, 0.8));
                         self.apply_enemy_damage(i, dmg, 7, false);
                     }
                 }
@@ -307,6 +354,14 @@ impl Game {
             let e = &mut self.run.enemies[i];
             if e.mark_t > 0. {
                 e.mark_t = 0.;
+                self.run
+                    .moves
+                    .push(MoveSource::spirit(15, self.team[self.active].evo, 1).beam(
+                        7,
+                        (self.x, self.y),
+                        (e.x, e.y),
+                        0.15,
+                    ));
                 self.run.fx.push(FxEvent {
                     kind: 1,
                     element: 7,
@@ -322,7 +377,8 @@ impl Game {
     }
 
     pub(super) fn shatter_armor(&mut self, stats: &Stats) {
-        self.fan(4, 0., 12, TAU / 12., 16. * stats.dmg_mult);
+        let source = MoveSource::spirit(12, self.team[self.active].evo, 1);
+        self.fan(source, 4, 0., 12, TAU / 12., 16. * stats.dmg_mult);
         self.run.fx.push(FxEvent {
             kind: 4,
             element: 4,
@@ -349,6 +405,7 @@ impl Game {
                     })
                 {
                     let mut b = shot(h.x, h.y, (e.y - h.y).atan2(e.x - h.x), 2, h.damage);
+                    b.source = h.source;
                     b.poison = true;
                     b.homing = true;
                     self.push_bullet(b);
@@ -357,6 +414,7 @@ impl Game {
             }
         } else if h.age >= h.duration {
             let radius = h.radius * 1.8;
+            self.run.moves.push(h.source.impact(6, h.x, h.y, radius));
             self.run.fx.push(FxEvent {
                 kind: 3,
                 element: 6,
@@ -453,7 +511,7 @@ impl Enemy {
             MOLE => {
                 self.aim_x = px;
                 self.aim_y = py;
-                hazards.push(field(2, 4, px, py, 1.35, dmg, 0.8));
+                hazards.push(field(self.move_source(81), 2, 4, px, py, 1.35, dmg, 0.8));
             }
             MIRROR => {
                 self.state_t = 1.6;
@@ -485,7 +543,16 @@ impl Enemy {
             }
             BAT => {
                 self.state_t = 0.74;
-                let mut line = field(3, 5, self.x, self.y, 0.5, 0., self.state_t);
+                let mut line = field(
+                    self.move_source(85),
+                    3,
+                    5,
+                    self.x,
+                    self.y,
+                    0.5,
+                    0.,
+                    self.state_t,
+                );
                 line.x2 = self.x + nx * 4.8;
                 line.y2 = self.y + ny * 4.8;
                 hazards.push(line);
@@ -493,7 +560,16 @@ impl Enemy {
             JELLY => {
                 self.attack_cd = 4.6;
                 for (ax, ay) in [(3.4, 0.), (0., 3.4)] {
-                    let mut line = field(6, 3, px - ax, py - ay, 0.42, dmg, 1.05);
+                    let mut line = field(
+                        self.move_source(86),
+                        6,
+                        3,
+                        px - ax,
+                        py - ay,
+                        0.42,
+                        dmg,
+                        1.05,
+                    );
                     line.x2 = px + ax;
                     line.y2 = py + ay;
                     hazards.push(line);
@@ -583,9 +659,16 @@ mod tests {
     #[test]
     fn ice_blocks_bullets_and_armor_counters() {
         let mut g = arena(14);
-        g.run
-            .hazards
-            .push(field(ICE_WALL, 6, g.x + 2., g.y, 1., 15., 0.5));
+        g.run.hazards.push(field(
+            MoveSource::default(),
+            ICE_WALL,
+            6,
+            g.x + 2.,
+            g.y,
+            1.,
+            15.,
+            0.5,
+        ));
         let mut b = shot(g.x + 2., g.y, 0., 0, 4.);
         b.enemy = true;
         g.push_bullet(b);
@@ -608,7 +691,7 @@ mod tests {
     #[test]
     fn blades_return_and_marks_trigger_on_switch() {
         let mut g = arena(13);
-        g.fan(5, 0., 1, 0., 10.);
+        g.fan(MoveSource::default(), 5, 0., 1, 0., 10.);
         for _ in 0..20 {
             g.tick_bullets(0.02, &g.stats());
         }
@@ -619,7 +702,7 @@ mod tests {
         }
         assert!(g.run.enemies[0].hp < first);
         let mut rabbit = arena(15);
-        rabbit.fan(7, 0., 1, 0., 10.);
+        rabbit.fan(MoveSource::default(), 7, 0., 1, 0., 10.);
         for _ in 0..12 {
             rabbit.tick_bullets(0.02, &rabbit.stats());
         }

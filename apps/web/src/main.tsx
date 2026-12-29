@@ -28,6 +28,8 @@ import {
 } from "./uiArt";
 import * as pal from "./platform";
 import { language, setLocale, t, palette } from "./i18n";
+import { CombatEffects, MoveGuide } from "./CombatEffects";
+import { vfxSettings } from "./vfxSettings";
 import "./style.css";
 
 interface TeamView {
@@ -364,6 +366,7 @@ function getBuffers(): FrameBuffers {
     bullets: new Float32Array(mem, core.bullets_ptr(), core.bullets_len()),
     drops: new Float32Array(mem, core.drops_ptr(), core.drops_len()),
     hazards: new Float32Array(mem, core.hazards_ptr(), core.hazards_len()),
+    moves: new Float32Array(mem,core.moves_ptr(),core.moves_len()),
     fx: new Float32Array(mem, core.fx_ptr(), core.fx_len()),
   };
 }
@@ -490,7 +493,7 @@ function openSanctuary(tab: "incubator" | "squad" | "upgrades" = "incubator") {
 function back() {
   if (hud.status === "LevelUp" || hud.status === "RelicDraft") return;
   if (panel) {
-    open("");
+    open(panel === "Move guide" ? "Field guide" : "");
   } else {
     menuTab = "actions";
     open("Menu");
@@ -498,12 +501,15 @@ function back() {
 }
 
 // Commands run between ticks. Copy their transient events before tick clears them.
+const commandMoves:number[]=[];
 const commandFx: number[] = [];
 const emptyFx = new Float32Array(0);
 
 function send(c: Command) {
   const before = hud;
   const events = core.send(c);
+  const moves=new Float32Array(wasm.memory.buffer,core.moves_ptr(),core.moves_len());
+  for(let i=0;i<moves.length;i+=16) if(moves[i+5]===2)commandMoves.push(...moves.subarray(i,i+16))
   if (core.fx_len()) {
     const fx = new Float32Array(wasm.memory.buffer, core.fx_ptr(), core.fx_len());
     for (const n of fx) commandFx.push(n);
@@ -642,7 +648,18 @@ const view = world(
     const beforeWon = hud.won;
     const events = paused ? [] : core.tick(dt, mx, my, dash);
     const bufs = getBuffers();
-    if (paused) bufs.fx = emptyFx;
+    bufs.paused=paused;
+    if(paused){
+      bufs.fx=emptyFx;
+      let end=bufs.moves.length;
+      while(end>=16&&bufs.moves[end-11]===2)end-=16;
+      bufs.moves=bufs.moves.subarray(0,end)
+    }
+    if(commandMoves.length){
+      const merged=new Float32Array(bufs.moves.length+commandMoves.length);
+      merged.set(bufs.moves);merged.set(commandMoves,bufs.moves.length);
+      bufs.moves=merged;commandMoves.length=0
+    }
     if (commandFx.length) {
       const combined = new Float32Array(commandFx.length + bufs.fx.length);
       combined.set(commandFx);
@@ -653,7 +670,7 @@ const view = world(
 
     const now = performance.now();
     if (events.length || bufs.player[14] > 0.5 || now - lastHudPush > 90) {
-      if (bufs.player[14] > 0.7 && hud.map === 2) {
+      if (!paused && vfxSettings.shake > 0 && bufs.player[14] > 0.7 && hud.map === 2) {
         view?.hit();
         pal.vibrate();
       }
@@ -702,6 +719,7 @@ const view = world(
   },
   spawnPopup,
   updateOverlay,
+  () => panel === "Move guide",
 );
 quality = view.initial;
 view.setTitleCamera(true);
@@ -1472,6 +1490,7 @@ function panelContent() {
       </>
     );
   }
+  if (panel === "Move guide") return <MoveGuide />;
   if (panel === "Settings") {
     return (
       <>
@@ -1550,6 +1569,8 @@ function panelContent() {
             <Maximize /> {t("Fullscreen")}
           </button>
         </div>
+        <h3 className="gold">{t("Combat effects")}</h3>
+        <CombatEffects />
         <p>
           {t("Time of day")}{" "}
           <input
@@ -1593,7 +1614,7 @@ function panelContent() {
     );
   }
   const choose = panel.startsWith("Choose");
-  return (choose ? db.species.slice(0, 3) : [...db.species, ...db.foes]).map((s, i) => (
+  const entries = (choose ? db.species.slice(0, 3) : [...db.species, ...db.foes]).map((s, i) => (
     <button
       className="wide"
       key={i}
@@ -1615,6 +1636,14 @@ function panelContent() {
       </div>
     </button>
   ));
+  return choose ? entries : (
+    <>
+      <button className="btn-gold move-guide-entry" onClick={() => open("Move guide")}>
+        <PixelUiIcon name="sword" size={16} /> {t("Move guide")}
+      </button>
+      {entries}
+    </>
+  );
 }
 
 function RingSvg({ ratio, color }: { ratio: number; color: string }) {
@@ -2623,13 +2652,18 @@ function App() {
       {panel && (
         <div className="shade" onClick={back}>
           <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={t(panel)}
             className={
               "ornate-panel" +
-              (panel === "Sanctuary"
-                ? " sanctuary-modal"
-                : panel === "Menu"
-                  ? " menu-modal"
-                  : "")
+              (panel === "Move guide"
+                ? " move-modal"
+                : panel === "Sanctuary"
+                  ? " sanctuary-modal"
+                  : panel === "Menu"
+                    ? " menu-modal"
+                    : "")
             }
             onClick={(e) => e.stopPropagation()}
           >
@@ -2656,6 +2690,23 @@ function App() {
 
 window.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
+  // Let native sliders, selects and buttons handle keyboard navigation.
+  if (panel && k !== "escape") {
+    const dialog = document.querySelector(".shade > section[aria-modal]");
+    if (dialog && !dialog.contains(e.target as Node)) {
+      e.preventDefault();
+      dialog.querySelector("button")?.focus();
+    } else if (dialog && k === "tab") {
+      const inputs = Array.from(dialog.querySelectorAll<HTMLElement>(
+        "button:enabled, input:enabled, select, summary",
+      )).filter(el => el.getClientRects().length);
+      if (document.activeElement === (e.shiftKey ? inputs.at(0) : inputs.at(-1))) {
+        e.preventDefault();
+        (e.shiftKey ? inputs.at(-1) : inputs.at(0))?.focus();
+      }
+    }
+    return;
+  }
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab"].includes(k)) {
     e.preventDefault();
   }
@@ -2696,12 +2747,6 @@ window.addEventListener("keydown", (e) => {
   }
   if (!panel && hud.map !== 2 && (k === "e" || k === "enter")) {
     send("Talk");
-    return;
-  }
-  if (panel && (k === "enter" || k === " ")) {
-    if (document.activeElement?.closest("section")) {
-      (document.activeElement as HTMLElement).click();
-    }
     return;
   }
   heldKeys.add(k);
@@ -2754,9 +2799,6 @@ setInterval(() => {
   if (s) s.textContent = t(view.stats());
 }, 600);
 
-for (const event of ["keydown", "pointerdown"]) {
-  window.addEventListener(event, () => pal.play(sound), { once: true });
-}
 pal.lifecycle(
   () => save(),
   back,
@@ -2776,7 +2818,7 @@ try {
   toast("Storage unavailable");
 }
 setInterval(() => {
-  if (!document.hidden) save();
+  if (!document.hidden && panel !== "Move guide") save();
 }, 15000);
 
 render();

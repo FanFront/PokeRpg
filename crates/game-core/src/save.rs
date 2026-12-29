@@ -106,7 +106,7 @@ impl Game {
                 }
             }
         }
-        let g: Game = serde_json::from_value(v).ok()?;
+        let mut g: Game = serde_json::from_value(v).ok()?;
         if g.run.enemies.iter().any(|e| e.species >= CREATURES || (e.boss && e.species >= PARTNERS))
             || g.run.drops.iter().any(|d| d.kind == 1 && d.value as usize >= PARTNERS) {
             return None;
@@ -176,6 +176,7 @@ impl Game {
         {
             return None;
         }
+        g.restore_move_sources();
         Some(g)
     }
 }
@@ -307,4 +308,39 @@ fn migrate_v6_pads_meta_upgrades_and_preserves_state() {
     assert_eq!(loaded.meta.upgrades[9], 0);
     assert_eq!(loaded.meta.shards, 450);
     assert_eq!(loaded.run.relics, vec![0, 12]);
+}
+
+#[test]
+fn v7_in_flight_attacks_without_sources_keep_side_and_hitbox() {
+    let mut game = Game::default();
+    game.act(Command::Choose(0));
+    game.enter_wild();
+    game.run.active_skills.clear();
+    game.run.bullets.push(Bullet {
+        enemy: true, element: 3, radius: 0.21, max_age: 3.,
+        x: game.x + 5., y: game.y, ..Default::default()
+    });
+    game.run.hazards.push(Hazard {
+        kind: 6, element: 3, radius: 0.52, duration: 0.72,
+        x: game.x + 5., y: game.y, x2: game.x, y2: game.y,
+        ..Default::default()
+    });
+    let mut old = serde_json::to_value(game).unwrap();
+    for key in ["hazards", "bullets"] {
+        old["run"][key][0].as_object_mut().unwrap().remove("source");
+    }
+    let payload = old.to_string();
+    let file = serde_json::to_string(&Envelope {
+        schema_version: 7,
+        checksum: checksum(&payload),
+        payload,
+    }).unwrap();
+    let mut loaded = Game::load(&file).unwrap();
+    let before = loaded.save();
+    let mut stream = vec![];
+    loaded.pack_moves(&mut stream, &loaded.stats());
+    assert_eq!(before, loaded.save());
+    assert_eq!(stream.len(), 32);
+    assert_eq!((stream[2], stream[10]), (1., 0.21));
+    assert_eq!((stream[18], stream[26]), (1., 0.26));
 }

@@ -1,3 +1,4 @@
+import { createMusic } from "./music";
 import { get, set } from "idb-keyval";
 import {
   BaseDirectory,
@@ -35,12 +36,11 @@ export function vibrate() {
   if (native) impactFeedback("medium").catch(() => {});
   else navigator.vibrate?.(30);
 }
-export const music = new Audio("/vale.mp3");
-music.loop = true;
-music.volume = 0.32;
+const music = createMusic();
+let interacted = false;
 export function play(on: boolean) {
-  if (on && !document.hidden) music.play().catch(() => {});
-  else music.pause();
+  interacted = true;
+  music(on && !document.hidden);
 }
 export function download(s: string) {
   const a = document.createElement("a");
@@ -58,9 +58,19 @@ export function lifecycle(
     navigator.serviceWorker.register("/sw.js");
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) save();
-    play(sound());
+    music(interacted && sound() && !document.hidden);
   });
-  window.addEventListener("pagehide", save);
+  window.addEventListener("pagehide", () => {
+    music(false);
+    save();
+  });
+  window.addEventListener("pageshow", () => {
+    music(interacted && sound() && !document.hidden);
+  });
+  // Touchscreen playback can require a pointerup; retry blocked unlocks
+  // on later gestures without restarting a running track.
+  for (const event of ["pointerup", "keydown"])
+    window.addEventListener(event, () => play(sound()));
   history.pushState({}, "");
   window.addEventListener("popstate", () => {
     history.pushState({}, "");
