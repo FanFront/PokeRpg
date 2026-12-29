@@ -1,19 +1,23 @@
 import db from "../../../content/data/vale.json";
-import type { Strike } from "./pkg/game_wasm";
+
 export type Locale = "zh-CN" | "en";
 const key = "vale.locale";
 export let language: Locale = "zh-CN";
 try {
   if (localStorage.getItem(key) === "en") language = "en";
 } catch {}
+
 export function setLocale(next: Locale) {
   language = next;
-  document.documentElement.lang = language;
-  document.title = t("Lumen Vale • First Light");
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = language;
+    document.title = t("Lumen Vale • First Light");
+  }
   try {
     localStorage.setItem(key, next);
   } catch {}
 }
+
 const zh: Record<string, string> = {
   "Lumen Vale • First Light": "微光谷 · 初遇",
   "LUMEN VALE": "微 光 谷",
@@ -49,48 +53,65 @@ const zh: Record<string, string> = {
   Fullscreen: "全屏",
   "Time of day": "游戏时间",
   Time: "时间",
-  "Move with WASD, arrows or D-pad. E / Enter to interact. Esc opens the menu.":
-    "用 WASD、方向键或十字键移动，按 E 或回车互动，按 Esc 打开菜单。",
+  "Move with WASD, arrows or joystick. Space to dash. 1–6 or Q to switch spirits. Esc opens the menu.":
+    "使用 WASD、方向键或虚拟摇杆移动，Space 闪避，1–6 或 Q 切换精灵，Esc 打开菜单。",
   Storage: "精灵箱",
   Lead: "出战中",
-  Switch: "换上场",
+  Switch: "切换",
   "Visit Professor Aster in Ember Lab.": "去余烬研究所拜访星野博士吧。",
-  Resonate: "共鸣",
-  Run: "逃跑",
   XP: "经验",
   Lv: "等级",
-  shock: "麻痹",
-  burn: "灼伤",
-  poison: "中毒",
-  sleep: "睡眠",
-  freeze: "冰冻",
-  "Visit the lab first.": "先去研究所领取伙伴吧。",
-  "Cannot use that now.": "现在无法使用。",
-  "First Light complete! You earned a Star scroll. The valley is yours to explore.":
-    "微光初遇完成！获得星落卷轴。现在可以自由探索微光谷了。",
-  "Professor Aster · Spirits rested, orbs and tonics refilled.":
-    "星野博士：精灵恢复了体力和招式次数，晨光珠和伤药也补好了。",
-  "Rowan · Catch a wild spirit first, then face me!":
-    "罗文：先收服一只野生精灵，再来挑战我！",
-  "Restored health.": "恢复了体力。",
-  "Condition cured.": "异常状态已解除。",
-  "Escaped safely.": "成功逃脱。",
-  "It broke free!": "精灵挣脱了！",
-  "Out of PP.": "招式次数已用完。",
-  "Defeated · Aster brought you back to the lab.":
-    "战斗失败，星野博士把你带回了研究所。",
+  "Lv.": "Lv.",
+  "Enter Wild": "进入野外",
+  "Enter Wild Battle": "进入野外战斗",
+  "Resume": "继续游戏",
+  Wave: "波次",
+  Kills: "击败",
+  Survived: "存活",
+  "Best time": "最佳存活",
+  Eggs: "孵化蛋",
+  "Active skills": "主动技能",
+  "Passive skills": "被动技能",
+  "ACTIVE": "主动技能",
+  "PASSIVE": "被动技能",
+  "BONUS": "恢复强化",
+  "NEW": "新技能",
+  "Level Up! Choose a Skill": "升级！选择一项技能",
+  "Restored health · +5% ATK": "恢复 40% 生命 · 永久 +5% 攻击",
+  "Restore 40% team HP and gain +5% ATK permanently": "全队恢复 40% 生命并永久提升 5% 攻击力",
+  Dash: "闪避",
+  Boss: "首领",
+  "First Light complete! The valley is yours for endless survival.":
+    "微光初遇完成！现在可以在微光谷自由挑战无尽生存。",
+  "Professor Aster · All spirits restored! Head east whenever you are ready.":
+    "星野博士：精灵们已全部恢复！准备好就向东出发吧。",
   "Wind crest won! Return to the lab.": "获得风之徽章！回研究所找博士吧。",
-  "Victory · +15 XP": "战斗胜利 · 经验 +15",
+  "Boss defeated!": "首领击败！",
+  "Endless survival": "无尽生存已开启！",
+  "Victory · Wind Crest Won!": "胜利 · 获得风之徽章！",
+  "Defeated · All Spirits Fainted": "全员倒下",
+  "Continue Endless": "继续无尽模式",
+  "Retry Wild": "再次挑战野外",
+  "Return to Village": "返回初光村",
+  "Back to Village": "返回村子",
+  "Auto-attack active · Eggs hatch allies · Q/1–6 switch":
+    "自动攻击 · 拾取蛋孵化切换精灵 · Q/1–6 切换",
+  "Press Space to dash": "按 Space 闪避",
+  "Pause": "暂停",
   [db.dialogue.M]:
-    "米拉：广场北边那栋红屋顶的房子就是研究所，博士在那里研究精灵。",
-  [db.dialogue.N]: "皮普：先削弱野生精灵，再投珠收服。博士会免费补给哦。",
-  [db.dialogue.R]: "罗文：你赢得了风之徽章！快带回去给博士看看。",
+    "米拉：拿到伙伴后就向东去微风小径吧。看到红色预警圈记得用空格闪避！",
+  [db.dialogue.N]:
+    "皮普：击败野生精灵会概率掉落蛋，拾取后就能孵化新伙伴，按 1–6 或 Q 随时切换！",
+  [db.dialogue.R]:
+    "罗文：河流上有两座宽木桥，面对山脊守卫的螺旋弹幕时多绕大圈游走！",
 };
+
 function register(original: string[], translated: string[]) {
   if (original.length !== translated.length)
     throw Error("Missing Chinese content");
   original.forEach((s, i) => (zh[s] = translated[i]));
 }
+
 register(db.types, ["火", "水", "草", "雷", "岩", "风", "冰", "光"]);
 register(
   db.maps.map((m) => m.name),
@@ -100,49 +121,10 @@ register(db.quests, [
   "前往北边的余烬研究所",
   "选择初始伙伴",
   "向东前往微风小径",
-  "在草丛里收服一只精灵",
-  "击败桥对面的罗文",
+  "击败野生精灵并拾取孵化蛋",
+  "击败山脊守卫首领",
   "回去找星野博士",
-  "微光初遇完成 · 自由探索",
-]);
-register(
-  db.moves.map((m) => String(m[0])),
-  [
-    "火种",
-    "烈焰踢",
-    "流火雨",
-    "水纹",
-    "寒潮",
-    "深海漩涡",
-    "藤鞭",
-    "毒孢子",
-    "繁叶之梦",
-    "电花",
-    "雷脉",
-    "落雷",
-    "飞石",
-    "地裂",
-    "雪崩",
-    "疾风",
-    "摇篮曲",
-    "暴风",
-    "轻击",
-    "星落",
-  ],
-);
-register(db.items.flat(), [
-  "晨光珠",
-  "收服野生精灵",
-  "棱彩珠",
-  "提高收服概率",
-  "伤药",
-  "恢复 25 点体力",
-  "解毒剂",
-  "解除异常状态",
-  "甘露",
-  "恢复全部体力",
-  "星落卷轴",
-  "让出战精灵学会星落",
+  "微光初遇完成 · 无尽生存",
 ]);
 register(
   db.species.map((s) => s.name),
@@ -163,32 +145,94 @@ register(
   db.species.slice(3).map((s) => s.home),
   ["微风小径 · 白天", "微风小径 · 全天", "微风小径 · 夜间或林间空地"],
 );
+register(
+  db.active_skills.map((s) => s.name),
+  [
+    "环绕火球",
+    "潮汐新星",
+    "毒孢子囊",
+    "雷霆召唤",
+    "震荡地裂",
+    "疾风回旋刃",
+    "寒冰裂片",
+    "星落流星",
+  ],
+);
+register(
+  db.active_skills.map((s) => s.desc),
+  [
+    "火球围绕自身旋转，灼烧并击退靠近的敌人",
+    "扩散水环击退敌人，2 级起可清除敌方弹幕",
+    "向敌人投掷孢子，生成持续毒伤与减速沼泽",
+    "召唤分叉闪电劈向附近敌人并附带麻痹减速",
+    "向四周释放穿透地裂冲击波并强力击退",
+    "投出穿透风刃，飞出后自动弧线返回身边",
+    "向环形方向发射多枚减速寒冰裂片",
+    "召唤星落流星轰击敌群造成大范围爆发",
+  ],
+);
+register(
+  db.passive_skills.map((s) => s.name),
+  [
+    "余烬之心",
+    "疾风脚步",
+    "雷光脉动",
+    "露水生机",
+    "星辰磁铁",
+    "棱彩分裂",
+    "锐利之眼",
+    "孵化祝福",
+  ],
+);
+register(
+  db.passive_skills.map((s) => s.desc),
+  [
+    "每级提升 16% 所有普攻与技能伤害",
+    "每级提升 10% 移动速度并缩短闪避冷却",
+    "每级缩短 9% 自动攻击与主动技能冷却",
+    "每级提升 20% 生命上限并每秒恢复 1.5 生命",
+    "每级扩大 38% 拾取范围并提升 12% 经验获取",
+    "每级扩大 12% 技能范围，1/3/5 级额外+1投射物",
+    "每级提升 9% 暴击率与 15% 暴击伤害",
+    "每级提升 5% 掉蛋率、7% 减伤与后排回复速度",
+  ],
+);
+
 for (const { name: n } of db.species) {
   const z = zh[n];
   Object.assign(zh, {
-    ["Wild " + n + "!"]: "野生的" + z + "出现了！",
-    ["Rowan sent out " + n + "!"]: "罗文派出了" + z + "！",
-    [n + " joined you! Leave through the south door."]:
-      z + "加入了队伍！从南门出去吧。",
-    [n + " leads the party."]: z + "将率先出战。",
+    [n + " joined you! Head east into Breeze Trail."]:
+      z + "加入了队伍！向东进入微风小径吧。",
     ["Go, " + n + "!"]: "去吧，" + z + "！",
-    [n + " missed a turn."]: z + "本回合无法行动。",
-    ["Caught " + n + "! Sent to party."]: "收服了" + z + "！已加入队伍。",
-    ["Caught " + n + "! Sent to storage."]: "收服了" + z + "！已送入精灵箱。",
+    ["Egg hatched! " + n + " joined!"]: "孵化成功！" + z + "加入了队伍！",
+    ["Boss " + n + " appeared!"]: "首领" + z + "出现了！",
   });
 }
-for (const [name] of db.moves)
-  zh["Learned " + name + "!"] = "学会了" + zh[name] + "！";
+
 export function t(s: string) {
   if (language === "en") return s;
   if (zh[s]) return zh[s];
-  const level = s.match(/^(.+) reached level (\d+)!$/);
-  if (level) return zh[level[1]] + "升到了 " + level[2] + " 级！";
+  const resonated = s.match(/^(.+) egg resonated! ★(\d+)$/);
+  if (resonated) {
+    const z = zh[resonated[1]] || resonated[1];
+    return `${z}的蛋共鸣了！★${resonated[2]}`;
+  }
+  const wave = s.match(/^Wave (\d+)$/);
+  if (wave) return `波次 ${wave[1]}`;
+  const hatched = s.match(/^Egg hatched! (.+) joined!$/);
+  if (hatched) return `孵化成功！${zh[hatched[1]] || hatched[1]}加入了队伍！`;
+  const boss = s.match(/^Boss (.+) appeared!$/);
+  if (boss) return `首领${zh[boss[1]] || boss[1]}出现了！`;
+  const go = s.match(/^Go, (.+)!$/);
+  if (go) return `去吧，${zh[go[1]] || go[1]}！`;
+  const lv = s.match(/^(.+) Lv\.(\d+)$/);
+  if (lv) return `${zh[lv[1]] || lv[1]} Lv.${lv[2]}`;
   return s
     .replace(/^Slot (\d) saved$/, "已保存到存档位 $1")
     .replace("draws", "次绘制")
     .replace("textures", "张贴图");
 }
+
 export const palette = [
   "#ff7845",
   "#47cfff",
@@ -199,41 +243,5 @@ export const palette = [
   "#a6dfff",
   "#ffcf95",
 ];
-export function cast(cue: Strike, actor: number, enemy: boolean) {
-  const name = t(db.species[actor].name),
-    move = t(String(db.moves[cue.skill][0]));
-  return language === "en"
-    ? (enemy ? "Foe " : "") +
-        name +
-        " · " +
-        (cue.boosted ? "Resonant " : "") +
-        move
-    : (enemy ? "对方的" : "") +
-        name +
-        "使出了" +
-        (cue.boosted ? "共鸣·" : "") +
-        move +
-        "！";
-}
-export function result(cue: Strike, target: number) {
-  const mult = db.chart[+db.moves[cue.skill][1]][db.species[target].kind],
-    cn = language === "zh-CN";
-  if (cue.missed) return cn ? "没有命中！" : "Missed!";
-  if (!mult) return cn ? "对方免疫！" : "Immune!";
-  return (
-    (cue.critical ? (cn ? "暴击！" : "Critical! ") : "") +
-    (mult > 1
-      ? cn
-        ? "效果拔群！"
-        : "Super effective! "
-      : mult < 1
-        ? cn
-          ? "效果不佳…"
-          : "Resisted! "
-        : "") +
-    " −" +
-    cue.damage +
-    " HP"
-  );
-}
+
 if (typeof document !== "undefined") setLocale(language);

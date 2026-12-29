@@ -1,48 +1,279 @@
 #![cfg(target_arch = "wasm32")]
 use game_core::*;
+use std::f32::consts::TAU;
 use wasm_bindgen::prelude::*;
+
 #[wasm_bindgen]
 pub struct Engine {
     world: Game,
-    cues: Vec<Strike>,
-    frame: [f32; 4],
+    player_buf: [f32; 16],
+    enemies_buf: Vec<f32>,
+    bullets_buf: Vec<f32>,
+    drops_buf: Vec<f32>,
+    hazards_buf: Vec<f32>,
+    fx_buf: Vec<f32>,
 }
+
+impl Engine {
+    fn pack(&mut self) {
+        let g = &self.world;
+        let stats = g.stats();
+        let active_mon = g.active_mon();
+        let active_species = active_mon.map(|m| m.id as f32).unwrap_or(-1.0);
+        let hp_ratio = active_mon
+            .map(|m| (m.hp as f32 / m.max.max(1) as f32).clamp(0.0, 1.0))
+            .unwrap_or(1.0);
+        let xp_ratio = (g.run.run_xp as f32 / g.xp_next().max(1) as f32).clamp(0.0, 1.0);
+        let dash_ratio = (g.run.dash_cd / stats.dash_cd_max.max(0.01)).clamp(0.0, 1.0);
+        let boss_hp_ratio = g
+            .run
+            .enemies
+            .iter()
+            .find(|e| e.boss)
+            .map(|b| (b.hp / b.max_hp.max(1.0)).clamp(0.0, 1.0))
+            .unwrap_or(-1.0);
+
+        self.player_buf = [
+            g.x,
+            g.y,
+            g.face as f32,
+            if g.run.moving { 1.0 } else { 0.0 },
+            g.minutes,
+            g.map as f32,
+            active_species,
+            g.run.invuln,
+            dash_ratio,
+            hp_ratio,
+            xp_ratio,
+            stats.pickup_radius,
+            if g.map == 2 && g.run.status == RunStatus::Fighting {
+                1.0
+            } else {
+                0.0
+            },
+            boss_hp_ratio,
+            g.run.hit_flash,
+            g.run.elapsed,
+        ];
+
+        // enemies_buf (stride 12)
+        self.enemies_buf.clear();
+        for e in &g.run.enemies {
+            let flags = (if e.elite { 1 } else { 0 }) | (if e.boss { 2 } else { 0 });
+            let state = match e.state {
+                EnemyState::Chase => 0.0,
+                EnemyState::Windup => 1.0,
+                EnemyState::Charge => 2.0,
+            };
+            self.enemies_buf.extend_from_slice(&[
+                e.uid as f32,
+                e.species as f32,
+                e.x,
+                e.y,
+                (e.hp / e.max_hp.max(1.0)).clamp(0.0, 1.0),
+                flags as f32,
+                state,
+                e.state_t,
+                e.hit_flash,
+                e.face,
+                e.aim_x,
+                e.aim_y,
+            ]);
+        }
+
+        // bullets_buf (stride 9): [owner(0/1), style, element, x, y, vx, vy, radius, age]
+        self.bullets_buf.clear();
+        for b in &g.run.bullets {
+            self.bullets_buf.extend_from_slice(&[
+                if b.enemy { 1.0 } else { 0.0 },
+                b.style as f32,
+                b.element as f32,
+                b.x,
+                b.y,
+                b.vx,
+                b.vy,
+                b.radius,
+                b.age,
+            ]);
+        }
+        // Pack Flame Orbit virtual orbiting fireballs as player bullets (style = 2)
+        if g.map == 2 {
+            if let Some(orbit) = g.run.active_skills.iter().find(|s| s.id == 0) {
+                let orbs = (2 + orbit.level as i32 + stats.extra_proj) as usize;
+                let radius = (1.85 + 0.16 * orbit.level as f32) * stats.area_mult;
+                for oi in 0..orbs {
+                    let ang = orbit.phase + (oi as f32 * TAU) / orbs as f32;
+                    let ox = g.x + ang.cos() * radius;
+                    let oy = g.y + ang.sin() * radius;
+                    self.bullets_buf.extend_from_slice(&[
+                        0.0,
+                        2.0,
+                        0.0,
+                        ox,
+                        oy,
+                        -ang.sin() * 4.0,
+                        ang.cos() * 4.0,
+                        0.34 * stats.area_mult,
+                        orbit.phase,
+                    ]);
+                }
+            }
+        }
+
+        // drops_buf (stride 6): [kind, value, x, y, age, tier]
+        self.drops_buf.clear();
+        for d in &g.run.drops {
+            self.drops_buf.extend_from_slice(&[
+                d.kind as f32,
+                d.value as f32,
+                d.x,
+                d.y,
+                d.age,
+                d.tier as f32,
+            ]);
+        }
+
+        // hazards_buf (stride 7): [kind, element, x, y, x2, y2, radius_or_progress]
+        // Pack radius in x2/y2? Wait: for kinds 0,1,2,4 we pass progress in index 6? No, pass packed progress+radius cleanly:
+        // Wait — keep plan stride 7 exact:
+        // For kinds 0,1,2,4: x2 = radius, y2 = progress, [6] = radius
+        // For kind 3 (DashLine): x2 = end_x, y2 = end_y, [6] = progress (with width fixed 0.55..0.72)
+        self.hazards_buf.clear();
+        for h in &g.run.hazards {
+            let progress = (h.age / h.duration.max(0.01)).clamp(0.0, 1.0);
+            if h.kind == 3 {
+                self.hazards_buf.extend_from_slice(&[
+                    h.kind as f32,
+                    h.element as f32,
+                    h.x,
+                    h.y,
+                    h.x2,
+                    h.y2,
+                    progress,
+                ]);
+            } else {
+                self.hazards_buf.extend_from_slice(&[
+                    h.kind as f32,
+                    h.element as f32,
+                    h.x,
+                    h.y,
+                    h.radius,
+                    progress,
+                    h.radius,
+                ]);
+            }
+        }
+
+        // fx_buf (stride 8): [kind, element, x, y, x2, y2, radius, value]
+        self.fx_buf.clear();
+        for f in &g.run.fx {
+            self.fx_buf.extend_from_slice(&[
+                f.kind as f32,
+                f.element as f32,
+                f.x,
+                f.y,
+                f.x2,
+                f.y2,
+                f.radius,
+                f.value,
+            ]);
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl Engine {
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u32) -> Self {
-        Self {
+        let mut e = Self {
             world: Game {
                 seed,
                 ..Default::default()
             },
-            frame: [0.; 4],
-            cues: vec![],
-        }
+            player_buf: [0.0; 16],
+            enemies_buf: vec![],
+            bullets_buf: vec![],
+            drops_buf: vec![],
+            hazards_buf: vec![],
+            fx_buf: vec![],
+        };
+        e.pack();
+        e
     }
+
+    pub fn tick(&mut self, dt: f32, mx: f32, my: f32, dash: bool) -> Vec<String> {
+        let ev = self.world.tick(dt, mx, my, dash);
+        self.pack();
+        ev
+    }
+
     pub fn send(&mut self, c: Command) -> Vec<String> {
-        self.world.act_with_cues(c, &mut self.cues)
+        let ev = self.world.act(c);
+        self.pack();
+        ev
     }
-    pub fn cues(&self) -> String {
-        serde_json::to_string(&self.cues).unwrap()
+
+    pub fn hud(&self) -> String {
+        serde_json::to_string(&self.world.hud()).unwrap()
     }
+
     pub fn quest(&self) -> usize {
         self.world.quest()
     }
+
     pub fn save(&self) -> String {
         self.world.save()
     }
+
     pub fn load(&mut self, s: &str) -> bool {
         if let Some(g) = Game::load(s) {
             self.world = g;
+            self.pack();
             true
         } else {
             false
         }
     }
-    pub fn frame(&mut self) -> *const f32 {
-        let g = &self.world;
-        self.frame = [g.x as f32, g.y as f32, g.face as f32, g.minutes as f32];
-        self.frame.as_ptr()
+
+    pub fn player_ptr(&self) -> *const f32 {
+        self.player_buf.as_ptr()
+    }
+    pub fn player_len(&self) -> usize {
+        self.player_buf.len()
+    }
+
+    pub fn enemies_ptr(&self) -> *const f32 {
+        self.enemies_buf.as_ptr()
+    }
+    pub fn enemies_len(&self) -> usize {
+        self.enemies_buf.len()
+    }
+
+    pub fn bullets_ptr(&self) -> *const f32 {
+        self.bullets_buf.as_ptr()
+    }
+    pub fn bullets_len(&self) -> usize {
+        self.bullets_buf.len()
+    }
+
+    pub fn drops_ptr(&self) -> *const f32 {
+        self.drops_buf.as_ptr()
+    }
+    pub fn drops_len(&self) -> usize {
+        self.drops_buf.len()
+    }
+
+    pub fn hazards_ptr(&self) -> *const f32 {
+        self.hazards_buf.as_ptr()
+    }
+    pub fn hazards_len(&self) -> usize {
+        self.hazards_buf.len()
+    }
+
+    pub fn fx_ptr(&self) -> *const f32 {
+        self.fx_buf.as_ptr()
+    }
+    pub fn fx_len(&self) -> usize {
+        self.fx_buf.len()
     }
 }

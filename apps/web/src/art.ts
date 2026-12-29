@@ -86,7 +86,7 @@ export function actor(id: string, face = 0, walk = 0) {
   }
   return canvas;
 }
-export function spirit(i: number) {
+export function spirit(i: number, flip = false) {
   const { canvas, rect: r, oval: o } = paint(64, 64);
   const ink = "#251e38",
     cream = "#fff1c9",
@@ -352,6 +352,74 @@ export function spirit(i: number) {
       o("#a6e3ff", x, 14, 3, 3);
       r("#fff", x - 1, 12, 2);
     }
+  if (flip) {
+    const a = paint(64, 64);
+    const c = a.canvas.getContext("2d")!;
+    c.translate(64, 0);
+    c.scale(-1, 1);
+    c.drawImage(canvas, 0, 0);
+    return a.canvas;
+  }
+  return canvas;
+}
+export function egg(species: number) {
+  const { canvas, rect: r, oval: o } = paint(32, 32);
+  const ink = "#251e38",
+    cream = "#fff1c9",
+    shade = "#d9c29c",
+    col = db.species[species]?.color || "#ffbc53";
+  o(ink, 16, 18, 9, 10);
+  o(ink, 16, 12, 7, 7);
+  o(shade, 16, 18, 7, 8);
+  o(shade, 16, 12, 5, 5);
+  o(cream, 15, 17, 6, 7);
+  o(cream, 15, 11, 4, 4);
+  // Species-colored shell spots & band
+  o(col, 12, 16, 2, 2);
+  o(col, 20, 14, 2, 2);
+  o(col, 17, 21, 3, 2);
+  r(col, 11, 10, 4, 2);
+  r("#fff", 12, 9, 2, 2);
+  r("#fff", 11, 11, 1, 2);
+  // Subtle sparkle star
+  r("#ffec91", 23, 7, 1, 5);
+  r("#ffec91", 21, 9, 5, 1);
+  return canvas;
+}
+export function pickup(kind: 0 | 1 | 2 | 3, tier = 0) {
+  if (kind === 1) return egg(tier % db.species.length);
+  const { canvas, rect: r, oval: o } = paint(24, 24);
+  const ink = "#251e38";
+  if (kind === 0) {
+    // XP Gem (cyan-emerald for tier 0, radiant gold-violet for elite/boss)
+    const base = tier > 0 ? "#c078ff" : "#4ee2d4";
+    const hi = tier > 0 ? "#fff29e" : "#c7fff5";
+    const lo = tier > 0 ? "#7a3fb5" : "#228c88";
+    o(ink, 12, 12, 6, 8);
+    o(lo, 12, 12, 5, 6);
+    o(base, 11, 11, 4, 5);
+    r(hi, 9, 7, 3, 4);
+    r("#fff", 10, 8, 2, 2);
+  } else if (kind === 2) {
+    // Lumen Berry (healing)
+    o(ink, 12, 13, 7, 6);
+    o("#b02d48", 12, 13, 5, 5);
+    o("#ff5a6e", 11, 12, 4, 4);
+    r("#ffd8a8", 9, 9, 2, 2);
+    r("#fff", 9, 9, 1, 1);
+    r(ink, 11, 5, 3, 3);
+    r("#76d44b", 12, 4, 5, 3);
+    r("#c8f56a", 13, 4, 3, 1);
+  } else {
+    // Magnet Star
+    o(ink, 12, 12, 8, 3);
+    o(ink, 12, 12, 3, 8);
+    o(ink, 12, 12, 5, 5);
+    r("#43d4ff", 5, 11, 14, 2);
+    r("#ffd859", 11, 5, 2, 14);
+    o("#fff3a3", 12, 12, 3, 3);
+    r("#fff", 11, 10, 2, 2);
+  }
   return canvas;
 }
 export function noise(seed: number) {

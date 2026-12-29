@@ -1,79 +1,145 @@
 use super::*;
+
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     schema_version: u32,
     checksum: u32,
     payload: String,
 }
+
 fn checksum(s: &str) -> u32 {
     s.bytes()
         .fold(2166136261, |a, b| (a ^ b as u32).wrapping_mul(16777619))
 }
+
 impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 2,
+            schema_version: 3,
             checksum: checksum(&payload),
             payload,
         })
         .unwrap()
     }
+
     pub fn load(s: &str) -> Option<Self> {
         let env: Envelope = serde_json::from_str(s).ok()?;
         if checksum(&env.payload) != env.checksum {
             return None;
         }
         let mut v: serde_json::Value = serde_json::from_str(&env.payload).ok()?;
+        if !v.is_object() {
+            return None;
+        }
         match env.schema_version {
-            1 if v.is_object() => v["resonance"] = 0.into(),
-            2 => (),
+            1 | 2 => {
+                let obj = v.as_object_mut()?;
+                obj.entry("active").or_insert(0.into());
+                obj.entry("best_time").or_insert(0.0.into());
+                obj.entry("total_kills").or_insert(0.into());
+                obj.entry("eggs_hatched").or_insert(0.into());
+                if let Some(m) = obj.get("map").and_then(|v| v.as_u64()) {
+                    if m == 2 {
+                        obj.insert("x".into(), 2.5.into());
+                        obj.insert("y".into(), 12.0.into());
+                    }
+                }
+                if let Some(team) = obj.get_mut("team").and_then(|v| v.as_array_mut()) {
+                    for mon in team {
+                        if let Some(mo) = mon.as_object_mut() {
+                            mo.entry("stars").or_insert(1.into());
+                        }
+                    }
+                }
+            }
+            3 => (),
             _ => return None,
         }
         let g: Game = serde_json::from_value(v).ok()?;
         let db = data();
-        if !"g.s=".contains(db.maps.get(g.map)?.tile(g.x, g.y))
+        let map = db.maps.get(g.map)?;
+        if !g.x.is_finite()
+            || !g.y.is_finite()
+            || g.x < 0.0
+            || g.y < 0.0
+            || g.x >= map.width() as f32
+            || g.y >= map.height() as f32
             || g.face > 3
-            || g.minutes >= 1440
-            || g.resonance > 3
-            || g.serial > 100000000
-            || g.bag.iter().any(|&n| n > 1000000)
-            || ((g.map == 2 || g.foe.is_some()) && g.team.is_empty())
-            || g.team.first().is_some_and(|m| m.hp <= 0)
-            || g.foe.as_ref().is_some_and(|m| m.hp <= 0)
+            || !g.minutes.is_finite()
+            || g.minutes < 0.0
+            || g.minutes >= 1440.0
+            || g.serial > 100_000_000
+            || (g.map == 2 && g.team.is_empty())
+            || (!g.team.is_empty() && g.active >= g.team.len())
         {
             return None;
         }
-        for m in g.team.iter().chain(g.foe.iter()) {
+        for m in &g.team {
             if m.id >= db.species.len()
                 || !(1..=99).contains(&m.level)
-                || m.max != db.species[m.id].stats[0] + 3 * m.level
+                || !(1..=5).contains(&m.stars)
+                || m.max != Mon::expected_max(m.id, m.level, m.stars)
                 || !(0..=m.max).contains(&m.hp)
-                || !(0..=1000000).contains(&m.xp)
-                || !(1..=4).contains(&m.skills.len())
-                || m.skills.len() != m.pp.len()
+                || !(0..=1_000_000).contains(&m.xp)
             {
                 return None;
             }
-            for (&k, &pp) in m.skills.iter().zip(&m.pp) {
-                if !(0..=db.moves.get(k)?.4).contains(&pp) {
-                    return None;
-                }
+        }
+        for s in &g.run.active_skills {
+            if s.id >= db.active_skills.len() || !(1..=5).contains(&s.level) {
+                return None;
+            }
+        }
+        for p in &g.run.passive_skills {
+            if p.id >= db.passive_skills.len() || !(1..=5).contains(&p.level) {
+                return None;
             }
         }
         Some(g)
     }
 }
+
 #[test]
-fn migrate() {
+fn migrate_v1_and_v2() {
     let g = Game::default();
-    let mut v = serde_json::to_value(&g).unwrap();
-    v.as_object_mut().unwrap().remove("resonance");
-    let payload = v.to_string();
+    let payload = serde_json::json!({
+        "map": 0,
+        "x": 9,
+        "y": 8,
+        "face": 0,
+        "minutes": 540,
+        "seed": 77,
+        "team": [{
+            "id": 0,
+            "uid": 1,
+            "level": 3,
+            "xp": 0,
+            "hp": 35,
+            "max": 35,
+            "skills": [0, 18],
+            "pp": [20, 25],
+            "status": "",
+            "shiny": false,
+            "origin": 1
+        }],
+        "bag": [8, 2, 5, 3, 1, 0],
+        "seen": [2, 0, 0, 0, 0, 0],
+        "foe": null,
+        "trainer": false,
+        "won": false,
+        "done": false,
+        "serial": 1
+    })
+    .to_string();
     let e = Envelope {
         schema_version: 1,
         checksum: checksum(&payload),
         payload,
     };
-    assert_eq!(Game::load(&serde_json::to_string(&e).unwrap()), Some(g))
+    let loaded = Game::load(&serde_json::to_string(&e).unwrap()).unwrap();
+    assert_eq!(loaded.team.len(), 1);
+    assert_eq!(loaded.team[0].stars, 1);
+    assert_eq!(loaded.active, 0);
+    assert_eq!(loaded.map, g.map);
 }

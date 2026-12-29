@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
+
 #[derive(Deserialize)]
 pub struct Species {
     pub name: String,
@@ -9,26 +10,60 @@ pub struct Species {
     pub moves: [usize; 4],
     pub rate: u32,
 }
+
+#[derive(Deserialize)]
+pub struct ActiveSkillDef {
+    pub id: usize,
+    pub name: String,
+    pub kind: usize,
+    pub cooldown: f32,
+    pub power: f32,
+    pub desc: String,
+}
+
+#[derive(Deserialize)]
+pub struct PassiveSkillDef {
+    pub id: usize,
+    pub name: String,
+    pub stat: String,
+    pub value: f32,
+    pub desc: String,
+}
+
 #[derive(Deserialize)]
 pub struct Map {
     pub name: String,
     pub rows: Vec<String>,
     pub ports: Vec<[usize; 5]>,
 }
+
 impl Map {
-    pub fn tile(&self, x: usize, y: usize) -> char {
+    pub fn width(&self) -> usize {
+        self.rows.first().map(|r| r.len()).unwrap_or(0)
+    }
+    pub fn height(&self) -> usize {
+        self.rows.len()
+    }
+    pub fn tile(&self, x: isize, y: isize) -> char {
+        if x < 0 || y < 0 {
+            return '#';
+        }
         self.rows
-            .get(y)
-            .and_then(|s| s.as_bytes().get(x))
+            .get(y as usize)
+            .and_then(|s| s.as_bytes().get(x as usize))
             .copied()
             .unwrap_or(b'#') as char
     }
 }
+
 pub type Skill = (String, usize, i32, u32, i32, i32, String);
+
 #[derive(Deserialize)]
 pub struct Registry {
     pub species: Vec<Species>,
     pub moves: Vec<Skill>,
+    pub active_skills: Vec<ActiveSkillDef>,
+    pub passive_skills: Vec<PassiveSkillDef>,
     pub maps: Vec<Map>,
     pub chart: Vec<Vec<f32>>,
     pub types: Vec<String>,
@@ -36,11 +71,16 @@ pub struct Registry {
     pub dialogue: BTreeMap<char, String>,
     pub quests: Vec<String>,
 }
+
 pub fn data() -> &'static Registry {
     static DB: OnceLock<Registry> = OnceLock::new();
     DB.get_or_init(|| {
         serde_json::from_str(include_str!("../../../content/data/vale.json")).unwrap()
     })
+}
+
+fn default_one() -> u8 {
+    1
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -52,16 +92,30 @@ pub struct Mon {
     pub xp: i32,
     pub hp: i32,
     pub max: i32,
+    #[serde(default)]
     pub skills: Vec<usize>,
+    #[serde(default)]
     pub pp: Vec<i32>,
+    #[serde(default)]
     pub status: String,
+    #[serde(default)]
     pub shiny: bool,
+    #[serde(default)]
     pub origin: usize,
+    #[serde(default = "default_one")]
+    pub stars: u8,
 }
+
 impl Mon {
-    fn new(id: usize, level: i32, uid: u32, origin: usize) -> Self {
+    pub fn expected_max(id: usize, level: i32, stars: u8) -> i32 {
+        let base = data().species[id].stats[0];
+        let mult = 1.0 + 0.15 * (stars.saturating_sub(1)) as f32;
+        (((base + level * 3) as f32) * mult).round() as i32
+    }
+
+    pub fn new(id: usize, level: i32, uid: u32, origin: usize) -> Self {
         let s = &data().species[id];
-        let max = s.stats[0] + level * 3;
+        let max = Self::expected_max(id, level, 1);
         let skills = s.moves[..Self::count(level)].to_vec();
         let pp = skills.iter().map(|&i| data().moves[i].4).collect();
         Self {
@@ -76,59 +130,93 @@ impl Mon {
             status: String::new(),
             shiny: uid % 128 == 0,
             origin,
+            stars: 1,
         }
     }
+
     fn count(l: i32) -> usize {
         2 + (l >= 4) as usize + (l >= 6) as usize
     }
-    fn name(&self) -> &'static str {
+
+    pub fn name(&self) -> &'static str {
         &data().species[self.id].name
     }
-    fn heal(&mut self) {
+
+    pub fn heal(&mut self) {
+        self.max = Self::expected_max(self.id, self.level, self.stars);
         self.hp = self.max;
         self.status.clear();
         for (i, &id) in self.skills.iter().enumerate() {
-            self.pp[i] = data().moves[id].4
+            if let Some(m) = data().moves.get(id) {
+                if let Some(p) = self.pp.get_mut(i) {
+                    *p = m.4;
+                }
+            }
         }
     }
-    fn gain(&mut self, events: &mut Vec<String>) {
-        self.xp += 15;
-        if self.xp >= self.level * 5 && self.level < 99 {
-            self.xp -= self.level * 5;
-            self.level += 1;
-            self.max += 3;
-            self.hp += 3;
-            events.push(format!("{} reached level {}!", self.name(), self.level));
-            if [4, 6].contains(&self.level) {
-                let k = data().species[self.id].moves[Self::count(self.level) - 1];
-                if self.skills.len() < 4 {
+
+    pub fn level_up_to(&mut self, target_level: i32) {
+        let clamped = target_level.clamp(1, 99);
+        if clamped > self.level {
+            let old_max = self.max.max(1);
+            self.level = clamped;
+            self.max = Self::expected_max(self.id, self.level, self.stars);
+            let gain = self.max - old_max;
+            if self.hp > 0 {
+                self.hp = (self.hp + gain).min(self.max);
+            }
+            if self.skills.len() < 4 {
+                while self.skills.len() < Self::count(self.level) {
+                    let k = data().species[self.id].moves[self.skills.len()];
                     self.skills.push(k);
                     self.pp.push(data().moves[k].4);
-                    events.push(format!("Learned {}!", data().moves[k].0))
                 }
             }
         }
     }
 }
+
+pub const DIR: [(isize, isize); 4] = [(0, 1), (-1, 0), (1, 0), (0, -1)];
+
+pub fn roll(seed: &mut u32, n: u32) -> u32 {
+    if n == 0 {
+        return 0;
+    }
+    *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+    (*seed >> 8) % n
+}
+
+pub fn randf(seed: &mut u32) -> f32 {
+    *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+    ((*seed >> 8) as f32) / 16_777_216.0
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[cfg_attr(target_arch = "wasm32", derive(tsify_next::Tsify))]
 pub struct Game {
     pub map: usize,
-    pub x: usize,
-    pub y: usize,
+    pub x: f32,
+    pub y: f32,
     pub face: usize,
-    pub minutes: u32,
+    pub minutes: f32,
     pub seed: u32,
     pub team: Vec<Mon>,
-    pub bag: [u32; 6],
+    #[serde(default)]
+    pub active: usize,
     pub seen: [u8; 6],
-    pub foe: Option<Mon>,
-    pub trainer: bool,
     pub won: bool,
     pub done: bool,
-    pub resonance: u8,
     pub serial: u32,
+    #[serde(default)]
+    pub best_time: f32,
+    #[serde(default)]
+    pub total_kills: u32,
+    #[serde(default)]
+    pub eggs_hatched: u32,
+    #[serde(default)]
+    pub run: SurvivorRun,
 }
+
 #[derive(Serialize, Deserialize, Debug, Copy, Clone)]
 #[cfg_attr(
     target_arch = "wasm32",
@@ -136,42 +224,41 @@ pub struct Game {
     tsify(from_wasm_abi)
 )]
 pub enum Command {
-    Step(usize),
     Talk,
     Choose(usize),
-    Move(usize),
-    Boost(usize),
     Switch(usize),
-    Item(usize),
-    Run,
+    CycleSpirit,
+    PickUpgrade(usize),
+    EnterWild,
+    ReturnVillage,
+    RestartRun,
+    ContinueEndless,
     Clock(u32),
 }
-pub const DIR: [(isize, isize); 4] = [(0, 1), (-1, 0), (1, 0), (0, -1)];
-fn roll(seed: &mut u32, n: u32) -> u32 {
-    *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-    (*seed >> 8) % n
-}
+
 impl Default for Game {
     fn default() -> Self {
         Self {
             map: 0,
-            x: 9,
-            y: 8,
+            x: 9.0,
+            y: 8.0,
             face: 0,
-            minutes: 540,
+            minutes: 540.0,
             seed: 77,
             team: vec![],
-            bag: [8, 2, 5, 3, 1, 0],
+            active: 0,
             seen: [0; 6],
-            foe: None,
-            trainer: false,
             won: false,
             done: false,
-            resonance: 0,
             serial: 0,
+            best_time: 0.0,
+            total_kills: 0,
+            eggs_hatched: 0,
+            run: SurvivorRun::default(),
         }
     }
 }
+
 impl Game {
     pub fn quest(&self) -> usize {
         if self.team.is_empty() {
@@ -192,121 +279,122 @@ impl Game {
             2
         }
     }
-    fn near(&self, c: char) -> bool {
-        DIR.iter().any(|&(a, b)| {
-            data().maps[self.map].tile(self.x.wrapping_add_signed(a), self.y.wrapping_add_signed(b))
-                == c
-        })
+
+    pub fn active_mon(&self) -> Option<&Mon> {
+        self.team.get(self.active).or_else(|| self.team.first())
     }
-    fn rest(&mut self) {
+
+    pub fn near_tile(&self, c: char) -> bool {
+        let m = &data().maps[self.map];
+        let bx = self.x.round() as isize;
+        let by = self.y.round() as isize;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if m.tile(bx + dx, by + dy) == c {
+                    let dist = (self.x - (bx + dx) as f32).hypot(self.y - (by + dy) as f32);
+                    if dist <= 1.55 {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    pub fn near_npc(&self) -> Option<char> {
+        for c in ['P', 'M', 'N', 'R', 'L'] {
+            if self.near_tile(c) {
+                return Some(c);
+            }
+        }
+        None
+    }
+
+    pub fn rest(&mut self) {
         for m in &mut self.team {
-            m.heal()
+            m.heal();
         }
-        self.bag[0] = self.bag[0].max(8);
-        self.bag[2] = self.bag[2].max(5)
+        if let Some(i) = self.team.iter().position(|m| m.hp > 0) {
+            self.active = i;
+        }
+        self.run.dmg_acc = 0.0;
+        self.run.bench_regen_acc = [0.0; 6];
     }
-    pub fn encounter(&mut self, id: usize, level: i32, trainer: bool) -> String {
-        self.serial += 1;
-        self.foe = Some(Mon::new(id, level, self.serial, self.map));
-        self.seen[id] = self.seen[id].max(1);
-        self.trainer = trainer;
-        self.resonance = 0;
-        format!(
-            "{} {}!",
-            if trainer { "Rowan sent out" } else { "Wild" },
-            data().species[id].name
-        )
-    }
+
     pub fn act(&mut self, c: Command) -> Vec<String> {
-        self.act_with_cues(c, &mut Vec::new())
-    }
-    pub fn act_with_cues(&mut self, c: Command, cues: &mut Vec<Strike>) -> Vec<String> {
-        cues.clear();
         use Command::*;
-        if self.foe.is_some() {
-            return self.turn(c, cues);
-        }
         let db = data();
         let msg = match c {
             Clock(t) => {
-                self.minutes = t % 1440;
-                return vec![];
-            }
-            Step(d) if d < 4 => {
-                self.face = d;
-                let (a, b) = DIR[d];
-                let x = self.x.wrapping_add_signed(a);
-                let y = self.y.wrapping_add_signed(b);
-                let m = &db.maps[self.map];
-                let tile = m.tile(x, y);
-                if let Some(&[_, _, map, x, y]) = m.ports.iter().find(|p| p[0] == x && p[1] == y) {
-                    if map == 2 && self.team.is_empty() {
-                        return vec!["Visit the lab first.".into()];
-                    }
-                    self.map = map;
-                    self.x = x;
-                    self.y = y;
-                    return vec![db.maps[map].name.clone()];
-                }
-                if tile == 'W' {
-                    return vec![self.encounter(5, 3, false)];
-                }
-                if "MNPR".contains(tile) {
-                    return self.talk(tile);
-                }
-                if !"=g.s".contains(tile) {
-                    return vec![];
-                }
-                self.x = x;
-                self.y = y;
-                self.minutes = (self.minutes + 3) % 1440;
-                if self.map == 2 && !self.won && x == 16 && y <= 6 && y >= 4 {
-                    return self.talk('R');
-                }
-                if tile == 'g' && roll(&mut self.seed, 100) < 30 {
-                    let id = if roll(&mut self.seed, 3) == 0 {
-                        4
-                    } else if (360..1080).contains(&self.minutes) {
-                        3
-                    } else {
-                        5
-                    };
-                    let level = 2 + roll(&mut self.seed, 3) as i32;
-                    return vec![self.encounter(id, level, false)];
-                }
+                self.minutes = (t % 1440) as f32;
                 return vec![];
             }
             Talk => {
-                for t in "PMNRW".chars() {
-                    if self.near(t) {
+                for t in ['P', 'M', 'N', 'R'] {
+                    if self.near_tile(t) {
                         return self.talk(t);
                     }
                 }
-                if self.near('L') {
-                    return self.act(Step(3));
+                if self.near_tile('L') && self.map == 0 {
+                    self.map = 1;
+                    self.x = 5.0;
+                    self.y = 5.8;
+                    self.face = 3;
+                    return vec![db.maps[1].name.clone()];
                 }
                 db.quests[self.quest()].clone()
             }
-            Choose(i) if i < 3 && self.team.is_empty() && self.near('P') => {
+            Choose(i) if i < 3 && self.team.is_empty() => {
                 self.serial += 1;
-                self.team.push(Mon::new(i, 3, self.serial, 1));
+                self.team.push(Mon::new(i, 3, self.serial, self.map));
+                self.active = 0;
                 self.seen[i] = 2;
                 format!(
-                    "{} joined you! Leave through the south door.",
+                    "{} joined you! Head east into Breeze Trail.",
                     db.species[i].name
                 )
             }
             Switch(i) if i < self.team.len() && self.team[i].hp > 0 => {
-                self.team.swap(0, i);
-                format!("{} leads the party.", self.team[0].name())
+                return self.switch_spirit(i);
             }
-            Item(i) if !self.team.is_empty() => {
-                self.use_item(i).unwrap_or("Cannot use that now.").into()
+            CycleSpirit => {
+                return self.cycle_spirit();
+            }
+            PickUpgrade(i) => {
+                return self.pick_upgrade(i);
+            }
+            EnterWild => {
+                if self.team.is_empty() {
+                    return vec!["Choose".into()];
+                }
+                self.enter_wild();
+                return vec![db.maps[2].name.clone()];
+            }
+            ReturnVillage => {
+                self.return_village();
+                return vec![db.maps[0].name.clone()];
+            }
+            RestartRun => {
+                if self.team.is_empty() {
+                    return vec!["Choose".into()];
+                }
+                self.rest();
+                self.enter_wild();
+                return vec![db.maps[2].name.clone()];
+            }
+            ContinueEndless => {
+                if self.map == 2 && self.run.status == RunStatus::Victory {
+                    self.run.status = RunStatus::Fighting;
+                    self.run.invuln = self.run.invuln.max(1.2);
+                    return vec!["Endless survival".into()];
+                }
+                return vec![];
             }
             _ => return vec![],
         };
         vec![msg]
     }
+
     fn talk(&mut self, t: char) -> Vec<String> {
         let s = match t {
             'P' if self.team.is_empty() => "Choose".into(),
@@ -314,216 +402,268 @@ impl Game {
                 self.rest();
                 if self.won && !self.done {
                     self.done = true;
-                    self.bag[5] += 1;
-                    "First Light complete! You earned a Star scroll. The valley is yours to explore.".into()
+                    "First Light complete! The valley is yours for endless survival.".into()
                 } else {
-                    "Professor Aster · Spirits rested, orbs and tonics refilled.".into()
+                    "Professor Aster · All spirits restored! Head east whenever you are ready."
+                        .into()
                 }
             }
-            'W' => self.encounter(5, 3, false),
-            'R' if !self.won => {
-                if self.team.len() < 2 {
-                    "Rowan · Catch a wild spirit first, then face me!".into()
-                } else {
-                    self.encounter(4, 6, true)
-                }
-            }
-            _ => data().dialogue[&t].clone(),
+            _ => data().dialogue.get(&t).cloned().unwrap_or_default(),
         };
-        vec![s]
-    }
-    fn use_item(&mut self, i: usize) -> Option<&'static str> {
-        if self.bag.get(i).copied().unwrap_or(0) == 0 {
-            return None;
+        if s.is_empty() {
+            vec![]
+        } else {
+            vec![s]
         }
-        let m = &mut self.team[0];
-        let msg = match i {
-            2 | 4 if m.hp < m.max => {
-                m.hp = if i == 2 {
-                    (m.hp + 25).min(m.max)
-                } else {
-                    m.max
-                };
-                "Restored health."
-            }
-            3 if !m.status.is_empty() => {
-                m.status.clear();
-                "Condition cured."
-            }
-            5 if self.foe.is_none() && !m.skills.contains(&19) => {
-                if m.skills.len() == 4 {
-                    m.skills.remove(1);
-                    m.pp.remove(1);
-                }
-                m.skills.push(19);
-                m.pp.push(data().moves[19].4);
-                "Learned Starfall!"
-            }
-            _ => return None,
-        };
-        self.bag[i] -= 1;
-        Some(msg)
     }
 }
-mod battle;
-pub use battle::Strike;
+
 mod save;
+mod survivor;
+pub use survivor::*;
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use Command::*;
-    fn start() -> Game {
+
+    fn start_with_starter(id: usize) -> Game {
         let mut g = Game::default();
-        g.act(Step(1));
-        g.act(Step(2));
-        for _ in 0..7 {
-            g.act(Step(3));
-        }
+        g.map = 1;
+        g.x = 5.0;
+        g.y = 4.0;
         assert_eq!(g.act(Talk), ["Choose"]);
-        g.act(Choose(0));
-        g.act(Choose(2));
+        g.act(Choose(id));
         assert_eq!(g.team.len(), 1);
-        for _ in 0..3 {
-            g.act(Step(0));
-        }
-        assert_eq!(g.map, 0);
-        for _ in 0..4 {
-            g.act(Step(0));
-        }
-        for _ in 0..11 {
-            g.act(Step(2));
-        }
-        assert_eq!(g.map, 2);
+        assert_eq!(g.active, 0);
         g
     }
+
     #[test]
-    fn replay() {
-        let mut g = start();
-        g.encounter(5, 3, false);
-        let mut h = Game::load(&g.save()).unwrap();
-        for c in [Move(0), Item(2), Run] {
-            assert_eq!(g.act(c), h.act(c));
-            assert_eq!(g, h)
-        }
-    }
-    #[test]
-    fn corrupt() {
-        let mut g = start();
-        assert!(Game::load(&g.save().replace("level", "x")).is_none());
-        g.team[0].skills[0] = 500;
-        assert!(Game::load(&g.save()).is_none());
-    }
-    #[test]
-    fn crest() {
-        let mut g = start();
-        g.encounter(5, 3, false);
-        g.foe.as_mut().unwrap().hp = 1;
-        g.act(Item(1));
-        assert_eq!(g.team.len(), 2);
-        assert_eq!(g.team[0].skills.len(), 3);
-        g.act(Switch(1));
-        assert_eq!(g.team[0].id, 5);
-        for _ in 0..12 {
-            g.act(Step(2));
-        }
-        for _ in 0..2 {
-            g.act(Step(3));
-        }
-        for _ in 0..3 {
-            g.act(Step(2));
-        }
-        assert!(g.trainer);
-        g.act(Run);
-        assert!(g.foe.is_some());
-        g.foe.as_mut().unwrap().hp = 1;
-        g.act(Move(1));
-        assert!(g.won);
-        g.map = 1;
-        g.x = 5;
-        g.y = 4;
-        g.act(Talk);
-        assert!(g.done);
-        assert_eq!(g.team[0].hp, g.team[0].max);
-    }
-    #[test]
-    fn defeat() {
-        let mut g = start();
-        g.encounter(3, 7, false);
-        g.team[0].hp = 1;
-        g.act(Move(0));
-        assert_eq!(g.map, 1);
-        assert!(g.foe.is_none());
-    }
-    #[test]
-    fn blocked() {
+    fn movement_and_wall_sliding() {
         let mut g = Game::default();
-        for _ in 0..20 {
-            g.act(Step(2));
+        // Walk east along village road y=8 toward portal
+        for _ in 0..80 {
+            g.tick(0.05, 1.0, 0.0, false);
         }
-        assert_eq!(g.x, 19);
+        // Without a starter, player is blocked before the wild portal and prompted to choose.
         assert_eq!(g.map, 0);
-        g.act(Step(0));
-        assert_eq!(g.y, 8);
-    }
-    #[test]
-    fn journey_using_only_player_commands() {
-        // Fixed inputs, no HP, inventory or position overrides.
-        let mut g = Game::default();
-        let walk = |g: &mut Game, d, n| {
-            for _ in 0..n {
-                g.act(Step(d));
-            }
-        };
-        walk(&mut g, 3, 7);
-        g.act(Choose(1));
-        walk(&mut g, 0, 7);
-        walk(&mut g, 2, 12);
-        walk(&mut g, 3, 5);
-        walk(&mut g, 2, 2);
-        assert!(g.foe.is_some());
-        g.act(Item(1));
-        if g.foe.is_some() {
-            g.act(Item(1));
-        }
-        assert_eq!(g.team.len(), 2);
-        walk(&mut g, 1, 1);
-        walk(&mut g, 0, 5);
-        walk(&mut g, 2, 11);
-        walk(&mut g, 3, 2);
-        walk(&mut g, 2, 3);
-        assert!(g.trainer);
-        for _ in 0..12 {
-            if g.foe.is_none() {
+        assert!(g.x < 19.6);
+
+        // Give starter and enter lab/wild
+        g.act(Choose(0));
+        // Walk north toward solid building wall at (9,3) -> enters Ember Lab
+        g.x = 9.0;
+        g.y = 5.5;
+        for _ in 0..40 {
+            g.tick(0.05, 0.0, -1.0, false);
+            if g.map == 1 {
                 break;
             }
-            g.act(Move(0));
+        }
+        assert_eq!(g.map, 1);
+        // Move diagonally against wall in lab — must stay finite & inside bounds
+        for _ in 0..40 {
+            g.tick(0.05, -1.0, -1.0, false);
+        }
+        assert!(g.x.is_finite() && g.y.is_finite());
+        assert!(g.x >= 0.5 && g.y >= 0.5);
+    }
+
+    #[test]
+    fn wild_auto_attack_kills_and_type_bonus() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        assert_eq!(g.map, 2);
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert_eq!(g.run.active_skills.len(), 1);
+
+        // Clear opening trio to isolate single-target type effectiveness kill
+        g.run.enemies.clear();
+        g.spawn_enemy_at(2, g.x + 3.0, g.y, false, false);
+        assert_eq!(g.run.enemies.len(), 1);
+        for _ in 0..80 {
+            g.tick(0.05, 0.0, 0.0, false);
+            if g.run.kills > 0 {
+                break;
+            }
+        }
+        assert!(g.run.kills >= 1);
+        assert!(!g.run.drops.is_empty());
+    }
+
+    #[test]
+    fn enemy_melee_and_danmaku_damage_with_iframes() {
+        let mut g = start_with_starter(1);
+        g.act(EnterWild);
+        g.run.enemies.clear();
+        g.run.invuln = 0.0;
+        let max_hp = g.team[0].hp;
+
+        // Craglet melee bruiser triggers windup slam warning (kind 2)
+        g.spawn_enemy_at(4, g.x + 1.4, g.y, false, false);
+        g.run.enemies[0].hp = 500.0;
+        g.run.enemies[0].max_hp = 500.0;
+        g.run.enemies[0].attack_cd = 0.05;
+        let mut saw_slam = false;
+        for _ in 0..35 {
+            g.tick(0.05, 0.0, 0.0, false);
+            if g.run.hazards.iter().any(|h| h.kind == 2) {
+                saw_slam = true;
+            }
+        }
+        assert!(saw_slam, "Expected melee slam telegraph hazard");
+        assert!(g.team[0].hp < max_hp || g.run.invuln > 0.0);
+
+        // Clear and test Zipkit aimed danmaku
+        g.run.enemies.clear();
+        g.run.hazards.clear();
+        g.run.bullets.clear();
+        g.run.invuln = 0.0;
+        g.spawn_enemy_at(3, g.x + 5.5, g.y, false, false);
+        g.run.enemies[0].hp = 500.0;
+        g.run.enemies[0].max_hp = 500.0;
+        g.run.enemies[0].attack_cd = 0.05;
+        let mut saw_enemy_bullet = false;
+        for _ in 0..60 {
+            g.tick(0.05, 0.0, 0.0, false);
+            if g.run.bullets.iter().any(|b| b.enemy) {
+                saw_enemy_bullet = true;
+                break;
+            }
+        }
+        assert!(saw_enemy_bullet, "Expected enemy danmaku projectiles");
+
+        // Invulnerability blocks repeat damage
+        g.run.invuln = 1.0;
+        let hp_before = g.team[0].hp;
+        g.damage_player(50.0);
+        assert_eq!(g.team[0].hp, hp_before);
+    }
+
+    #[test]
+    fn egg_drop_hatch_switch_and_resonance() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        // Place a Zipkit egg on player and collect it
+        g.spawn_drop(1, 3, g.x, g.y, 0);
+        let msgs = g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.team.len(), 2);
+        assert_eq!(g.team[1].id, 3);
+        assert_eq!(g.eggs_hatched, 1);
+        assert!(msgs.iter().any(|m| m.contains("Egg hatched")));
+
+        // Switch to the hatched spirit
+        let sw = g.act(Switch(1));
+        assert_eq!(g.active, 1);
+        assert!(g.run.invuln > 0.0);
+        assert!(sw.iter().any(|m| m.contains("Go, Zipkit!")));
+
+        // Duplicate egg upgrades star rank
+        g.spawn_drop(1, 3, g.x, g.y, 0);
+        let res = g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.team[1].stars, 2);
+        assert!(res.iter().any(|m| m.contains("resonated")));
+    }
+
+    #[test]
+    fn level_up_draft_active_and_passive() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        let need = g.xp_next();
+        g.run.run_xp = need;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.status, RunStatus::LevelUp);
+        assert_eq!(g.run.level_choices.len(), 3);
+        assert!(g
+            .run
+            .level_choices
+            .iter()
+            .any(|c| c.kind == UpgradeKind::Active));
+        assert!(g
+            .run
+            .level_choices
+            .iter()
+            .any(|c| c.kind == UpgradeKind::Passive));
+
+        let passive_idx = g
+            .run
+            .level_choices
+            .iter()
+            .position(|c| c.kind == UpgradeKind::Passive)
+            .unwrap();
+        let pid = g.run.level_choices[passive_idx].id;
+        g.act(PickUpgrade(passive_idx));
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert!(g.run.passive_skills.iter().any(|p| p.id == pid));
+
+        // Grant another level and pick an active skill
+        g.run.run_xp = g.xp_next();
+        g.tick(0.05, 0.0, 0.0, false);
+        let active_idx = g
+            .run
+            .level_choices
+            .iter()
+            .position(|c| c.kind == UpgradeKind::Active)
+            .unwrap();
+        g.act(PickUpgrade(active_idx));
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        // Active skill executes on tick without panic
+        g.spawn_enemy_at(4, g.x + 2.5, g.y, false, false);
+        for _ in 0..40 {
+            g.tick(0.05, 0.0, 0.0, false);
+        }
+    }
+
+    #[test]
+    fn boss_victory_endless_and_defeat() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        g.run.elapsed = 146.0;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert!(g.run.enemies.iter().any(|e| e.boss));
+
+        // Kill boss
+        let b = g.run.enemies.iter_mut().find(|e| e.boss).unwrap();
+        b.hp = 0.5;
+        g.tick(0.05, 0.0, 0.0, false);
+        // Fire Flame Orbit or apply direct kill helper
+        if g.run.status == RunStatus::Fighting {
+            if let Some(idx) = g.run.enemies.iter().position(|e| e.boss) {
+                g.run.enemies[idx].hp = 0.0;
+                g.cleanup_dead_enemies(&mut vec![]);
+            }
         }
         assert!(g.won);
-        walk(&mut g, 1, 3);
-        walk(&mut g, 0, 2);
-        walk(&mut g, 1, 23);
-        walk(&mut g, 3, 7);
-        g.act(Talk);
-        assert!(g.done);
-        assert_eq!(Game::load(&g.save()), Some(g));
+        assert_eq!(g.run.status, RunStatus::Victory);
+
+        // Continue endless mode
+        g.act(ContinueEndless);
+        assert_eq!(g.run.status, RunStatus::Fighting);
+
+        // Test defeat with no remaining living spirits
+        g.run.invuln = 0.0;
+        g.damage_player(9999.0);
+        assert_eq!(g.run.status, RunStatus::Defeat);
+        assert_eq!(g.team[0].hp, 0);
+
+        // Return village / restart heals
+        g.act(RestartRun);
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert_eq!(g.team[0].hp, g.team[0].max);
     }
+
     #[test]
-    fn unavailable_actions_are_free() {
-        let mut g = start();
-        g.encounter(4, 6, true);
-        let original = g.clone();
-        for cmd in [
-            Item(0),
-            Item(6),
-            Switch(7),
-            Move(99),
-            Boost(0),
-            Run,
-            Talk,
-            Clock(9),
-        ] {
-            g.act(cmd);
-            assert_eq!(original, g);
-        }
+    fn corrupt_and_roundtrip_save() {
+        let mut g = start_with_starter(2);
+        g.act(EnterWild);
+        g.spawn_drop(1, 3, g.x, g.y, 0);
+        g.tick(0.05, 0.0, 0.0, false);
+        let saved = g.save();
+        assert!(Game::load(&saved.replace("level", "x")).is_none());
+        let loaded = Game::load(&saved).unwrap();
+        assert_eq!(loaded.team.len(), 2);
+        assert_eq!(loaded.map, 2);
+        assert_eq!(loaded.run.run_level, g.run.run_level);
     }
 }
