@@ -53,38 +53,68 @@ const zh: Record<string, string> = {
   Fullscreen: "全屏",
   "Time of day": "游戏时间",
   Time: "时间",
-  "Move with WASD, arrows or joystick. Space to dash. 1–6 or Q to switch spirits. Esc opens the menu.":
-    "使用 WASD、方向键或虚拟摇杆移动，Space 闪避，1–6 或 Q 切换精灵，Esc 打开菜单。",
+  "Move with WASD, arrows or joystick. Space to dash. E/R for Resonance Burst. 1–6 or Q to switch spirits. Esc opens the menu.":
+    "使用 WASD、方向键或虚拟摇杆移动，Space 闪避，E/R 释放共鸣爆发，1–6 或 Q 切换精灵，Esc 打开菜单。",
   Storage: "精灵箱",
   Lead: "出战中",
   Switch: "切换",
   "Visit Professor Aster in Ember Lab.": "去余烬研究所拜访星野博士吧。",
   XP: "经验",
   Lv: "等级",
-  "Lv.": "Lv.",
   "Enter Wild": "进入野外",
   "Enter Wild Battle": "进入野外战斗",
-  "Resume": "继续游戏",
+  Resume: "继续游戏",
   Wave: "波次",
   Kills: "击败",
   Survived: "存活",
   "Best time": "最佳存活",
-  Eggs: "孵化蛋",
+  Eggs: "精灵蛋",
+  Shards: "微光晶尘",
+  Cores: "灵核",
   "Active skills": "主动技能",
   "Passive skills": "被动技能",
-  "ACTIVE": "主动技能",
-  "PASSIVE": "被动技能",
-  "BONUS": "恢复强化",
-  "NEW": "新技能",
+  ACTIVE: "主动技能",
+  PASSIVE: "被动技能",
+  EVOLVE: "超武进化",
+  BONUS: "恢复强化",
+  NEW: "新技能",
   "Level Up! Choose a Skill": "升级！选择一项技能",
   "Restored health · +5% ATK": "恢复 40% 生命 · 永久 +5% 攻击",
   "Restore 40% team HP and gain +5% ATK permanently": "全队恢复 40% 生命并永久提升 5% 攻击力",
   Dash: "闪避",
   Boss: "首领",
-  "First Light complete! The valley is yours for endless survival.":
-    "微光初遇完成！现在可以在微光谷自由挑战无尽生存。",
-  "Professor Aster · All spirits restored! Head east whenever you are ready.":
-    "星野博士：精灵们已全部恢复！准备好就向东出发吧。",
+  Enraged: "狂暴",
+  Sanctuary: "微光工坊",
+  Incubator: "孵育箱",
+  "Squad & Evolution": "编队与进化",
+  "Permanent Upgrades": "永久强化",
+  Hatch: "孵化",
+  "Hatch All": "全部孵化",
+  "No eggs stored yet. Collect eggs dropped in Breeze Trail!":
+    "暂无待孵化精灵蛋。前往微风小径击败野生精灵收集蛋吧！",
+  "Eggs collected in wild battles hatch here to unlock new spirits, stars, and evolution cores.":
+    "在野外收集的精灵蛋会保存在这里，孵化可解锁新精灵、提升星级并获得进化灵核。",
+  Evolve: "进化",
+  "Max Evo": "已究极",
+  Deploy: "出战",
+  Bench: "移出",
+  "Set Lead": "设为首发",
+  "Locked · Collect egg": "未解锁 · 收集蛋孵化",
+  "Stage 0": "幼体",
+  "Stage 1": "一阶",
+  "Stage 2": "究极",
+  Squad: "出战编队",
+  Upgrade: "升级",
+  Maxed: "已满级",
+  "Refund All": "重置返还",
+  Reroll: "重随",
+  "Choices rerolled!": "已重新随机技能！",
+  "Resonance Burst": "共鸣爆发",
+  "Threat Tier": "荒野险度",
+  "First Light complete! +60 Shards · Explore Twilight Rift!":
+    "微光初遇完成！获得 60 微光晶尘，快去挑战暮光裂隙吧！",
+  "Professor Aster · All spirits restored! Visit Sanctuary to hatch & evolve.":
+    "星野博士：精灵们已全部恢复！去「微光工坊」孵蛋、进化与强化吧。",
   "Wind crest won! Return to the lab.": "获得风之徽章！回研究所找博士吧。",
   "Boss defeated!": "首领击败！",
   "Endless survival": "无尽生存已开启！",
@@ -93,17 +123,22 @@ const zh: Record<string, string> = {
   "Continue Endless": "继续无尽模式",
   "Retry Wild": "再次挑战野外",
   "Return to Village": "返回初光村",
-  "Back to Village": "返回村子",
-  "Auto-attack active · Eggs hatch allies · Q/1–6 switch":
-    "自动攻击 · 拾取蛋孵化切换精灵 · Q/1–6 切换",
-  "Press Space to dash": "按 Space 闪避",
-  "Pause": "暂停",
+  "Pair:": "配对被动：",
+  Pause: "暂停",
+  "Vaporize!": "蒸发！",
+  "Overload!": "超载！",
+  "Electro-Charge!": "感电！",
+  "Bloom!": "蔓生！",
+  "Shatter!": "碎冰！",
+  "Graze!": "擦弹！",
+  "Perfect Dash!": "极限闪避！",
+  "Burst!": "共鸣爆发！",
   [db.dialogue.M]:
-    "米拉：拿到伙伴后就向东去微风小径吧。看到红色预警圈记得用空格闪避！",
+    "米拉：在微风小径收集的精灵蛋，可以在「微光工坊」的孵育箱里孵化解锁新精灵与灵核。",
   [db.dialogue.N]:
-    "皮普：击败野生精灵会概率掉落蛋，拾取后就能孵化新伙伴，按 1–6 或 Q 随时切换！",
+    "皮普：试着用不同元素打出蒸发、超载、碎冰等元素反应！擦弹还能迅速充能共鸣爆发。",
   [db.dialogue.R]:
-    "罗文：河流上有两座宽木桥，面对山脊守卫的螺旋弹幕时多绕大圈游走！",
+    "罗文：击败山脊守卫可解锁「暮光裂隙」和「星陨深渊」，晶尘与稀有星辉灵掉率大幅提升！",
 };
 
 function register(original: string[], translated: string[]) {
@@ -120,15 +155,62 @@ register(
 register(db.quests, [
   "前往北边的余烬研究所",
   "选择初始伙伴",
-  "向东前往微风小径",
-  "击败野生精灵并拾取孵化蛋",
+  "前往微风小径收集精灵蛋与晶尘",
+  "在「微光工坊」孵育箱孵化一枚蛋",
+  "进化一只精灵或升级永久强化",
   "击败山脊守卫首领",
-  "回去找星野博士",
-  "微光初遇完成 · 无尽生存",
+  "挑战更高荒野险度",
 ]);
 register(
   db.species.map((s) => s.name),
-  ["炭绒狐", "露鳍鱼", "芽团", "闪耳兔", "岩砾仔", "雾羽"],
+  ["炭绒狐", "露鳍鱼", "芽团", "闪耳兔", "岩砾仔", "雾羽", "霜晶灵", "星辉灵"],
+);
+register(
+  db.species.flatMap((s) => s.evolutions),
+  [
+    "炭绒狐", "炎尾狐", "日冕狐",
+    "露鳍鱼", "沧澜鱼", "深渊蛟",
+    "芽团", "绽叶兽", "森灵王",
+    "闪耳兔", "雷弧兔", "雷神兔",
+    "岩砾仔", "玄武岩灵", "泰坦石神",
+    "雾羽", "乘风雀", "苍穹岚凰",
+    "霜晶灵", "凛冰鹿", "极霜圣灵",
+    "星辉灵", "曜光灵", "星穹圣辉",
+  ],
+);
+register(
+  db.species.map((s) => s.trait),
+  ["余烬涌动", "潮汐涌流", "孢子吸取", "静电步", "岩石庇护", "疾风锐击", "永冻之霜", "光耀共鸣"],
+);
+register(
+  db.species.map((s) => s.trait_desc),
+  [
+    "+10/15/20% 灼烧与元素反应伤害",
+    "每秒回复 1/1.5/2 生命并扩大潮湿溅射",
+    "击杀回复 1/1.5/2 生命并延长中毒",
+    "擦弹时自动向最近敌人释放感电闪电",
+    "减伤 10/15/20% 并强化击退",
+    "+10/15/20% 暴击率并提升移动速度",
+    "冰冻叠层更快，+15/22/30% 碎冰伤害",
+    "共鸣充能加快 25/38/50% 且经验 +10%",
+  ],
+);
+register(
+  db.species.map((s) => s.ult_name),
+  ["日冕火雨", "海啸脉冲", "青藤盛放", "雷霆牢狱", "群山壁垒", "岚域风暴", "绝对零度", "星辉裁决"],
+);
+register(
+  db.species.map((s) => s.ult_desc),
+  [
+    "向四周释放 12 枚爆裂火球并降下 5 颗流星",
+    "释放清弹巨浪海啸并恢复 25% 当前生命",
+    "生成 5 个巨型毒沼并恢复全队 15% 生命",
+    "召唤 10 道分叉雷霆劈向全场敌人",
+    "释放 16 道地震波并获得 25 点护盾",
+    "释放 12 道高暴击穿透回旋风刃",
+    "冰封大范围内所有敌人 3 秒并造成爆发霜伤",
+    "降下 10 道圣光天柱并返还 20% 共鸣值",
+  ],
 );
 register(
   db.species.map((s) => s.note),
@@ -139,24 +221,23 @@ register(
     "长耳之间常常跳动着细小的电花。",
     "背上驮着一块来自故乡的山岩。",
     "跟着它落下的银羽，就能找到山脊。",
+    "晶莹的须角会在落雪将至时发出清脆鸣响。",
+    "诞生于山脊晨光汇聚之处的稀有精灵。",
   ],
 );
 register(
   db.species.slice(3).map((s) => s.home),
-  ["微风小径 · 白天", "微风小径 · 全天", "微风小径 · 夜间或林间空地"],
+  [
+    "微风小径 · 白天",
+    "微风小径 · 全天",
+    "微风小径 · 夜间或林间空地",
+    "微风小径 · 冰霜波次",
+    "微风小径 · 精英与首领",
+  ],
 );
 register(
   db.active_skills.map((s) => s.name),
-  [
-    "环绕火球",
-    "潮汐新星",
-    "毒孢子囊",
-    "雷霆召唤",
-    "震荡地裂",
-    "疾风回旋刃",
-    "寒冰裂片",
-    "星落流星",
-  ],
+  ["环绕火球", "潮汐新星", "毒孢子囊", "雷霆召唤", "震荡地裂", "疾风回旋刃", "寒冰裂片", "星落流星"],
 );
 register(
   db.active_skills.map((s) => s.desc),
@@ -172,17 +253,25 @@ register(
   ],
 );
 register(
-  db.passive_skills.map((s) => s.name),
+  db.active_skills.map((s) => s.evolved_name),
+  ["日冕火环", "沧澜净潮", "蚀灵花海", "天罚雷暴", "泰坦崩裂", "苍穹风暴刃", "极霜冰暴", "穹顶星陨"],
+);
+register(
+  db.active_skills.map((s) => s.evolved_desc),
   [
-    "余烬之心",
-    "疾风脚步",
-    "雷光脉动",
-    "露水生机",
-    "星辰磁铁",
-    "棱彩分裂",
-    "锐利之眼",
-    "孵化祝福",
+    "8 枚烈日火球高速环绕并周期喷射爆裂火弹",
+    "大范围清弹海啸脉冲，每次释放恢复生命",
+    "巨型漩涡毒沼强力聚怪并触发元素爆发",
+    "高频率连锁天雷风暴轰击全场目标",
+    "12 道 360° 穿透地震波并持续补充护盾",
+    "5 道巨型穿透飓风回旋刃横扫敌阵",
+    "密集极霜冰刃风暴大幅叠层冻结敌人",
+    "8 颗高爆星陨倾泻轰击形成金色冲击波",
   ],
+);
+register(
+  db.passive_skills.map((s) => s.name),
+  ["余烬之心", "疾风脚步", "雷光脉动", "露水生机", "星辰磁铁", "棱彩分裂", "锐利之眼", "孵化祝福"],
 );
 register(
   db.passive_skills.map((s) => s.desc),
@@ -197,36 +286,71 @@ register(
     "每级提升 5% 掉蛋率、7% 减伤与后排回复速度",
   ],
 );
+register(
+  db.meta_upgrades.map((u) => u.name),
+  ["微光生机", "余烬精通", "疾风步法", "聚星磁核", "寻宝罗盘", "编队战旗", "命运之骰", "圣盾复生"],
+);
+register(
+  db.meta_upgrades.map((u) => u.desc),
+  [
+    "每级永久提升 12% 生命上限",
+    "每级永久提升 12% 攻击与技能伤害",
+    "每级永久提升 6% 移速并缩短 6% 闪避冷却",
+    "每级永久扩大 18% 拾取范围并 +10% 经验",
+    "每级永久提升 18% 微光晶尘获取与 4% 掉蛋率",
+    "每级解锁 +1 野外编队出战位（最多 5 只）",
+    "每级每局增加 +1 次升级技能重随次数",
+    "每局可满爆清弹复生 1 次，且每级 +8% 减伤",
+  ],
+);
+register(
+  db.threat_tiers.map((x) => x.name),
+  ["微风草甸", "暮光裂隙", "星陨深渊"],
+);
+register(
+  db.threat_tiers.map((x) => x.desc),
+  [
+    "标准险度 · 熟悉弹幕节奏并收集初始精灵蛋",
+    "更快敌人与更密弹幕 · 晶尘 +55%，掉蛋 +40%",
+    "强力精英与冰光集群 · 晶尘 +120%，掉蛋 +80%",
+  ],
+);
 
-for (const { name: n } of db.species) {
-  const z = zh[n];
+for (const s of db.species) {
+  const z = zh[s.name];
   Object.assign(zh, {
-    [n + " joined you! Head east into Breeze Trail."]:
+    [s.name + " joined you! Head east into Breeze Trail."]:
       z + "加入了队伍！向东进入微风小径吧。",
-    ["Go, " + n + "!"]: "去吧，" + z + "！",
-    ["Egg hatched! " + n + " joined!"]: "孵化成功！" + z + "加入了队伍！",
-    ["Boss " + n + " appeared!"]: "首领" + z + "出现了！",
+    ["Boss " + s.name + " appeared!"]: "首领" + z + "出现了！",
+    ["Collected " + s.name + " Egg! Stored in Incubator"]:
+      "拾取了" + z + "的蛋！已存入孵育箱",
+    ["Hatched " + s.name + "! New spirit unlocked!"]:
+      "孵化成功！解锁新精灵「" + z + "」！",
+    [s.name + " egg hatched! +1 Core · +15 Shards"]:
+      z + "孵化完成！+1 灵核 · +15 晶尘",
+    [s.ult_name + "!"]: zh[s.ult_name] + "！",
   });
 }
 
 export function t(s: string) {
   if (language === "en") return s;
   if (zh[s]) return zh[s];
-  const resonated = s.match(/^(.+) egg resonated! ★(\d+)$/);
-  if (resonated) {
-    const z = zh[resonated[1]] || resonated[1];
-    return `${z}的蛋共鸣了！★${resonated[2]}`;
-  }
-  const wave = s.match(/^Wave (\d+)$/);
-  if (wave) return `波次 ${wave[1]}`;
-  const hatched = s.match(/^Egg hatched! (.+) joined!$/);
-  if (hatched) return `孵化成功！${zh[hatched[1]] || hatched[1]}加入了队伍！`;
-  const boss = s.match(/^Boss (.+) appeared!$/);
-  if (boss) return `首领${zh[boss[1]] || boss[1]}出现了！`;
+  const evolved = s.match(/^(.+) evolved into (.+)!$/);
+  if (evolved) return `${zh[evolved[1]] || evolved[1]}进化成了${zh[evolved[2]] || evolved[2]}！`;
   const go = s.match(/^Go, (.+)!$/);
   if (go) return `去吧，${zh[go[1]] || go[1]}！`;
   const lv = s.match(/^(.+) Lv\.(\d+)$/);
   if (lv) return `${zh[lv[1]] || lv[1]} Lv.${lv[2]}`;
+  const star = s.match(/^★ (.+)!$/);
+  if (star) return `★ 超武进化：${zh[star[1]] || star[1]}！`;
+  const batch = s.match(/^Hatched (\d+) new · (\d+) bonus \(\+(\d+) Shards\)$/);
+  if (batch) return `全部孵化完成：新解锁 ${batch[1]} 只，重复转化 ${batch[2]} 枚（+${batch[3]} 晶尘）`;
+  const refund = s.match(/^Refunded (\d+) Shards$/);
+  if (refund) return `已重置强化，返还 ${refund[1]} 微光晶尘`;
+  const boss = s.match(/^Boss (.+) appeared!$/);
+  if (boss) return `首领${zh[boss[1]] || boss[1]}出现了！`;
+  const egg = s.match(/^Collected (.+) Egg! Stored in Incubator$/);
+  if (egg) return `拾取了${zh[egg[1]] || egg[1]}的蛋！已存入孵育箱`;
   return s
     .replace(/^Slot (\d) saved$/, "已保存到存档位 $1")
     .replace("draws", "次绘制")

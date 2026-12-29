@@ -33,12 +33,14 @@ import {
   Play,
   RotateCcw,
   Home,
+  RefreshCw,
+  Crown,
 } from "lucide-react";
 import init, { Engine, type Command } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
 import { world, type FrameBuffers } from "./world";
 import type { DamagePopup } from "./effects";
-import { spirit } from "./art";
+import { spirit, egg as eggArt } from "./art";
 import * as pal from "./platform";
 import { language, setLocale, t, palette } from "./i18n";
 import "./style.css";
@@ -51,6 +53,29 @@ interface TeamView {
   max: number;
   shiny: boolean;
   stars: number;
+  evo: number;
+}
+
+interface SpeciesRecord {
+  unlocked: boolean;
+  evo: number;
+  stars: number;
+  cores: number;
+  kills: number;
+}
+
+interface MetaSnapshot {
+  shards: number;
+  total_shards_earned: number;
+  eggs: number[];
+  roster: SpeciesRecord[];
+  squad: number[];
+  max_squad: number;
+  upgrades: number[];
+  threat_unlocked: number;
+  selected_threat: number;
+  runs_completed: number;
+  best_wave: number;
 }
 
 interface ActiveSkillView {
@@ -65,7 +90,7 @@ interface PassiveSlot {
 }
 
 interface UpgradeChoice {
-  kind: "Active" | "Passive" | "HealBonus";
+  kind: "Active" | "Passive" | "EvolveActive" | "HealBonus";
   id: number;
   next_level: number;
 }
@@ -74,6 +99,7 @@ interface BossView {
   species: number;
   hp: number;
   max_hp: number;
+  enraged: boolean;
 }
 
 interface HudSnapshot {
@@ -101,7 +127,18 @@ interface HudSnapshot {
   level_choices: UpgradeChoice[];
   dash_cd_ratio: number;
   switch_cd_ratio: number;
+  resonance: number;
+  haste_active: boolean;
+  tag_active: boolean;
+  shield_hp: number;
+  rerolls_left: number;
+  revives_left: number;
+  earned_shards: number;
+  collected_eggs_total: number;
+  graze_count: number;
+  threat_tier: number;
   boss: BossView | null;
+  meta: MetaSnapshot;
 }
 
 const wasm = await init();
@@ -110,6 +147,7 @@ const readHud = (): HudSnapshot => JSON.parse(core.hud());
 
 let hud = readHud();
 let panel = "";
+let sanctTab: "incubator" | "squad" | "upgrades" = "incubator";
 let note = "";
 let sound = true;
 let quality = 1;
@@ -123,11 +161,31 @@ let joyPointer: number | null = null;
 let joyOriginX = 0;
 let joyOriginY = 0;
 
-// Imperative DOM damage popup pool (zero React re-renders per hit)
+// Pre-baked portraits: 8 species × 3 evolution stages + 8 egg icons
+const evoPortraits = db.species.map((_, sp) =>
+  [0, 1, 2].map((evo) => spirit(sp, false, evo).toDataURL()),
+);
+const eggIcons = db.species.map((_, sp) => eggArt(sp).toDataURL());
+const portrait = (sp: number, evo = 0) =>
+  evoPortraits[Math.min(7, Math.max(0, sp))][Math.min(2, Math.max(0, evo))];
+
+// Reaction callout labels
+const REACTION_TEXT: Record<number, string> = {
+  1: "Vaporize!",
+  2: "Overload!",
+  3: "Electro-Charge!",
+  4: "Bloom!",
+  5: "Shatter!",
+  6: "Graze!",
+  7: "Perfect Dash!",
+  8: "Burst!",
+};
+
+// Imperative DOM damage & reaction popup pool
 const popupLayer = document.createElement("div");
 popupLayer.className = "popup-layer";
 document.body.appendChild(popupLayer);
-const POPUP_POOL = 24;
+const POPUP_POOL = 28;
 const popups = Array.from({ length: POPUP_POOL }, () => {
   const el = document.createElement("span");
   el.className = "dmg-pop";
@@ -138,18 +196,26 @@ const popups = Array.from({ length: POPUP_POOL }, () => {
 let popupCursor = 0;
 
 function spawnPopup(sx: number, sy: number, p: DamagePopup) {
-  if (sx < -40 || sy < -40 || sx > innerWidth + 40 || sy > innerHeight + 40)
+  if (sx < -60 || sy < -60 || sx > innerWidth + 60 || sy > innerHeight + 60)
     return;
   const slot = popups[popupCursor++ % POPUP_POOL];
   slot.x = sx + (Math.random() - 0.5) * 18;
   slot.y = sy;
-  slot.vy = p.crit ? -68 : -46;
-  slot.life = 0.65;
-  slot.maxLife = 0.65;
-  slot.el.textContent = (p.playerHit ? "-" : "") + String(Math.round(p.value));
-  slot.el.className =
-    "dmg-pop" +
-    (p.playerHit ? " hit" : p.crit ? " crit" : p.superEff ? " super" : "");
+  if (p.reaction && REACTION_TEXT[p.reaction]) {
+    slot.vy = -58;
+    slot.life = 0.85;
+    slot.maxLife = 0.85;
+    slot.el.textContent = t(REACTION_TEXT[p.reaction]);
+    slot.el.className = `dmg-pop react react-${p.reaction}`;
+  } else {
+    slot.vy = p.crit ? -68 : -46;
+    slot.life = 0.65;
+    slot.maxLife = 0.65;
+    slot.el.textContent = (p.playerHit ? "-" : "") + String(Math.round(p.value));
+    slot.el.className =
+      "dmg-pop" +
+      (p.playerHit ? " hit" : p.crit ? " crit" : p.superEff ? " super" : "");
+  }
   slot.el.style.display = "block";
 }
 
@@ -162,7 +228,7 @@ function tickPopups(dt: number) {
       continue;
     }
     s.y += s.vy * dt;
-    s.vy *= Math.exp(-3.5 * dt);
+    s.vy *= Math.exp(-3.2 * dt);
     const k = s.life / s.maxLife;
     s.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) scale(${(0.85 + 0.3 * k).toFixed(2)})`;
     s.el.style.opacity = String(Math.min(1, k * 1.6));
@@ -212,9 +278,6 @@ function readMoveVector(): [number, number] {
 }
 
 const root = createRoot(document.getElementById("root")!);
-const portraits = db.species.map((_, i) => spirit(i).toDataURL());
-const title = (m: TeamView) => (m.shiny ? "✦ " : "") + t(db.species[m.id].name);
-
 const formatTime = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
   return (
@@ -222,6 +285,26 @@ const formatTime = (sec: number) => {
     ":" +
     String(s % 60).padStart(2, "0")
   );
+};
+
+const totalEggs = (m: MetaSnapshot) => m.eggs.reduce((a, b) => a + b, 0);
+const evoCost = (evo: number): [number, number] | null =>
+  evo === 0 ? [2, 60] : evo === 1 ? [4, 150] : null;
+const upgradeCost = (id: number, lv: number) =>
+  db.meta_upgrades[id].base_cost + db.meta_upgrades[id].cost_step * lv;
+
+const hasSanctuaryAlert = (m: MetaSnapshot) => {
+  if (totalEggs(m) > 0) return true;
+  if (
+    db.meta_upgrades.some(
+      (u) => m.upgrades[u.id] < u.max_lv && m.shards >= upgradeCost(u.id, m.upgrades[u.id]),
+    )
+  )
+    return true;
+  return m.roster.some((r) => {
+    const c = evoCost(r.evo);
+    return r.unlocked && c !== null && r.cores >= c[0] && m.shards >= c[1];
+  });
 };
 
 function render() {
@@ -273,6 +356,11 @@ function open(s: string) {
   render();
 }
 
+function openSanctuary(tab: "incubator" | "squad" | "upgrades" = "incubator") {
+  sanctTab = tab;
+  open("Sanctuary");
+}
+
 function back() {
   if (hud.status === "LevelUp") return;
   open(panel ? "" : "Menu");
@@ -302,6 +390,8 @@ function send(c: Command) {
   if (
     before.map !== hud.map ||
     before.team.length !== hud.team.length ||
+    before.meta.shards !== hud.meta.shards ||
+    before.eggs_hatched !== hud.eggs_hatched ||
     before.done !== hud.done ||
     before.won !== hud.won
   ) {
@@ -355,16 +445,14 @@ const view = world(
   document.querySelector("canvas")!,
   (dt) => {
     tickPopups(dt);
-    const paused =
-      panel !== "" ||
-      (hud.map === 2 && hud.status !== "Fighting");
+    const paused = panel !== "" || (hud.map === 2 && hud.status !== "Fighting");
     const [mx, my] = paused ? [0, 0] : readMoveVector();
     const dash = !paused && dashQueued;
     dashQueued = false;
 
     const beforeMap = hud.map;
     const beforeStatus = hud.status;
-    const beforeLen = hud.team.length;
+    const beforeEggs = hud.collected_eggs_total;
     const beforeWon = hud.won;
     const events = paused ? [] : core.tick(dt, mx, my, dash);
     const bufs = getBuffers();
@@ -387,7 +475,7 @@ const view = world(
       if (
         beforeMap !== hud.map ||
         beforeStatus !== hud.status ||
-        beforeLen !== hud.team.length ||
+        beforeEggs !== hud.collected_eggs_total ||
         beforeWon !== hud.won
       ) {
         save();
@@ -400,6 +488,7 @@ const view = world(
 quality = view.initial;
 
 const menuItems = [
+  ["Sanctuary", Sparkles],
   ["Party", Users],
   ["Field guide", BookOpen],
   ["Journal", Flag],
@@ -414,12 +503,13 @@ function toggleSound() {
 }
 
 function spiritCard(m: TeamView) {
+  const sp = db.species[m.id];
   return (
     <div className="card">
-      <img src={portraits[m.id]} alt={t(db.species[m.id].name)} />
+      <img src={portrait(m.id, m.evo)} alt={t(sp.evolutions[m.evo])} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <strong>{title(m)}</strong> · {t("Lv")} {m.level}{" "}
-        <small>{"★".repeat(m.stars)}</small>
+        <strong>{(m.shiny ? "✦ " : "") + t(sp.evolutions[m.evo])}</strong> ·{" "}
+        {t("Lv")} {m.level} <small>{"★".repeat(m.stars)}</small>
         <div className="bar">
           <div
             style={{
@@ -428,37 +518,267 @@ function spiritCard(m: TeamView) {
             }}
           />
         </div>
-        {m.hp} / {m.max} HP · {t(db.types[db.species[m.id].kind])}
+        {m.hp} / {m.max} HP · {t(db.types[sp.kind])} · {t(`Stage ${m.evo}`)}
       </div>
     </div>
   );
 }
 
+function SanctuaryContent() {
+  const meta = hud.meta;
+  const eggsSum = totalEggs(meta);
+  return (
+    <>
+      <div className="sanct-head">
+        <span className="pill shard-pill">
+          <Sparkles /> {meta.shards} {t("Shards")}
+        </span>
+        <span className="pill">
+          <Egg /> {eggsSum} {t("Eggs")}
+        </span>
+        <span className="pill">
+          <Crown /> {meta.best_wave}
+        </span>
+      </div>
+      <div className="tabs">
+        <button
+          className={sanctTab === "incubator" ? "active" : ""}
+          onClick={() => {
+            sanctTab = "incubator";
+            render();
+          }}
+        >
+          <Egg /> {t("Incubator")} {eggsSum > 0 ? `(${eggsSum})` : ""}
+        </button>
+        <button
+          className={sanctTab === "squad" ? "active" : ""}
+          onClick={() => {
+            sanctTab = "squad";
+            render();
+          }}
+        >
+          <Users /> {t("Squad & Evolution")}
+        </button>
+        <button
+          className={sanctTab === "upgrades" ? "active" : ""}
+          onClick={() => {
+            sanctTab = "upgrades";
+            render();
+          }}
+        >
+          <Swords /> {t("Permanent Upgrades")}
+        </button>
+      </div>
+
+      {sanctTab === "incubator" && (
+        <div className="sanct-body">
+          <p className="muted">
+            {t(
+              "Eggs collected in wild battles hatch here to unlock new spirits, stars, and evolution cores.",
+            )}
+          </p>
+          {eggsSum > 0 ? (
+            <>
+              <div className="row">
+                <button
+                  className="active"
+                  onClick={() => send("HatchAllEggs")}
+                >
+                  <Sparkles /> {t("Hatch All")} ({eggsSum})
+                </button>
+              </div>
+              <div className="egg-list">
+                {db.species.map((sp, i) => {
+                  const cnt = meta.eggs[i] || 0;
+                  if (!cnt) return null;
+                  const unlocked = meta.roster[i].unlocked;
+                  return (
+                    <div className="egg-row" key={i}>
+                      <img src={eggIcons[i]} alt={t(sp.name)} />
+                      <div className="egg-info">
+                        <strong style={{ color: sp.color }}>
+                          {t(sp.name)} ×{cnt}
+                        </strong>
+                        <small>
+                          {unlocked
+                            ? `+1 ${t("Cores")} · +15 ${t("Shards")}`
+                            : t("NEW")}
+                        </small>
+                      </div>
+                      <button onClick={() => send({ HatchEgg: i })}>
+                        {t("Hatch")}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <p className="empty-hint">
+              {t("No eggs stored yet. Collect eggs dropped in Breeze Trail!")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {sanctTab === "squad" && (
+        <div className="sanct-body">
+          <p className="muted">
+            {t("Squad")}: <strong>{meta.squad.length}</strong> / {meta.max_squad}
+          </p>
+          <div className="roster-grid">
+            {db.species.map((sp, i) => {
+              const rec = meta.roster[i];
+              const inSquad = meta.squad.includes(i);
+              const isLead = meta.squad[0] === i;
+              const cost = evoCost(rec.evo);
+              const canEvo =
+                rec.unlocked &&
+                cost !== null &&
+                rec.cores >= cost[0] &&
+                meta.shards >= cost[1];
+              return (
+                <div
+                  key={i}
+                  className={
+                    "roster-card" +
+                    (rec.unlocked ? "" : " locked") +
+                    (inSquad ? " deployed" : "")
+                  }
+                  style={{ "--element": sp.color } as React.CSSProperties}
+                >
+                  <div className="roster-top">
+                    <img
+                      src={portrait(i, rec.evo)}
+                      alt={rec.unlocked ? t(sp.evolutions[rec.evo]) : "???"}
+                    />
+                    <div>
+                      <strong style={{ color: rec.unlocked ? sp.color : "#89a" }}>
+                        {rec.unlocked ? t(sp.evolutions[rec.evo]) : t("Locked · Collect egg")}
+                      </strong>
+                      <div className="roster-meta">
+                        <span>{t(db.types[sp.kind])}</span>
+                        {rec.unlocked && (
+                          <>
+                            <span>{t(`Stage ${rec.evo}`)}</span>
+                            <span>{"★".repeat(rec.stars)}</span>
+                          </>
+                        )}
+                      </div>
+                      {rec.unlocked && (
+                        <small className="trait-line">
+                          {t(sp.trait)} · {t("Cores")}: {rec.cores}
+                        </small>
+                      )}
+                    </div>
+                  </div>
+                  {rec.unlocked && (
+                    <div className="roster-actions">
+                      <button
+                        disabled={hud.map === 2 || isLead}
+                        onClick={() => send({ SetLead: i })}
+                      >
+                        {t(isLead ? "Lead" : "Set Lead")}
+                      </button>
+                      <button
+                        disabled={
+                          hud.map === 2 ||
+                          (inSquad && meta.squad.length <= 1) ||
+                          (!inSquad && meta.squad.length >= meta.max_squad)
+                        }
+                        onClick={() => send({ ToggleSquad: i })}
+                      >
+                        {t(inSquad ? "Bench" : "Deploy")}
+                      </button>
+                      <button
+                        className={canEvo ? "active" : ""}
+                        disabled={!canEvo}
+                        onClick={() => send({ EvolveSpirit: i })}
+                      >
+                        {cost
+                          ? `${t("Evolve")} (${cost[0]}/${cost[1]})`
+                          : t("Max Evo")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {sanctTab === "upgrades" && (
+        <div className="sanct-body">
+          <div className="upgrade-list">
+            {db.meta_upgrades.map((u) => {
+              const lv = meta.upgrades[u.id] || 0;
+              const maxed = lv >= u.max_lv;
+              const cost = upgradeCost(u.id, lv);
+              return (
+                <div className="upgrade-row" key={u.id}>
+                  <div className="up-icon">{passiveIcon(u.stat)}</div>
+                  <div className="up-info">
+                    <strong>
+                      {t(u.name)}{" "}
+                      <small>
+                        {lv}/{u.max_lv}
+                      </small>
+                    </strong>
+                    <small>{t(u.desc)}</small>
+                  </div>
+                  <button
+                    className={!maxed && meta.shards >= cost ? "active" : ""}
+                    disabled={maxed || meta.shards < cost}
+                    onClick={() => send({ BuyMeta: u.id })}
+                  >
+                    {maxed ? t("Maxed") : `${cost} ✦`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="row" style={{ marginTop: 12 }}>
+            <button
+              disabled={meta.upgrades.every((x) => x === 0)}
+              onClick={() => send("RefundMeta")}
+            >
+              <RotateCcw /> {t("Refund All")}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function panelContent() {
+  if (panel === "Sanctuary") return <SanctuaryContent />;
   if (panel === "Menu") {
     return (
-      <>
-        <div className="grid">
-          {hud.map === 2 && (
-            <button onClick={() => open("")}>
-              <Play />
-              {t("Resume")}
-            </button>
-          )}
-          {hud.map === 2 && (
-            <button onClick={() => send("ReturnVillage")}>
-              <Home />
-              {t("Return to Village")}
-            </button>
-          )}
-          {menuItems.map(([s, I]) => (
-            <button key={s} onClick={() => open(s)}>
-              <I />
-              {t(s)}
-            </button>
-          ))}
-        </div>
-      </>
+      <div className="grid">
+        {hud.map === 2 && (
+          <button onClick={() => open("")}>
+            <Play />
+            {t("Resume")}
+          </button>
+        )}
+        {hud.map === 2 && (
+          <button onClick={() => send("ReturnVillage")}>
+            <Home />
+            {t("Return to Village")}
+          </button>
+        )}
+        {menuItems.map(([s, I]) => (
+          <button
+            key={s}
+            onClick={() => (s === "Sanctuary" ? openSanctuary("incubator") : open(s))}
+          >
+            <I />
+            {t(s)}
+          </button>
+        ))}
+      </div>
     );
   }
   if (panel === "Journal") {
@@ -555,7 +875,7 @@ function panelContent() {
         <p id="stats">{t(view.stats())}</p>
         <p>
           {t(
-            "Move with WASD, arrows or joystick. Space to dash. 1–6 or Q to switch spirits. Esc opens the menu.",
+            "Move with WASD, arrows or joystick. Space to dash. E/R for Resonance Burst. 1–6 or Q to switch spirits. Esc opens the menu.",
           )}
         </p>
       </>
@@ -584,14 +904,14 @@ function panelContent() {
     );
   }
   const choose = panel.startsWith("Choose");
-  return db.species.slice(0, choose ? 3 : 6).map((s, i) => (
+  return db.species.slice(0, choose ? 3 : 8).map((s, i) => (
     <button
       className="wide"
       key={i}
       disabled={!choose}
       onClick={() => send({ Choose: i })}
     >
-      <img src={portraits[i]} alt={t(s.name)} />
+      <img src={portrait(i, hud.meta.roster[i]?.evo || 0)} alt={t(s.name)} />
       <div>
         <strong style={{ color: s.color }}>
           {choose || hud.seen[i] ? t(s.name) : "???"}
@@ -654,6 +974,7 @@ function Joystick() {
 
 function WildHud() {
   const xpPct = Math.min(100, (100 * hud.run_xp) / Math.max(1, hud.xp_next));
+  const ultReady = hud.resonance >= 100;
   return (
     <>
       <div className="survivor-top">
@@ -675,19 +996,30 @@ function WildHud() {
             {t("Kills")} {hud.kills}
           </span>
           <span className="pill">
-            <Egg /> {hud.eggs_hatched}
+            <Egg /> +{hud.collected_eggs_total}
           </span>
+          <span className="pill shard-pill">
+            <Sparkles /> +{hud.earned_shards}
+          </span>
+          {hud.shield_hp > 0.5 && (
+            <span className="pill shield-pill">
+              <Shield /> {Math.round(hud.shield_hp)}
+            </span>
+          )}
         </div>
         {hud.boss && (
-          <div className="boss-bar">
+          <div className={"boss-bar" + (hud.boss.enraged ? " enraged" : "")}>
             <strong>
               {t("Boss")} · {t(db.species[hud.boss.species].name)}
+              {hud.boss.enraged ? ` · ${t("Enraged")}` : ""}
             </strong>
             <div className="bar">
               <div
                 style={{
                   width: (100 * hud.boss.hp) / Math.max(1, hud.boss.max_hp) + "%",
-                  background: "linear-gradient(90deg, #ff3b6b, #ffae52)",
+                  background: hud.boss.enraged
+                    ? "linear-gradient(90deg, #ff1e56, #ff9933)"
+                    : "linear-gradient(90deg, #ff3b6b, #ffae52)",
                 }}
               />
             </div>
@@ -696,7 +1028,11 @@ function WildHud() {
       </div>
 
       <nav>
-        <button aria-label={t("Return to Village")} title={t("Return to Village")} onClick={() => send("ReturnVillage")}>
+        <button
+          aria-label={t("Return to Village")}
+          title={t("Return to Village")}
+          onClick={() => send("ReturnVillage")}
+        >
           <Home />
         </button>
         <button aria-label={t("Sound")} onClick={toggleSound}>
@@ -719,17 +1055,18 @@ function WildHud() {
               className={
                 "spirit-slot" +
                 (isAct ? " current" : "") +
+                (isAct && (hud.haste_active || hud.tag_active) ? " buffed" : "") +
                 (m.hp <= 0 ? " fainted" : "") +
                 (healing ? " healing" : "")
               }
               style={{ "--element": palette[db.species[m.id].kind] } as React.CSSProperties}
               disabled={m.hp <= 0}
               onClick={() => send({ Switch: i })}
-              title={`${t(db.species[m.id].name)} [${i + 1}]`}
+              title={`${t(db.species[m.id].evolutions[m.evo])} [${i + 1}]`}
             >
               <span className="slot-key">{i + 1}</span>
               <span className="slot-stars">{"★".repeat(m.stars)}</span>
-              <img src={portraits[m.id]} alt={t(db.species[m.id].name)} />
+              <img src={portrait(m.id, m.evo)} alt={t(db.species[m.id].name)} />
               <div className="mini-bar">
                 <div
                   style={{
@@ -743,7 +1080,7 @@ function WildHud() {
         })}
       </div>
 
-      {/* Skills + Dash Dock */}
+      {/* Skills + Dash + Resonance Ultimate Dock */}
       <div className="skill-dock">
         <div className="skill-row">
           {Array.from({ length: 4 }, (_, i) => {
@@ -755,19 +1092,24 @@ function WildHud() {
                 </div>
               );
             const def = db.active_skills[slot.id];
+            const evolved = slot.level >= 6;
             return (
               <div
-                className="skill-slot active-skill"
+                className={"skill-slot active-skill" + (evolved ? " evolved" : "")}
                 style={{ "--element": palette[def.kind] } as React.CSSProperties}
                 key={"a" + i}
-                title={`${t(def.name)} Lv.${slot.level}: ${t(def.desc)}`}
+                title={
+                  evolved
+                    ? `★ ${t(def.evolved_name)}: ${t(def.evolved_desc)}`
+                    : `${t(def.name)} Lv.${slot.level}: ${t(def.desc)}`
+                }
               >
                 <div
                   className="cd-overlay"
                   style={{ height: Math.round(slot.cd_ratio * 100) + "%" }}
                 />
                 {elemIcon(def.kind)}
-                <small>Lv.{slot.level}</small>
+                <small>{evolved ? "★MAX" : `Lv.${slot.level}`}</small>
               </div>
             );
           })}
@@ -794,22 +1136,49 @@ function WildHud() {
             );
           })}
         </div>
-        <button
-          className={"dash-btn" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
-          onClick={() => (dashQueued = true)}
-        >
-          <div
-            className="cd-overlay"
-            style={{ height: Math.round(hud.dash_cd_ratio * 100) + "%" }}
-          />
-          <Wind />
-          <span>{t("Dash")}</span>
-          <kbd>Space</kbd>
-        </button>
+        <div className="action-row">
+          <button
+            className={"ult-btn" + (ultReady ? " ready" : "")}
+            disabled={!ultReady}
+            onClick={() => send("Ultimate")}
+          >
+            <div
+              className="cd-overlay"
+              style={{ height: Math.round((1 - hud.resonance / 100) * 100) + "%" }}
+            />
+            <Sparkles />
+            <span>
+              {t("Resonance Burst")} {Math.floor(hud.resonance)}%
+            </span>
+            <kbd>E</kbd>
+          </button>
+          <button
+            className={"dash-btn" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
+            onClick={() => (dashQueued = true)}
+          >
+            <div
+              className="cd-overlay"
+              style={{ height: Math.round(hud.dash_cd_ratio * 100) + "%" }}
+            />
+            <Wind />
+            <span>{t("Dash")}</span>
+            <kbd>Space</kbd>
+          </button>
+        </div>
       </div>
 
       {/* Mobile controls */}
       <Joystick />
+      <button
+        className={"action wild-ult" + (ultReady ? " ready" : "")}
+        disabled={!ultReady}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          send("Ultimate");
+        }}
+      >
+        <Sparkles />
+      </button>
       <button
         className="action wild-dash"
         onPointerDown={(e) => {
@@ -828,6 +1197,14 @@ function WildHud() {
               <span>
                 <Sparkles /> {t("Level Up! Choose a Skill")} · Lv.{hud.run_level}
               </span>
+              {hud.rerolls_left > 0 && (
+                <button
+                  className="reroll-btn"
+                  onClick={() => send("RerollUpgrade")}
+                >
+                  <RefreshCw /> {t("Reroll")} ({hud.rerolls_left})
+                </button>
+              )}
             </h2>
             <div className="draft-grid">
               {hud.level_choices.map((ch, idx) => {
@@ -846,6 +1223,26 @@ function WildHud() {
                     </button>
                   );
                 }
+                if (ch.kind === "EvolveActive") {
+                  const def = db.active_skills[ch.id];
+                  return (
+                    <button
+                      key={"evo" + ch.id}
+                      className="draft-card evolved"
+                      style={{ "--element": palette[def.kind] } as React.CSSProperties}
+                      onClick={() => send({ PickUpgrade: idx })}
+                    >
+                      <div className="draft-top">
+                        <span className="draft-badge">★ {t("EVOLVE")}</span>
+                        <span className="draft-lv">Lv.5 → ★MAX</span>
+                      </div>
+                      <div className="draft-icon">{elemIcon(def.kind)}</div>
+                      <strong>{t(def.evolved_name)}</strong>
+                      <p>{t(def.evolved_desc)}</p>
+                      <kbd>{idx + 1}</kbd>
+                    </button>
+                  );
+                }
                 const isAct = ch.kind === "Active";
                 const def = isAct
                   ? db.active_skills[ch.id]
@@ -853,6 +1250,9 @@ function WildHud() {
                 const tint = isAct
                   ? palette[db.active_skills[ch.id].kind]
                   : "#ffda86";
+                const pairPassive = isAct
+                  ? db.passive_skills[db.active_skills[ch.id].pair_passive]
+                  : null;
                 return (
                   <button
                     key={ch.kind + ch.id}
@@ -877,6 +1277,11 @@ function WildHud() {
                     </div>
                     <strong>{t(def.name)}</strong>
                     <p>{t(def.desc)}</p>
+                    {pairPassive && (
+                      <small className="pair-hint">
+                        {t("Pair:")} {t(pairPassive.name)}
+                      </small>
+                    )}
                     <kbd>{idx + 1}</kbd>
                   </button>
                 );
@@ -911,8 +1316,16 @@ function WildHud() {
                 <strong>{hud.kills}</strong>
               </div>
               <div>
+                <small>{t("Shards")}</small>
+                <strong>+{hud.earned_shards}</strong>
+              </div>
+              <div>
                 <small>{t("Eggs")}</small>
-                <strong>{hud.eggs_hatched}</strong>
+                <strong>+{hud.collected_eggs_total}</strong>
+              </div>
+              <div>
+                <small>{t("Graze!")}</small>
+                <strong>{hud.graze_count}</strong>
               </div>
             </div>
             <div className="row">
@@ -924,6 +1337,12 @@ function WildHud() {
                   <Play /> {t("Continue Endless")}
                 </button>
               )}
+              <button
+                className="active"
+                onClick={() => openSanctuary("incubator")}
+              >
+                <Sparkles /> {t("Sanctuary")}
+              </button>
               <button onClick={() => send("RestartRun")}>
                 <RotateCcw /> {t("Retry Wild")}
               </button>
@@ -941,6 +1360,9 @@ function WildHud() {
 function App() {
   const hour = Math.floor(hud.minutes / 60);
   const inWild = hud.map === 2;
+  const eggTotal = totalEggs(hud.meta);
+  const sanctAlert = hasSanctuaryAlert(hud.meta);
+
   return (
     <>
       {inWild ? (
@@ -960,18 +1382,39 @@ function App() {
               {String(hour).padStart(2, "0")}:
               {String(hud.minutes % 60).padStart(2, "0")}
             </div>
+            {hud.team.length > 0 && (
+              <div className="hub-currencies">
+                <button
+                  className="pill shard-pill"
+                  onClick={() => openSanctuary("upgrades")}
+                >
+                  <Sparkles /> {hud.meta.shards}
+                </button>
+                <button
+                  className="pill"
+                  onClick={() => openSanctuary("incubator")}
+                >
+                  <Egg /> {eggTotal}
+                </button>
+              </div>
+            )}
           </header>
           <nav>
-            {menuItems.slice(0, 2).map(([s, I]) => (
-              <button
-                title={t(s)}
-                aria-label={t(s)}
-                key={s}
-                onClick={() => open(s)}
-              >
-                <I />
-              </button>
-            ))}
+            <button
+              title={t("Sanctuary")}
+              aria-label={t("Sanctuary")}
+              className={sanctAlert ? "has-badge" : ""}
+              onClick={() => openSanctuary("incubator")}
+            >
+              <Sparkles />
+            </button>
+            <button
+              title={t("Field guide")}
+              aria-label={t("Field guide")}
+              onClick={() => open("Field guide")}
+            >
+              <BookOpen />
+            </button>
             <button aria-label={t("Sound")} onClick={toggleSound}>
               {sound ? <Volume2 /> : <VolumeX />}
             </button>
@@ -991,13 +1434,36 @@ function App() {
                 </div>
               </button>
               {hud.team.length > 0 && (
-                <button
-                  className="wild-cta"
-                  onClick={() => send("EnterWild")}
-                >
-                  <Swords />
-                  {t("Enter Wild Battle")}
-                </button>
+                <>
+                  <button
+                    className={"sanct-cta" + (sanctAlert ? " has-badge" : "")}
+                    onClick={() => openSanctuary(eggTotal > 0 ? "incubator" : "squad")}
+                  >
+                    <Egg />
+                    {t("Sanctuary")}
+                    {eggTotal > 0 ? ` (${eggTotal})` : ""}
+                  </button>
+                  <div className="threat-picker">
+                    {db.threat_tiers.map((tier) => (
+                      <button
+                        key={tier.id}
+                        disabled={tier.id > hud.meta.threat_unlocked}
+                        className={hud.meta.selected_threat === tier.id ? "active" : ""}
+                        title={t(tier.name) + " · " + t(tier.desc)}
+                        onClick={() => send({ SetThreat: tier.id })}
+                      >
+                        {["I", "II", "III"][tier.id]}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="wild-cta"
+                    onClick={() => send("EnterWild")}
+                  >
+                    <Swords />
+                    {t("Enter Wild Battle")}
+                  </button>
+                </>
               )}
             </div>
             <div className="keys">
@@ -1023,9 +1489,12 @@ function App() {
 
       {panel && (
         <div className="shade" onClick={back}>
-          <section onClick={(e) => e.stopPropagation()}>
+          <section
+            className={panel === "Sanctuary" ? "sanctuary-modal" : ""}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h2>
-              {t(panel)}
+              <span>{t(panel)}</span>
               <button aria-label={t("Close")} onClick={back}>
                 <X />
               </button>
@@ -1053,13 +1522,21 @@ window.addEventListener("keydown", (e) => {
     back();
     return;
   }
-  if (hud.status === "LevelUp" && ["1", "2", "3"].includes(k)) {
-    send({ PickUpgrade: Number(k) - 1 });
+  if (hud.status === "LevelUp") {
+    if (["1", "2", "3"].includes(k)) {
+      send({ PickUpgrade: Number(k) - 1 });
+    } else if (k === "r") {
+      send("RerollUpgrade");
+    }
     return;
   }
   if (hud.map === 2 && !panel && hud.status === "Fighting") {
     if (k === " " || k === "shift") {
       dashQueued = true;
+      return;
+    }
+    if (k === "e" || k === "r") {
+      send("Ultimate");
       return;
     }
     if (k === "q" || k === "tab") {
@@ -1095,7 +1572,6 @@ window.addEventListener("blur", () => {
   joyPointer = null;
 });
 
-// Gamepad face buttons polling
 let padBtns = "";
 setInterval(() => {
   if (document.hidden) return;
@@ -1107,7 +1583,9 @@ setInterval(() => {
       ? "b"
       : pad.buttons[4]?.pressed || pad.buttons[5]?.pressed
         ? "q"
-        : "";
+        : pad.buttons[3]?.pressed
+          ? "y"
+          : "";
   if (cur !== padBtns) {
     padBtns = cur;
     if (cur === "a") {
@@ -1120,6 +1598,8 @@ setInterval(() => {
       back();
     } else if (cur === "q" && hud.map === 2 && !panel) {
       send("CycleSpirit");
+    } else if (cur === "y" && hud.map === 2 && !panel) {
+      send("Ultimate");
     }
   }
 }, 40);

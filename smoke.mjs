@@ -31,9 +31,6 @@ try {
 
   // 1. Hub village renders in Simplified Chinese
   await p.getByText("初光村").waitFor();
-  console.log("Village loaded");
-  await p.waitForTimeout(400);
-  await shot("village");
 
   // 2. Walk north into Ember Lab and pick starter
   await p.keyboard.down("w");
@@ -42,47 +39,53 @@ try {
   await p.keyboard.up("w");
   await p.keyboard.press("e");
   await p.getByText("炭绒狐").waitFor();
-  await shot("starter");
   await tap("炭绒狐");
 
-  // 3. Enter wild survivor arena (Breeze Trail) via CTA button
+  // 3. Open Sanctuary modal and inspect all 3 tabs (Incubator / Squad & Evolution / Permanent Upgrades)
+  await p.locator(".sanct-cta").waitFor();
+  await p.locator(".sanct-cta").click();
+  await p.locator(".sanctuary-modal").waitFor();
+  await tap("编队与进化");
+  await p.locator(".roster-grid .roster-card").first().waitFor();
+  await shot("sanctuary");
+  await tap("永久强化");
+  await p.locator(".upgrade-list .upgrade-row").first().waitFor();
+  await p.keyboard.press("Escape");
+
+  // 4. Enter wild survivor arena (Breeze Trail)
   await p.getByText("进入野外战斗").waitFor();
   await tap("进入野外战斗");
   await p.locator(".survivor-top").waitFor();
+  await p.locator(".ult-btn").waitFor();
   await p.locator(".spirit-dock .spirit-slot").first().waitFor();
   await p.locator(".skill-dock .skill-slot.active-skill").first().waitFor();
-  console.log("Wild survivor HUD loaded");
 
-  // 4. Kite smoothly with continuous movement + dash while auto-attack runs
+  // 5. Kite smoothly with continuous movement + dash
   await p.keyboard.down("d");
   await p.waitForTimeout(1200);
   await p.keyboard.press(" ");
   await p.waitForTimeout(700);
   await p.keyboard.up("d");
   await p.keyboard.down("w");
-  await p.waitForTimeout(900);
+  await p.waitForTimeout(800);
   await p.keyboard.up("w");
-  await p.keyboard.down("a");
-  await p.waitForTimeout(900);
-  await p.keyboard.up("a");
   await shot("wild");
   console.log("Run HUD:", await p.locator(".survivor-top").innerText());
 
-  // 5. Verify offline PWA reload restores cleanly
+  // 6. Verify offline PWA reload restores cleanly
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.context().setOffline(true);
   await p.reload();
   await p.locator(".survivor-top, h1").first().waitFor();
   assert.equal(await p.locator(".survivor-top").count(), 1);
-  console.log("Offline reload restored survivor run");
 
-  // 6. Verify mobile viewport renders cleanly without crash
+  // 7. Mobile viewport check
   await p.setViewportSize({ width: 390, height: 760 });
   await p.waitForTimeout(450);
   await shot("phone");
   await p.setViewportSize({ width: 960, height: 540 });
 
-  // 7. Pause -> Settings -> Switch to English -> Reload -> Confirm English
+  // 8. Pause -> Settings -> English -> Reload
   await p.keyboard.press("Escape");
   await tap("设置");
   await tap("English");
@@ -92,7 +95,7 @@ try {
   await p.getByText(/Wave/).waitFor();
 
   assert.deepEqual(errors, []);
-  console.log("Real-time survivor smoke test passed with 0 errors");
+  console.log("Deep survivor + Sanctuary meta smoke test passed with 0 errors");
 } finally {
   await b.close();
 }

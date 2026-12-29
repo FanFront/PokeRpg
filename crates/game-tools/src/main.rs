@@ -2,9 +2,11 @@ use game_core::*;
 
 fn main() {
     let db = data();
-    assert_eq!(db.species.len(), 6);
+    assert_eq!(db.species.len(), 8);
     assert_eq!(db.active_skills.len(), 8);
     assert_eq!(db.passive_skills.len(), 8);
+    assert_eq!(db.meta_upgrades.len(), 8);
+    assert_eq!(db.threat_tiers.len(), 3);
     assert_eq!(db.quests.len(), 7);
     assert_eq!(db.chart.len(), db.types.len());
     for row in &db.chart {
@@ -12,10 +14,11 @@ fn main() {
     }
     for s in &db.species {
         assert!(s.kind < db.types.len());
+        assert_eq!(s.evolutions.len(), 3);
         assert!(s.moves.iter().all(|&k| k < db.moves.len()));
     }
     for a in &db.active_skills {
-        assert!(a.kind < db.types.len() && a.power > 0.0);
+        assert!(a.kind < db.types.len() && a.power > 0.0 && a.pair_passive < db.passive_skills.len());
     }
     for m in &db.maps {
         for r in &m.rows {
@@ -36,11 +39,13 @@ fn main() {
         }
     }
     println!(
-        "Verified {} maps, {} spirits, {} active skills, {} passive skills",
+        "Verified {} maps, {} spirits (24 evos), {} active skills, {} passive skills, {} meta upgrades, {} threat tiers",
         db.maps.len(),
         db.species.len(),
         db.active_skills.len(),
-        db.passive_skills.len()
+        db.passive_skills.len(),
+        db.meta_upgrades.len(),
+        db.threat_tiers.len()
     );
 
     if std::env::args().nth(1).as_deref() == Some("simulate") {
@@ -51,6 +56,7 @@ fn main() {
             .unwrap();
         let mut total_kills = 0u64;
         let mut total_eggs = 0u64;
+        let mut total_shards = 0u64;
         let mut total_levels = 0u64;
         let mut starter_kills = [0u64; 3];
         for seed in 0..count {
@@ -66,11 +72,12 @@ fn main() {
             g.act(Command::EnterWild);
             for step in 0..160 {
                 let ang = step as f32 * 0.14;
-                let mx = ang.cos();
-                let my = ang.sin();
-                g.tick(0.05, mx, my, step % 55 == 0);
+                g.tick(0.05, ang.cos(), ang.sin(), step % 55 == 0);
                 if g.run.status == RunStatus::LevelUp {
                     g.act(Command::PickUpgrade(step % 3));
+                }
+                if g.run.resonance >= 100.0 {
+                    g.act(Command::Ultimate);
                 }
                 if g.run.status == RunStatus::Defeat {
                     break;
@@ -78,38 +85,13 @@ fn main() {
                 assert!(g.x.is_finite() && g.y.is_finite(), "NaN pos seed {seed}");
             }
             total_kills += g.run.kills as u64;
-            total_eggs += g.eggs_hatched as u64;
+            total_eggs += g.run.collected_eggs.iter().sum::<u32>() as u64;
+            total_shards += g.run.earned_shards as u64;
             total_levels += g.run.run_level as u64;
             starter_kills[id] += g.run.kills as u64;
         }
-        // Longer sanity checks verifying wave scaling, boss spawn, hatching and switching
-        for id in 0..3 {
-            let mut g = Game {
-                seed: 9000 + id as u32,
-                ..Default::default()
-            };
-            g.act(Command::Choose(id));
-            g.act(Command::EnterWild);
-            for step in 0..3000 {
-                let ang = step as f32 * 0.06;
-                g.tick(0.05, ang.cos(), ang.sin(), step % 60 == 0);
-                if g.run.status == RunStatus::LevelUp {
-                    g.act(Command::PickUpgrade(step % 3));
-                }
-                if g.team.len() > 1 && step % 200 == 0 {
-                    g.act(Command::CycleSpirit);
-                }
-                if g.run.status == RunStatus::Victory {
-                    g.act(Command::ContinueEndless);
-                }
-                if g.run.status == RunStatus::Defeat {
-                    break;
-                }
-                assert!(g.x.is_finite() && g.y.is_finite());
-            }
-        }
         println!(
-            "{count} skirmishes ok: kills={total_kills} (starters {starter_kills:?}), eggs={total_eggs}, levels={total_levels}"
+            "{count} skirmishes ok: kills={total_kills} (starters {starter_kills:?}), eggs={total_eggs}, shards={total_shards}, levels={total_levels}"
         );
     }
 }

@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 3,
+            schema_version: 4,
             checksum: checksum(&payload),
             payload,
         })
@@ -33,7 +33,7 @@ impl Game {
             return None;
         }
         match env.schema_version {
-            1 | 2 => {
+            1 | 2 | 3 => {
                 let obj = v.as_object_mut()?;
                 obj.entry("active").or_insert(0.into());
                 obj.entry("best_time").or_insert(0.0.into());
@@ -45,15 +45,43 @@ impl Game {
                         obj.insert("y".into(), 12.0.into());
                     }
                 }
+                // Pad seen from 6 -> 8
+                if let Some(seen) = obj.get_mut("seen").and_then(|s| s.as_array_mut()) {
+                    while seen.len() < 8 {
+                        seen.push(0.into());
+                    }
+                }
+                // Initialize meta from existing team
+                let mut meta = MetaState::default();
+                let won = obj.get("won").and_then(|x| x.as_bool()).unwrap_or(false);
+                if won {
+                    meta.shards = 80;
+                    meta.total_shards_earned = 80;
+                    meta.threat_unlocked = 1;
+                }
                 if let Some(team) = obj.get_mut("team").and_then(|v| v.as_array_mut()) {
                     for mon in team {
                         if let Some(mo) = mon.as_object_mut() {
                             mo.entry("stars").or_insert(1.into());
+                            mo.entry("evo").or_insert(0.into());
+                            let id = mo.get("id").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+                            let stars = mo.get("stars").and_then(|x| x.as_u64()).unwrap_or(1) as u8;
+                            if id < 8 {
+                                meta.roster[id].unlocked = true;
+                                meta.roster[id].stars = stars.clamp(1, 5);
+                                if !meta.squad.contains(&id) && meta.squad.len() < 3 {
+                                    meta.squad.push(id);
+                                }
+                            }
                         }
                     }
                 }
+                obj.entry("meta")
+                    .or_insert_with(|| serde_json::to_value(&meta).unwrap());
+                // Clear legacy run state incompatible with v4 fields
+                obj.remove("run");
             }
-            3 => (),
+            4 => (),
             _ => return None,
         }
         let g: Game = serde_json::from_value(v).ok()?;
@@ -72,14 +100,32 @@ impl Game {
             || g.serial > 100_000_000
             || (g.map == 2 && g.team.is_empty())
             || (!g.team.is_empty() && g.active >= g.team.len())
+            || g.meta.threat_unlocked >= db.threat_tiers.len() as u8
+            || g.meta.selected_threat > g.meta.threat_unlocked
         {
             return None;
+        }
+        for (i, r) in g.meta.roster.iter().enumerate() {
+            if i >= db.species.len() || r.evo > 2 || !(1..=5).contains(&r.stars) {
+                return None;
+            }
+        }
+        for (i, &lv) in g.meta.upgrades.iter().enumerate() {
+            if lv > db.meta_upgrades.get(i)?.max_lv {
+                return None;
+            }
+        }
+        for &sp in &g.meta.squad {
+            if sp >= db.species.len() || !g.meta.roster[sp].unlocked {
+                return None;
+            }
         }
         for m in &g.team {
             if m.id >= db.species.len()
                 || !(1..=99).contains(&m.level)
                 || !(1..=5).contains(&m.stars)
-                || m.max != Mon::expected_max(m.id, m.level, m.stars)
+                || m.evo > 2
+                || m.max != Mon::expected_max(m.id, m.level, m.stars, m.evo)
                 || !(0..=m.max).contains(&m.hp)
                 || !(0..=1_000_000).contains(&m.xp)
             {
@@ -87,7 +133,7 @@ impl Game {
             }
         }
         for s in &g.run.active_skills {
-            if s.id >= db.active_skills.len() || !(1..=5).contains(&s.level) {
+            if s.id >= db.active_skills.len() || !(1..=6).contains(&s.level) {
                 return None;
             }
         }
@@ -101,8 +147,7 @@ impl Game {
 }
 
 #[test]
-fn migrate_v1_and_v2() {
-    let g = Game::default();
+fn migrate_v1_v2_v3() {
     let payload = serde_json::json!({
         "map": 0,
         "x": 9,
@@ -127,7 +172,7 @@ fn migrate_v1_and_v2() {
         "seen": [2, 0, 0, 0, 0, 0],
         "foe": null,
         "trainer": false,
-        "won": false,
+        "won": true,
         "done": false,
         "serial": 1
     })
@@ -140,6 +185,10 @@ fn migrate_v1_and_v2() {
     let loaded = Game::load(&serde_json::to_string(&e).unwrap()).unwrap();
     assert_eq!(loaded.team.len(), 1);
     assert_eq!(loaded.team[0].stars, 1);
-    assert_eq!(loaded.active, 0);
-    assert_eq!(loaded.map, g.map);
+    assert_eq!(loaded.team[0].evo, 0);
+    assert!(loaded.meta.roster[0].unlocked);
+    assert_eq!(loaded.meta.squad, vec![0]);
+    assert_eq!(loaded.meta.shards, 80);
+    assert_eq!(loaded.meta.threat_unlocked, 1);
+    assert_eq!(loaded.seen.len(), 8);
 }

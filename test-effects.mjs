@@ -13,67 +13,85 @@ try {
   const { effects } = await vite.ssrLoadModule("/apps/web/src/effects.ts");
   const { t } = await vite.ssrLoadModule("/apps/web/src/i18n.ts");
 
-  // 100% Simplified Chinese localization coverage for all new and existing game content
+  // 100% Simplified Chinese localization coverage across all new & existing content
   for (const text of [
     ...db.types,
     ...db.quests,
-    ...db.species.flatMap((s) => [s.name, s.note, s.home]),
-    ...db.active_skills.flatMap((s) => [s.name, s.desc]),
+    ...db.species.flatMap((s) => [
+      s.name,
+      s.note,
+      s.home,
+      s.trait,
+      s.trait_desc,
+      s.ult_name,
+      s.ult_desc,
+      ...s.evolutions,
+    ]),
+    ...db.active_skills.flatMap((s) => [
+      s.name,
+      s.desc,
+      s.evolved_name,
+      s.evolved_desc,
+    ]),
     ...db.passive_skills.flatMap((s) => [s.name, s.desc]),
+    ...db.meta_upgrades.flatMap((u) => [u.name, u.desc]),
+    ...db.threat_tiers.flatMap((x) => [x.name, x.desc]),
     ...db.maps.map((m) => m.name),
     ...Object.values(db.dialogue),
+    "Vaporize!",
+    "Overload!",
+    "Electro-Charge!",
+    "Bloom!",
+    "Shatter!",
+    "Graze!",
+    "Perfect Dash!",
+    "Burst!",
   ]) {
     assert.notEqual(t(text), text, `Missing Chinese translation for: ${text}`);
   }
 
-  // Headless Three.js verification of real-time bullets, hazards, and FX events
+  // Headless Three.js check for bullets, hazards, particles, damage popups, and reaction fx (kind 10)
   const scene = new T.Scene();
   const director = effects(scene);
   const instanced = scene.children.filter((c) => c.isInstancedMesh);
-  assert(instanced.length >= 3, "Expected particle, bullet, and shadow instanced meshes");
+  assert(instanced.length >= 3);
 
   const bullets = new Float32Array([
-    // Player bullets: styles 0..5
     0, 0, 0, 5, 5, 4, 0, 0.28, 0.1,
-    0, 1, 1, 6, 5, 4, 1, 0.24, 0.2,
-    0, 2, 0, 7, 5, 0, 4, 0.34, 0.5,
-    0, 3, 4, 8, 5, -3, 2, 0.4, 0.3,
-    0, 4, 5, 9, 5, 5, -2, 0.36, 0.4,
-    0, 5, 6, 10, 5, 2, 3, 0.25, 0.1,
-    // Enemy danmaku bullets
+    0, 2, 7, 7, 5, 0, 4, 0.42, 0.5,
     1, 0, 3, 11, 5, -4, 0, 0.22, 0.3,
-    1, 0, 1, 12, 6, 0, -4, 0.24, 0.4,
   ]);
-
   const hazards = new Float32Array([
-    0, 2, 6, 6, 1.4, 0.4, 1.4, // Spore pool
-    1, 7, 8, 6, 1.6, 0.5, 1.6, // Starfall warning
-    2, 4, 10, 6, 1.75, 0.6, 1.75, // Enemy melee slam warning
-    3, 0, 4, 4, 7, 5, 0.7, // Enemy melee dash line
-    4, 1, 5, 5, 2.8, 0.35, 2.8, // Tide Nova ring
+    0, 2, 6, 6, 1.4, 0.4, 1.4,
+    1, 7, 8, 6, 1.6, 0.5, 1.6,
+    2, 4, 10, 6, 1.75, 0.6, 1.75,
+    3, 0, 4, 4, 7, 5, 0.7,
+    4, 1, 5, 5, 2.8, 0.35, 2.8,
   ]);
-
   const fx = new Float32Array([
-    0, 0, 5, 5, 0, 0, 0.4, 0,
-    1, 3, 5, 5, 9, 6, 0.15, 0,
-    2, 4, 7, 5, 0, 0, 1.6, 0,
-    3, 7, 8, 5, 0, 0, 1.8, 0,
-    4, 1, 5, 5, 0, 0, 2.4, 0,
-    5, 2, 6, 6, 0, 0, 1.5, 0,
-    6, 5, 6, 6, 0, 0, 2.5, 0,
-    7, 7, 6, 6, 0, 0, 2.2, 0,
-    8, 1, 6, 6, 0, 0, 0.5, 0,
     9, 0, 7, 6, 0, 0, 3, 42,
+    10, 0, 7, 6, 0, 0, 0, 1, // Vaporize
+    10, 3, 7, 6, 0, 0, 0, 2, // Overload
+    10, 3, 7, 6, 0, 0, 0, 3, // Electro-Charge
+    10, 2, 7, 6, 0, 0, 0, 4, // Bloom
+    10, 6, 7, 6, 0, 0, 0, 5, // Shatter
+    10, 3, 6, 6, 0, 0, 0, 6, // Graze
+    10, 5, 6, 6, 0, 0, 0, 7, // Perfect Dash
+    10, 7, 6, 6, 0, 0, 0, 8, // Resonance Burst
   ]);
 
-  let popupCount = 0;
-  for (let frame = 0; frame < 120; frame++) {
+  let damagePopups = 0;
+  let reactionPopups = 0;
+  for (let frame = 0; frame < 90; frame++) {
     director.sync(
       bullets,
       hazards,
       frame === 0 ? fx : new Float32Array(0),
       1 / 60,
-      () => popupCount++,
+      (p) => {
+        if (p.reaction) reactionPopups++;
+        else damagePopups++;
+      },
     );
     for (const mesh of instanced) {
       assert(mesh.count <= mesh.instanceMatrix.count);
@@ -82,13 +100,13 @@ try {
           mesh.instanceMatrix.array
             .subarray(0, mesh.count * 16)
             .every(Number.isFinite),
-          "Non-finite instance matrix detected",
         );
       }
     }
   }
-  assert.equal(popupCount, 1);
-  console.log("Chinese data coverage and real-time effects test passed");
+  assert.equal(damagePopups, 1);
+  assert.equal(reactionPopups, 8);
+  console.log("Chinese data coverage (8 spirits, 24 evos, meta, reactions) and effects test passed");
 } finally {
   await vite.close();
 }

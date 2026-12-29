@@ -19,7 +19,12 @@
       "rate": 35,
       "color": "#ff8455",
       "home": "Ember Lab",
-      "note": "A fox that keeps a coal alight through winter."
+      "note": "A fox that keeps a coal alight through winter.",
+      "evolutions": ["Kindlet", "Pyrofox", "Solflare"],
+      "trait": "Ember Surge",
+      "trait_desc": "+10/15/20% burn and elemental reaction damage",
+      "ult_name": "Solar Rain",
+      "ult_desc": "12 radial fireballs and 5 blazing meteors scorch foes"
     },
     {
       "name": "Dewfin",
@@ -29,7 +34,12 @@
       "rate": 35,
       "color": "#52cbe6",
       "home": "Ember Lab",
-      "note": "Its fins catch even the faintest river song."
+      "note": "Its fins catch even the faintest river song.",
+      "evolutions": ["Dewfin", "Tidecrest", "Abyssia"],
+      "trait": "Tidal Flow",
+      "trait_desc": "Restores 1/1.5/2 HP/s and widens wet aura splash",
+      "ult_name": "Tsunami Pulse",
+      "ult_desc": "Bullet-clearing tidal wave restoring 25% active HP"
     },
     {
       "name": "Briar",
@@ -39,7 +49,12 @@
       "rate": 35,
       "color": "#91d452",
       "home": "Ember Lab",
-      "note": "Tiny shoots unfold when it feels safe."
+      "note": "Tiny shoots unfold when it feels safe.",
+      "evolutions": ["Briar", "Bloomkin", "Sylvanox"],
+      "trait": "Spore Leech",
+      "trait_desc": "Kills restore 1/1.5/2 HP and poison lasts longer",
+      "ult_name": "Verdant Bloom",
+      "ult_desc": "5 giant spore pools poison foes and heal squad 15%"
     },
     {
       "name": "Zipkit",
@@ -49,7 +64,12 @@
       "rate": 55,
       "color": "#ffd056",
       "home": "Breeze Trail · daylight",
-      "note": "Static gathers between its long ears."
+      "note": "Static gathers between its long ears.",
+      "evolutions": ["Zipkit", "Volthare", "Raijinx"],
+      "trait": "Static Step",
+      "trait_desc": "Grazing bullets zaps nearest foe with shock lightning",
+      "ult_name": "Thunder Prison",
+      "ult_desc": "Calls 10 forked lightning bolts across the arena"
     },
     {
       "name": "Craglet",
@@ -59,7 +79,12 @@
       "rate": 60,
       "color": "#df9670",
       "home": "Breeze Trail · all day",
-      "note": "It carries a piece of its mountain home."
+      "note": "It carries a piece of its mountain home.",
+      "evolutions": ["Craglet", "Basaltor", "Titanite"],
+      "trait": "Stone Aegis",
+      "trait_desc": "-10/15/20% damage taken and stronger knockback",
+      "ult_name": "Mountain Bastion",
+      "ult_desc": "16 seismic waves knock back foes and grant 25 shield"
     },
     {
       "name": "Mistral",
@@ -69,7 +94,42 @@
       "rate": 50,
       "color": "#bc9fff",
       "home": "Breeze Trail · night or clearing",
-      "note": "Follow its silver feathers to the ridge."
+      "note": "Follow its silver feathers to the ridge.",
+      "evolutions": ["Mistral", "Zephyra", "Tempestia"],
+      "trait": "Gale Crit",
+      "trait_desc": "+10/15/20% crit rate and faster movement speed",
+      "ult_name": "Tempest Domain",
+      "ult_desc": "12 high-crit piercing cyclone blades slice all around"
+    },
+    {
+      "name": "Frostel",
+      "kind": 6,
+      "stats": [25, 9, 10, 13, 11, 11],
+      "moves": [4, 18, 14, 19],
+      "rate": 45,
+      "color": "#7de0ff",
+      "home": "Breeze Trail · Frost waves",
+      "note": "Crystalline whiskers chime whenever snowfall nears.",
+      "evolutions": ["Frostel", "Glaciara", "Cryovale"],
+      "trait": "Permafrost",
+      "trait_desc": "Faster freeze stacks and +15/22/30% Shatter damage",
+      "ult_name": "Absolute Zero",
+      "ult_desc": "Freezes all nearby foes for 3s with heavy frost burst"
+    },
+    {
+      "name": "Luminel",
+      "kind": 7,
+      "stats": [24, 10, 9, 14, 11, 12],
+      "moves": [18, 16, 19, 19],
+      "rate": 40,
+      "color": "#ffe478",
+      "home": "Breeze Trail · Elites & Bosses",
+      "note": "Born where morning sunbeams gather on the ridge.",
+      "evolutions": ["Luminel", "Radiara", "Astralyn"],
+      "trait": "Solar Resonance",
+      "trait_desc": "+25/38/50% faster Resonance charge and +10% XP",
+      "ult_name": "Celestial Judgment",
+      "ult_desc": "10 radiant sky-beams strike clusters and restore 20% Resonance"
     }
   ],
   "moves": [
@@ -101,7 +161,10 @@
       "kind": 0,
       "cooldown": 0.0,
       "power": 16,
-      "desc": "Orbiting fireballs scorch and knock back nearby foes"
+      "desc": "Orbiting fireballs scorch and knock back nearby foes",
+      "pair_passive": 0,
+      "evolved_name": "Solar Corona",
+      "evolved_desc": "Blazing 8-orb ring hurling radial embers"
     },
     {
       "id": 1,
@@ -109,7 +172,10 @@
       "kind": 1,
       "cooldown": 3.4,
       "power": 20,
-      "desc": "Expanding tidal ring pushes foes and clears bullets at Lv.2+"
+      "desc": "Expanding tidal ring pushes foes and clears bullets at Lv.2+",
+      "pair_passive": 3,
+      "evolved_name": "Abyssal Tide",
+      "evolved_desc": "Twin bullet-clearing tsunami pulses that heal on cast"
     },
     {
       "id": 2,
@@ -117,7 +183,10 @@
       "kind": 2,
       "cooldown": 2.8,
       "power": 14,
-      "desc": "Lobs spore pods that burst into toxic slowing pools"
+      "desc": "Lobs spore pods that burst into toxic slowing pools",
+      "pair_passive": 4,
+      "evolved_name": "Venom Bloom",
+      "evolved_desc": "Giant vortex pools pulling foes in and triggering Bloom"
     },
     {
       "id": 3,
@@ -125,7 +194,10 @@
       "kind": 3,
       "cooldown": 2.3,
       "power": 24,
-      "desc": "Calls forked lightning onto nearby foes with shock slow"
+      "desc": "Calls forked lightning onto nearby foes with shock slow",
+      "pair_passive": 2,
+      "evolved_name": "Storm Judgment",
+      "evolved_desc": "Rapid cascading sky-lightning chain storms"
     },
     {
       "id": 4,
@@ -133,7 +205,10 @@
       "kind": 4,
       "cooldown": 3.5,
       "power": 22,
-      "desc": "Sends piercing ground fissures outward with heavy stun"
+      "desc": "Sends piercing ground fissures outward with heavy knockback",
+      "pair_passive": 7,
+      "evolved_name": "Tectonic Rupture",
+      "evolved_desc": "Dense 360° seismic waves shattering armor with shield"
     },
     {
       "id": 5,
@@ -141,7 +216,10 @@
       "kind": 5,
       "cooldown": 2.2,
       "power": 18,
-      "desc": "Hurls piercing wind blades that curve back to you"
+      "desc": "Hurls piercing wind blades that curve back to you",
+      "pair_passive": 1,
+      "evolved_name": "Skyrender Gale",
+      "evolved_desc": "Multi-blade piercing cyclone crescents"
     },
     {
       "id": 6,
@@ -149,7 +227,10 @@
       "kind": 6,
       "cooldown": 2.6,
       "power": 15,
-      "desc": "Fires a radial ring of chilling ice shards"
+      "desc": "Fires a radial ring of chilling ice shards",
+      "pair_passive": 5,
+      "evolved_name": "Blizzard Nova",
+      "evolved_desc": "Dense freezing ice barrage that freezes foes solid"
     },
     {
       "id": 7,
@@ -157,7 +238,10 @@
       "kind": 7,
       "cooldown": 3.1,
       "power": 28,
-      "desc": "Calls radiant meteors onto enemy clusters"
+      "desc": "Calls radiant meteors onto enemy clusters",
+      "pair_passive": 6,
+      "evolved_name": "Celestial Cataclysm",
+      "evolved_desc": "Critical radiant meteor showers with golden shockwaves"
     }
   ],
   "passive_skills": [
@@ -218,6 +302,117 @@
       "desc": "+5% egg drop rate, +7% defense, faster bench healing"
     }
   ],
+  "meta_upgrades": [
+    {
+      "id": 0,
+      "name": "Lumen Vitality",
+      "stat": "hp",
+      "max_lv": 5,
+      "base_cost": 30,
+      "cost_step": 35,
+      "value": 0.12,
+      "desc": "+12% Max HP per rank"
+    },
+    {
+      "id": 1,
+      "name": "Ember Mastery",
+      "stat": "atk",
+      "max_lv": 5,
+      "base_cost": 30,
+      "cost_step": 35,
+      "value": 0.12,
+      "desc": "+12% ATK and skill damage per rank"
+    },
+    {
+      "id": 2,
+      "name": "Windstride",
+      "stat": "spd",
+      "max_lv": 5,
+      "base_cost": 25,
+      "cost_step": 30,
+      "value": 0.06,
+      "desc": "+6% move speed and -6% dash cooldown per rank"
+    },
+    {
+      "id": 3,
+      "name": "Magnet Core",
+      "stat": "magnet",
+      "max_lv": 5,
+      "base_cost": 25,
+      "cost_step": 30,
+      "value": 0.18,
+      "desc": "+18% pickup range and +10% XP gain per rank"
+    },
+    {
+      "id": 4,
+      "name": "Fortune Compass",
+      "stat": "greed",
+      "max_lv": 5,
+      "base_cost": 35,
+      "cost_step": 40,
+      "value": 0.18,
+      "desc": "+18% Lumen Shards and +4% egg drop rate per rank"
+    },
+    {
+      "id": 5,
+      "name": "Squad Banner",
+      "stat": "squad",
+      "max_lv": 2,
+      "base_cost": 60,
+      "cost_step": 100,
+      "value": 1.0,
+      "desc": "+1 wild battle squad slot per rank (up to 5)"
+    },
+    {
+      "id": 6,
+      "name": "Fate Dice",
+      "stat": "reroll",
+      "max_lv": 3,
+      "base_cost": 40,
+      "cost_step": 50,
+      "value": 1.0,
+      "desc": "+1 level-up skill reroll per run per rank"
+    },
+    {
+      "id": 7,
+      "name": "Aegis Revival",
+      "stat": "revive",
+      "max_lv": 3,
+      "base_cost": 75,
+      "cost_step": 95,
+      "value": 1.0,
+      "desc": "Revive once per run with burst; +8% armor per rank"
+    }
+  ],
+  "threat_tiers": [
+    {
+      "id": 0,
+      "name": "Breeze Meadow",
+      "hp_mult": 1.0,
+      "spd_mult": 1.0,
+      "shard_mult": 1.0,
+      "egg_mult": 1.0,
+      "desc": "Standard wild threat · Learn patterns and gather eggs"
+    },
+    {
+      "id": 1,
+      "name": "Twilight Rift",
+      "hp_mult": 1.45,
+      "spd_mult": 1.12,
+      "shard_mult": 1.55,
+      "egg_mult": 1.4,
+      "desc": "Faster foes and denser danmaku · +55% Shards, +40% Eggs"
+    },
+    {
+      "id": 2,
+      "name": "Starfall Abyss",
+      "hp_mult": 2.0,
+      "spd_mult": 1.22,
+      "shard_mult": 2.2,
+      "egg_mult": 1.8,
+      "desc": "Relentless elites and frost/light packs · +120% Shards, +80% Eggs"
+    }
+  ],
   "items": [
     ["Dawn orb", "Bind a wild spirit"],
     ["Prism orb", "Higher catch rate"],
@@ -229,16 +424,16 @@
   "quests": [
     "Enter Ember Lab to the north",
     "Choose a companion",
-    "Head east into Breeze Trail",
-    "Hatch an egg dropped by wild spirits",
+    "Enter Breeze Trail to gather eggs and Shards",
+    "Hatch an egg inside the Sanctuary Incubator",
+    "Evolve a spirit or buy a Sanctuary upgrade",
     "Defeat the Ridge Guardian boss",
-    "Return to the professor",
-    "First Light complete · Endless survival"
+    "Conquer higher Threat Tiers"
   ],
   "dialogue": {
-    "M": "Mira · Head east to Breeze Trail once you have a companion. Dodge red rings and dash with Space.",
-    "N": "Pip · Defeated spirits drop eggs. Pick them up to hatch new allies and switch anytime with 1–6 or Q.",
-    "R": "Rowan · Twin bridges cross the river. Keep moving in wide loops when the Ridge Guardian fires spirals!"
+    "M": "Mira · Eggs collected in Breeze Trail hatch inside the Sanctuary Incubator to unlock new spirits and evolution cores.",
+    "N": "Pip · Chain elemental reactions like Vaporize, Overload, and Shatter. Graze bullets to charge Resonance Burst!",
+    "R": "Rowan · Beat the Ridge Guardian to unlock Twilight Rift and Starfall Abyss for richer Shards and rare Luminel eggs!"
   },
   "maps": [
     {

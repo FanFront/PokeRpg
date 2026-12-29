@@ -86,11 +86,11 @@ export function actor(id: string, face = 0, walk = 0) {
   }
   return canvas;
 }
-export function spirit(i: number, flip = false) {
+export function spirit(i: number, flip = false, evo = 0) {
   const { canvas, rect: r, oval: o } = paint(64, 64);
   const ink = "#251e38",
     cream = "#fff1c9",
-    c = db.species[i].color;
+    c = db.species[i]?.color || "#ff8455";
   const shade = [
     "#bd4037",
     "#2c71ae",
@@ -98,6 +98,8 @@ export function spirit(i: number, flip = false) {
     "#d07432",
     "#994d43",
     "#6d4bb0",
+    "#2b8cc4",
+    "#c9922c",
   ][i];
   const light = [
     "#ffbd6b",
@@ -106,6 +108,8 @@ export function spirit(i: number, flip = false) {
     "#fff597",
     "#ffcc93",
     "#edccff",
+    "#d6f9ff",
+    "#fff9b8",
   ][i];
   // Integer scanlines keep the diagonals sharp at every camera distance.
   function poly(color: string, ...xy: number[]) {
@@ -352,6 +356,56 @@ export function spirit(i: number, flip = false) {
       o("#a6e3ff", x, 14, 3, 3);
       r("#fff", x - 1, 12, 2);
     }
+  if (i === 6) {
+    // Frostel: ice crystal ears, frosty whiskers & crown shard
+    poly(ink, 24, 18, 30, 3, 36, 18);
+    poly("#7de0ff", 26, 17, 30, 6, 34, 17);
+    poly("#fff", 28, 15, 30, 8, 31, 15);
+    for (const s of [-1, 1]) {
+      poly(ink, 30 + s * 14, 24, 30 + s * 25, 11, 30 + s * 22, 28);
+      poly("#a8f1ff", 30 + s * 16, 23, 30 + s * 23, 14, 30 + s * 20, 26);
+      r("#fff", 30 + s * 19, 36, 5, 1);
+      r("#7de0ff", 30 + s * 20, 39, 4, 1);
+    }
+    shine(10, 18);
+    shine(52, 46);
+  }
+  if (i === 7) {
+    // Luminel: radiant feathered wings, golden sun crest & sparkles
+    for (const s of [-1, 1]) {
+      poly(ink, 30 + s * 16, 35, 30 + s * 30, 20, 30 + s * 29, 38, 30 + s * 18, 45);
+      poly("#ffe478", 30 + s * 18, 34, 30 + s * 28, 23, 30 + s * 27, 36, 30 + s * 19, 42);
+      poly("#fff9d6", 30 + s * 20, 33, 30 + s * 27, 25, 30 + s * 25, 34);
+    }
+    poly(ink, 23, 14, 30, 2, 37, 14, 30, 19);
+    poly("#ffd84d", 25, 13, 30, 5, 35, 13, 30, 17);
+    r("#fff", 29, 8, 2, 6);
+    shine(9, 16);
+    shine(53, 16);
+  }
+  // Stage 1 evolution crest & mantle
+  if (evo >= 1) {
+    for (const s of [-1, 1]) {
+      poly(ink, 30 + s * 8, 17, 30 + s * 15, 5, 30 + s * 18, 18);
+      poly(light, 30 + s * 10, 16, 30 + s * 14, 8, 30 + s * 16, 17);
+    }
+    r(ink, 19, 44, 22, 4);
+    r(light, 20, 45, 20, 2);
+  }
+  // Stage 2 ultimate evolution radiant crown, halo & aurora sparkles
+  if (evo >= 2) {
+    for (let a = 0; a < 12; a++) {
+      const ang = (a * Math.PI * 2) / 12;
+      const hx = 30 + Math.cos(ang) * 23;
+      const hy = 29 + Math.sin(ang) * 22;
+      r(a % 2 ? light : "#ffe675", hx - 1, hy - 1, 2, 2);
+    }
+    poly(ink, 21, 10, 25, 2, 30, 7, 35, 2, 39, 10, 36, 15, 24, 15);
+    poly("#ffdf63", 23, 9, 26, 4, 30, 9, 34, 4, 37, 9, 34, 13, 26, 13);
+    r("#fff", 29, 6, 2, 4);
+    shine(54, 12);
+    shine(8, 12);
+  }
   if (flip) {
     const a = paint(64, 64);
     const c = a.canvas.getContext("2d")!;

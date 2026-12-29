@@ -100,9 +100,9 @@ export function world(
     return m;
   }
 
-  function spiritMat(species: number, flip: boolean) {
-    const k = `mon:${species}:${flip ? 1 : 0}`;
-    return mat(k, () => spirit(species, flip));
+  function spiritMat(species: number, flip: boolean, evo = 0) {
+    const k = `mon:${species}:${flip ? 1 : 0}:${evo}`;
+    return mat(k, () => spirit(species, flip, evo));
   }
 
   const fxDirector = effects(scene);
@@ -130,7 +130,7 @@ export function world(
   heroShadow.rotation.x = -Math.PI / 2;
   scene.add(heroShadow);
 
-  const companion = new T.Mesh(plane, spiritMat(0, false));
+  const companion = new T.Mesh(plane, spiritMat(0, false, 0));
   companion.renderOrder = 5;
   companion.castShadow = true;
   companion.rotation.x = -0.28;
@@ -159,21 +159,35 @@ export function world(
   activeSprite.visible = false;
   scene.add(activeSprite);
 
-  const activeRing = new T.Mesh(
-    new T.RingGeometry(0.34, 0.44, 24),
+  const activeRingMat = new T.MeshBasicMaterial({
+    color: 0xffda86,
+    transparent: true,
+    opacity: 0.78,
+    side: T.DoubleSide,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const activeRing = new T.Mesh(new T.RingGeometry(0.34, 0.44, 24), activeRingMat);
+  activeRing.rotation.x = -Math.PI / 2;
+  activeRing.renderOrder = 3;
+  activeRing.visible = false;
+  scene.add(activeRing);
+
+  const shieldRing = new T.Mesh(
+    new T.RingGeometry(0.56, 0.68, 24),
     new T.MeshBasicMaterial({
-      color: 0xffda86,
+      color: 0x6eeeff,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.65,
       side: T.DoubleSide,
       depthWrite: false,
       toneMapped: false,
     }),
   );
-  activeRing.rotation.x = -Math.PI / 2;
-  activeRing.renderOrder = 3;
-  activeRing.visible = false;
-  scene.add(activeRing);
+  shieldRing.rotation.x = -Math.PI / 2;
+  shieldRing.renderOrder = 4;
+  shieldRing.visible = false;
+  scene.add(shieldRing);
 
   const pickupRing = new T.Mesh(
     new T.RingGeometry(0.94, 1.0, 40),
@@ -604,6 +618,9 @@ export function world(
     const invuln = p[7];
     const pickupRadius = p[11];
     const hitFlash = p[14];
+    const activeEvo = Math.floor(p[16] || 0);
+    const resonance = p[17] || 0;
+    const shieldHp = p[19] || 0;
     const wild = map === 2;
 
     if (hitFlash > 0.5) flash = Math.max(flash, hitFlash);
@@ -631,24 +648,37 @@ export function world(
       activeSprite.visible = true;
       activeRing.visible = true;
       pickupRing.visible = true;
+      shieldRing.visible = shieldHp > 0.1;
       heroShadow.visible = true;
 
       const sMat = activeSprite.material as T.MeshLambertMaterial;
-      const texMat = spiritMat(activeSpecies, !lastFlip);
+      const texMat = spiritMat(activeSpecies, !lastFlip, activeEvo);
       if (sMat.map !== texMat.map) {
         sMat.map = texMat.map;
         sMat.needsUpdate = true;
       }
       const blinking = invuln > 0 && Math.floor(t / 75) % 2 === 0;
       activeSprite.visible = true;
+      activeSprite.scale.setScalar(1.3 + activeEvo * 0.12);
       sMat.opacity = blinking ? 0.55 : 1.0;
       sMat.emissive
         .set(hitFlash > 0.1 ? 0xffffff : blinking ? 0xffd578 : 0x000000)
         .multiplyScalar(hitFlash > 0.1 ? hitFlash * 2.5 : blinking ? 0.55 : 0);
-      activeSprite.position.set(px, 0.68 + bob, pz);
+      activeSprite.position.set(px, 0.68 + activeEvo * 0.06 + bob, pz);
       heroShadow.position.set(px, 0.03, pz + 0.08);
-      heroShadow.scale.setScalar(1.05);
+      heroShadow.scale.setScalar(1.05 + activeEvo * 0.1);
       activeRing.position.set(px, 0.035, pz);
+      if (resonance >= 1.0) {
+        activeRingMat.color.set(0xfff07a).multiplyScalar(1.4);
+        activeRing.scale.setScalar(1.25 + Math.sin(t * 0.012) * 0.16);
+      } else {
+        activeRingMat.color.set(0xffda86);
+        activeRing.scale.setScalar(1.0 + activeEvo * 0.1);
+      }
+      if (shieldRing.visible) {
+        shieldRing.position.set(px, 0.045, pz);
+        shieldRing.scale.setScalar(1.05 + Math.sin(t * 0.009) * 0.06);
+      }
       pickupRing.position.set(px, 0.025, pz);
       pickupRing.scale.setScalar(Math.max(1.0, pickupRadius));
     } else {
@@ -656,6 +686,7 @@ export function world(
       activeSprite.visible = false;
       activeRing.visible = false;
       pickupRing.visible = false;
+      shieldRing.visible = false;
       heroShadow.visible = true;
 
       hero.position.set(px, 0.64, pz);
@@ -673,7 +704,8 @@ export function world(
           compX += (dx / d) * (d - 0.95) * (1 - Math.exp(-8 * dt));
           compZ += (dz / d) * (d - 0.95) * (1 - Math.exp(-8 * dt));
         }
-        companion.material = spiritMat(activeSpecies, dx < -0.05);
+        companion.material = spiritMat(activeSpecies, dx < -0.05, activeEvo);
+        companion.scale.setScalar(0.95 + activeEvo * 0.1);
         companion.position.set(compX, 0.56 + Math.sin(t * 0.005) * 0.04, compZ);
         companionShadow.position.set(compX, 0.03, compZ + 0.08);
       } else {
@@ -686,7 +718,7 @@ export function world(
     const enemies = bufs.enemies;
     let ei = 0;
     for (let i = 0; i + 11 < enemies.length && ei < ENEMY_POOL; i += 12) {
-      const sp = Math.min(5, Math.max(0, Math.floor(enemies[i + 1])));
+      const sp = Math.min(7, Math.max(0, Math.floor(enemies[i + 1])));
       const ex = enemies[i + 2];
       const ez = enemies[i + 3];
       const hpRatio = enemies[i + 4];
@@ -696,25 +728,31 @@ export function world(
       const eFace = enemies[i + 9];
       const elite = (flags & 1) !== 0;
       const boss = (flags & 2) !== 0;
+      const frozen = (flags & 4) !== 0;
+      const enraged = (flags & 8) !== 0;
       const sc = boss ? 2.2 : elite ? 1.55 : 1.15;
 
       const slot = enemyPool[ei++];
-      const texMat = spiritMat(sp, eFace < 0);
+      const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0);
       if (slot.spriteMat.map !== texMat.map) {
         slot.spriteMat.map = texMat.map;
         slot.spriteMat.needsUpdate = true;
       }
-      const windup = state === 1;
+      const windup = state === 1 && !frozen;
       const jitter = windup ? Math.sin(t * 0.06) * 0.07 : 0;
       slot.sprite.visible = true;
       slot.sprite.scale.setScalar(sc);
       slot.sprite.position.set(
         ex + jitter,
-        sc * 0.52 + Math.abs(Math.sin(t * 0.008 + i)) * 0.06,
+        sc * 0.52 + (frozen ? 0 : Math.abs(Math.sin(t * 0.008 + i)) * 0.06),
         ez,
       );
       if (eFlash > 0.05) {
         slot.spriteMat.emissive.set(0xffffff).multiplyScalar(eFlash * 2.2);
+      } else if (frozen) {
+        slot.spriteMat.emissive.set(0x52dcff).multiplyScalar(0.95);
+      } else if (enraged) {
+        slot.spriteMat.emissive.set(0xff2e63).multiplyScalar(0.55 + Math.sin(t * 0.015) * 0.25);
       } else if (windup) {
         slot.spriteMat.emissive.set(0xff6b35).multiplyScalar(0.85);
       } else if (boss) {
@@ -727,11 +765,13 @@ export function world(
       slot.shadow.position.set(ex, 0.025, ez + 0.08);
       slot.shadow.scale.setScalar(sc * 0.9);
 
-      slot.ring.visible = boss || elite || windup;
+      slot.ring.visible = boss || elite || windup || frozen;
       if (slot.ring.visible) {
         slot.ring.position.set(ex, 0.032, ez);
         slot.ring.scale.setScalar(sc * 0.95);
-        slot.ringMat.color.set(boss ? 0xff4ad8 : windup ? 0xff473b : 0xffb347);
+        slot.ringMat.color.set(
+          frozen ? 0x70efff : enraged ? 0xff295d : boss ? 0xff4ad8 : windup ? 0xff473b : 0xffb347,
+        );
       }
 
       const showHp = (hpRatio < 0.999 || elite || boss) && hpRatio > 0;
@@ -747,7 +787,7 @@ export function world(
           hy,
           ez + 0.06,
         );
-        slot.hpFillMat.color.set(boss ? 0xff52b8 : elite ? 0xffb647 : 0xff5e66);
+        slot.hpFillMat.color.set(enraged ? 0xff2e63 : boss ? 0xff52b8 : elite ? 0xffb647 : 0xff5e66);
       }
     }
     for (; ei < ENEMY_POOL; ei++) {

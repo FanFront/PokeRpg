@@ -1,0 +1,311 @@
+use super::*;
+
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub struct SpeciesRecord {
+    pub unlocked: bool,
+    pub evo: u8,
+    pub stars: u8,
+    pub cores: u32,
+    pub kills: u32,
+}
+
+impl Default for SpeciesRecord {
+    fn default() -> Self {
+        Self {
+            unlocked: false,
+            evo: 0,
+            stars: 1,
+            cores: 0,
+            kills: 0,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct MetaState {
+    pub shards: u32,
+    pub total_shards_earned: u32,
+    pub eggs: [u32; 8],
+    pub roster: [SpeciesRecord; 8],
+    pub squad: Vec<usize>,
+    pub upgrades: [u8; 8],
+    pub threat_unlocked: u8,
+    pub selected_threat: u8,
+    pub runs_completed: u32,
+    pub best_wave: u32,
+}
+
+impl Default for MetaState {
+    fn default() -> Self {
+        Self {
+            shards: 0,
+            total_shards_earned: 0,
+            eggs: [0; 8],
+            roster: [SpeciesRecord::default(); 8],
+            squad: vec![],
+            upgrades: [0; 8],
+            threat_unlocked: 0,
+            selected_threat: 0,
+            runs_completed: 0,
+            best_wave: 0,
+        }
+    }
+}
+
+#[derive(Serialize, Debug)]
+pub struct MetaSnapshot {
+    pub shards: u32,
+    pub total_shards_earned: u32,
+    pub eggs: [u32; 8],
+    pub roster: [SpeciesRecord; 8],
+    pub squad: Vec<usize>,
+    pub max_squad: usize,
+    pub upgrades: [u8; 8],
+    pub threat_unlocked: u8,
+    pub selected_threat: u8,
+    pub runs_completed: u32,
+    pub best_wave: u32,
+}
+
+pub fn meta_upgrade_cost(id: usize, lv: u8) -> u32 {
+    let Some(def) = data().meta_upgrades.get(id) else {
+        return 0;
+    };
+    def.base_cost + def.cost_step * (lv as u32)
+}
+
+pub fn evo_cost(current_evo: u8) -> Option<(u32, u32)> {
+    match current_evo {
+        0 => Some((2, 60)),
+        1 => Some((4, 150)),
+        _ => None,
+    }
+}
+
+impl Game {
+    pub fn max_squad_slots(&self) -> usize {
+        (3 + self.meta.upgrades[5] as usize).min(5)
+    }
+
+    pub fn meta_snapshot(&self) -> MetaSnapshot {
+        MetaSnapshot {
+            shards: self.meta.shards,
+            total_shards_earned: self.meta.total_shards_earned,
+            eggs: self.meta.eggs,
+            roster: self.meta.roster,
+            squad: self.meta.squad.clone(),
+            max_squad: self.max_squad_slots(),
+            upgrades: self.meta.upgrades,
+            threat_unlocked: self.meta.threat_unlocked,
+            selected_threat: self.meta.selected_threat,
+            runs_completed: self.meta.runs_completed,
+            best_wave: self.meta.best_wave,
+        }
+    }
+
+    pub fn sync_team_from_squad(&mut self) {
+        let max_slots = self.max_squad_slots();
+        self.meta.squad.retain(|&sp| sp < 8 && self.meta.roster[sp].unlocked);
+        let mut dedup = vec![];
+        for &sp in &self.meta.squad {
+            if !dedup.contains(&sp) && dedup.len() < max_slots {
+                dedup.push(sp);
+            }
+        }
+        if dedup.is_empty() {
+            if let Some(first) = self.meta.roster.iter().position(|r| r.unlocked) {
+                dedup.push(first);
+            }
+        }
+        self.meta.squad = dedup;
+
+        let mut next_team = vec![];
+        for &sp in &self.meta.squad {
+            let rec = self.meta.roster[sp];
+            let lv = 3 + (rec.evo as i32) * 3;
+            let existing = self.team.iter().find(|m| m.id == sp);
+            let uid = existing.map(|m| m.uid).unwrap_or_else(|| {
+                self.serial += 1;
+                self.serial
+            });
+            let mut m = Mon::new(sp, lv, uid, existing.map(|x| x.origin).unwrap_or(self.map));
+            m.stars = rec.stars.clamp(1, 5);
+            m.evo = rec.evo.min(2);
+            m.max = Mon::expected_max(sp, lv, m.stars, m.evo);
+            m.hp = m.max;
+            next_team.push(m);
+        }
+        self.team = next_team;
+        if self.team.is_empty() {
+            self.active = 0;
+        } else if self.active >= self.team.len() {
+            self.active = 0;
+        }
+    }
+
+    pub fn hatch_egg(&mut self, sp: usize) -> Vec<String> {
+        if sp >= 8 || self.meta.eggs[sp] == 0 {
+            return vec![];
+        }
+        self.meta.eggs[sp] -= 1;
+        self.eggs_hatched += 1;
+        self.seen[sp] = 2;
+        let rec = &mut self.meta.roster[sp];
+        let name = &data().species[sp].name;
+        if !rec.unlocked {
+            rec.unlocked = true;
+            rec.evo = 0;
+            rec.stars = 1;
+            let max_slots = self.max_squad_slots();
+            if self.meta.squad.len() < max_slots && !self.meta.squad.contains(&sp) {
+                self.meta.squad.push(sp);
+            }
+            if self.map != 2 {
+                self.sync_team_from_squad();
+            }
+            vec![format!("Hatched {name}! New spirit unlocked!")]
+        } else {
+            rec.cores += 1;
+            rec.stars = (rec.stars + 1).min(5);
+            self.meta.shards += 15;
+            self.meta.total_shards_earned += 15;
+            if self.map != 2 {
+                self.sync_team_from_squad();
+            }
+            vec![format!("{name} egg hatched! +1 Core · +15 Shards")]
+        }
+    }
+
+    pub fn hatch_all_eggs(&mut self) -> Vec<String> {
+        let mut unlocked_n = 0u32;
+        let mut dup_n = 0u32;
+        for sp in 0..8 {
+            while self.meta.eggs[sp] > 0 {
+                let was_unlocked = self.meta.roster[sp].unlocked;
+                self.hatch_egg(sp);
+                if was_unlocked {
+                    dup_n += 1;
+                } else {
+                    unlocked_n += 1;
+                }
+            }
+        }
+        if unlocked_n == 0 && dup_n == 0 {
+            return vec![];
+        }
+        vec![format!(
+            "Hatched {unlocked_n} new · {dup_n} bonus (+{} Shards)",
+            dup_n * 15
+        )]
+    }
+
+    pub fn evolve_spirit(&mut self, sp: usize) -> Vec<String> {
+        if sp >= 8 || !self.meta.roster[sp].unlocked {
+            return vec![];
+        }
+        let evo = self.meta.roster[sp].evo;
+        let Some((req_cores, req_shards)) = evo_cost(evo) else {
+            return vec![];
+        };
+        if self.meta.roster[sp].cores < req_cores || self.meta.shards < req_shards {
+            return vec![];
+        }
+        let old_name = &data().species[sp].evolutions[evo as usize];
+        self.meta.roster[sp].cores -= req_cores;
+        self.meta.shards -= req_shards;
+        self.meta.roster[sp].evo = evo + 1;
+        let new_name = &data().species[sp].evolutions[(evo + 1) as usize];
+        if self.map != 2 {
+            self.sync_team_from_squad();
+        } else if let Some(m) = self.team.iter_mut().find(|x| x.id == sp) {
+            m.evo = evo + 1;
+            m.max = Mon::expected_max(sp, m.level, m.stars, m.evo);
+            m.hp = m.max;
+        }
+        vec![format!("{old_name} evolved into {new_name}!")]
+    }
+
+    pub fn buy_meta(&mut self, id: usize) -> Vec<String> {
+        let Some(def) = data().meta_upgrades.get(id) else {
+            return vec![];
+        };
+        let lv = self.meta.upgrades[id];
+        if lv >= def.max_lv {
+            return vec![];
+        }
+        let cost = meta_upgrade_cost(id, lv);
+        if self.meta.shards < cost {
+            return vec![];
+        }
+        self.meta.shards -= cost;
+        self.meta.upgrades[id] = lv + 1;
+        if id == 5 && self.map != 2 {
+            self.sync_team_from_squad();
+        }
+        vec![format!("{} Lv.{}", def.name, lv + 1)]
+    }
+
+    pub fn refund_meta(&mut self) -> Vec<String> {
+        let mut refunded = 0u32;
+        for id in 0..8 {
+            let lv = self.meta.upgrades[id];
+            for r in 0..lv {
+                refunded += meta_upgrade_cost(id, r);
+            }
+            self.meta.upgrades[id] = 0;
+        }
+        if refunded == 0 {
+            return vec![];
+        }
+        self.meta.shards += refunded;
+        let max_slots = self.max_squad_slots();
+        self.meta.squad.truncate(max_slots);
+        if self.map != 2 {
+            self.sync_team_from_squad();
+        }
+        vec![format!("Refunded {refunded} Shards")]
+    }
+
+    pub fn toggle_squad(&mut self, sp: usize) -> Vec<String> {
+        if sp >= 8 || !self.meta.roster[sp].unlocked || self.map == 2 {
+            return vec![];
+        }
+        if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {
+            if self.meta.squad.len() <= 1 {
+                return vec![];
+            }
+            self.meta.squad.remove(pos);
+        } else {
+            if self.meta.squad.len() >= self.max_squad_slots() {
+                return vec![];
+            }
+            self.meta.squad.push(sp);
+        }
+        self.sync_team_from_squad();
+        vec![]
+    }
+
+    pub fn set_lead(&mut self, sp: usize) -> Vec<String> {
+        if sp >= 8 || !self.meta.roster[sp].unlocked || self.map == 2 {
+            return vec![];
+        }
+        if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {
+            self.meta.squad.remove(pos);
+            self.meta.squad.insert(0, sp);
+        } else {
+            self.meta.squad.insert(0, sp);
+            self.meta.squad.truncate(self.max_squad_slots());
+        }
+        self.active = 0;
+        self.sync_team_from_squad();
+        vec![format!("Go, {}!", self.team[0].display_name())]
+    }
+
+    pub fn set_threat(&mut self, tier: u8) -> Vec<String> {
+        if tier > self.meta.threat_unlocked || tier >= data().threat_tiers.len() as u8 {
+            return vec![];
+        }
+        self.meta.selected_threat = tier;
+        vec![data().threat_tiers[tier as usize].name.clone()]
+    }
+}

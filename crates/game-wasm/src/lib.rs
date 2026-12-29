@@ -6,7 +6,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct Engine {
     world: Game,
-    player_buf: [f32; 16],
+    player_buf: [f32; 20],
     enemies_buf: Vec<f32>,
     bullets_buf: Vec<f32>,
     drops_buf: Vec<f32>,
@@ -20,6 +20,7 @@ impl Engine {
         let stats = g.stats();
         let active_mon = g.active_mon();
         let active_species = active_mon.map(|m| m.id as f32).unwrap_or(-1.0);
+        let active_evo = active_mon.map(|m| m.evo as f32).unwrap_or(0.0);
         let hp_ratio = active_mon
             .map(|m| (m.hp as f32 / m.max.max(1) as f32).clamp(0.0, 1.0))
             .unwrap_or(1.0);
@@ -54,12 +55,19 @@ impl Engine {
             boss_hp_ratio,
             g.run.hit_flash,
             g.run.elapsed,
+            active_evo,
+            (g.run.resonance / 100.0).clamp(0.0, 1.0),
+            g.run.haste_t,
+            g.run.shield_hp,
         ];
 
         // enemies_buf (stride 12)
         self.enemies_buf.clear();
         for e in &g.run.enemies {
-            let flags = (if e.elite { 1 } else { 0 }) | (if e.boss { 2 } else { 0 });
+            let flags = (if e.elite { 1 } else { 0 })
+                | (if e.boss { 2 } else { 0 })
+                | (if e.freeze_t > 0.0 { 4 } else { 0 })
+                | (if e.enraged { 8 } else { 0 });
             let state = match e.state {
                 EnemyState::Chase => 0.0,
                 EnemyState::Windup => 1.0,
@@ -81,7 +89,7 @@ impl Engine {
             ]);
         }
 
-        // bullets_buf (stride 9): [owner(0/1), style, element, x, y, vx, vy, radius, age]
+        // bullets_buf (stride 9)
         self.bullets_buf.clear();
         for b in &g.run.bullets {
             self.bullets_buf.extend_from_slice(&[
@@ -96,11 +104,17 @@ impl Engine {
                 b.age,
             ]);
         }
-        // Pack Flame Orbit virtual orbiting fireballs as player bullets (style = 2)
+        // Pack Flame Orbit / Solar Corona orbs
         if g.map == 2 {
             if let Some(orbit) = g.run.active_skills.iter().find(|s| s.id == 0) {
-                let orbs = (2 + orbit.level as i32 + stats.extra_proj) as usize;
-                let radius = (1.85 + 0.16 * orbit.level as f32) * stats.area_mult;
+                let evolved = orbit.level >= 6;
+                let orbs = if evolved {
+                    8 + stats.extra_proj as usize
+                } else {
+                    (2 + orbit.level as i32 + stats.extra_proj) as usize
+                };
+                let radius =
+                    (if evolved { 2.75 } else { 1.85 + 0.16 * orbit.level as f32 }) * stats.area_mult;
                 for oi in 0..orbs {
                     let ang = orbit.phase + (oi as f32 * TAU) / orbs as f32;
                     let ox = g.x + ang.cos() * radius;
@@ -108,19 +122,19 @@ impl Engine {
                     self.bullets_buf.extend_from_slice(&[
                         0.0,
                         2.0,
-                        0.0,
+                        if evolved { 7.0 } else { 0.0 },
                         ox,
                         oy,
                         -ang.sin() * 4.0,
                         ang.cos() * 4.0,
-                        0.34 * stats.area_mult,
+                        (if evolved { 0.42 } else { 0.34 }) * stats.area_mult,
                         orbit.phase,
                     ]);
                 }
             }
         }
 
-        // drops_buf (stride 6): [kind, value, x, y, age, tier]
+        // drops_buf (stride 6)
         self.drops_buf.clear();
         for d in &g.run.drops {
             self.drops_buf.extend_from_slice(&[
@@ -133,11 +147,7 @@ impl Engine {
             ]);
         }
 
-        // hazards_buf (stride 7): [kind, element, x, y, x2, y2, radius_or_progress]
-        // Pack radius in x2/y2? Wait: for kinds 0,1,2,4 we pass progress in index 6? No, pass packed progress+radius cleanly:
-        // Wait — keep plan stride 7 exact:
-        // For kinds 0,1,2,4: x2 = radius, y2 = progress, [6] = radius
-        // For kind 3 (DashLine): x2 = end_x, y2 = end_y, [6] = progress (with width fixed 0.55..0.72)
+        // hazards_buf (stride 7)
         self.hazards_buf.clear();
         for h in &g.run.hazards {
             let progress = (h.age / h.duration.max(0.01)).clamp(0.0, 1.0);
@@ -153,7 +163,7 @@ impl Engine {
                 ]);
             } else {
                 self.hazards_buf.extend_from_slice(&[
-                    h.kind as f32,
+                    if h.kind == 5 { 0.0 } else { h.kind as f32 },
                     h.element as f32,
                     h.x,
                     h.y,
@@ -164,7 +174,7 @@ impl Engine {
             }
         }
 
-        // fx_buf (stride 8): [kind, element, x, y, x2, y2, radius, value]
+        // fx_buf (stride 8)
         self.fx_buf.clear();
         for f in &g.run.fx {
             self.fx_buf.extend_from_slice(&[
@@ -190,7 +200,7 @@ impl Engine {
                 seed,
                 ..Default::default()
             },
-            player_buf: [0.0; 16],
+            player_buf: [0.0; 20],
             enemies_buf: vec![],
             bullets_buf: vec![],
             drops_buf: vec![],
@@ -241,35 +251,30 @@ impl Engine {
     pub fn player_len(&self) -> usize {
         self.player_buf.len()
     }
-
     pub fn enemies_ptr(&self) -> *const f32 {
         self.enemies_buf.as_ptr()
     }
     pub fn enemies_len(&self) -> usize {
         self.enemies_buf.len()
     }
-
     pub fn bullets_ptr(&self) -> *const f32 {
         self.bullets_buf.as_ptr()
     }
     pub fn bullets_len(&self) -> usize {
         self.bullets_buf.len()
     }
-
     pub fn drops_ptr(&self) -> *const f32 {
         self.drops_buf.as_ptr()
     }
     pub fn drops_len(&self) -> usize {
         self.drops_buf.len()
     }
-
     pub fn hazards_ptr(&self) -> *const f32 {
         self.hazards_buf.as_ptr()
     }
     pub fn hazards_len(&self) -> usize {
         self.hazards_buf.len()
     }
-
     pub fn fx_ptr(&self) -> *const f32 {
         self.fx_buf.as_ptr()
     }

@@ -65,7 +65,7 @@ This is the scoped v0.1 slice. It includes early resonance, status effects, fiel
 
 ## Publish an Android APK
 
-Push a version tag on the commit you want to distribute. For example, run `git tag v0.1.0-beta.2` and `git push origin v0.1.0-beta.2`. A manual Actions run on an existing version tag also works. Branch pushes only produce CI artifacts.
+Pushes to `main` automatically publish a prerelease signed ARM64 APK (`v<version>-main.<run>-<sha>`) to [GitHub Releases](https://github.com/FanFront/PokeRpg/releases). You can also push a version tag (for example, `git tag v0.1.0-beta.2 && git push origin v0.1.0-beta.2`) or run Actions manually on an existing version tag to publish a tagged release. Other branch pushes only produce CI artifacts.
 
 The workflow runs the tests and builds an ARM64 release APK. A separate job aligns, signs and verifies the APK, then attaches it and its SHA-256 checksum to [GitHub Releases](https://github.com/FanFront/PokeRpg/releases). Download the signed APK from the release page. The intermediate Actions artifact is for the signing job. Use a new tag for each release. Bump the Android app version before shipping updates.
 

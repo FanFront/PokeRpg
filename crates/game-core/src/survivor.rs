@@ -13,7 +13,6 @@ pub enum RunStatus {
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
-#[cfg_attr(target_arch = "wasm32", derive(tsify_next::Tsify))]
 pub struct SkillSlot {
     pub id: usize,
     pub level: u8,
@@ -22,22 +21,20 @@ pub struct SkillSlot {
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
-#[cfg_attr(target_arch = "wasm32", derive(tsify_next::Tsify))]
 pub struct PassiveSlot {
     pub id: usize,
     pub level: u8,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[cfg_attr(target_arch = "wasm32", derive(tsify_next::Tsify))]
 pub enum UpgradeKind {
     Active,
     Passive,
+    EvolveActive,
     HealBonus,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
-#[cfg_attr(target_arch = "wasm32", derive(tsify_next::Tsify))]
 pub struct UpgradeChoice {
     pub kind: UpgradeKind,
     pub id: usize,
@@ -63,7 +60,10 @@ pub struct Enemy {
     pub hp: f32,
     pub max_hp: f32,
     pub elite: bool,
+    pub mini_boss: bool,
     pub boss: bool,
+    pub enraged: bool,
+    pub affix: u8,
     pub state: EnemyState,
     pub state_t: f32,
     pub attack_cd: f32,
@@ -73,6 +73,12 @@ pub struct Enemy {
     pub slow_t: f32,
     pub burn_t: f32,
     pub poison_t: f32,
+    pub wet_t: f32,
+    pub shock_t: f32,
+    pub chill_t: f32,
+    pub chill_stacks: u8,
+    pub freeze_t: f32,
+    pub reaction_cd: f32,
     pub dot_cd: f32,
     pub face: f32,
     pub aim_x: f32,
@@ -105,11 +111,12 @@ pub struct Bullet {
     pub poison: bool,
     pub knockback: f32,
     pub splash: f32,
+    pub grazed: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Hazard {
-    /// 0=SporePool, 1=StarfallWarn, 2=EnemySlamWarn, 3=EnemyDashLine, 4=TideNova
+    /// 0=SporePool, 1=StarfallWarn, 2=EnemySlamWarn, 3=EnemyDashLine, 4=TideNova, 5=VenomVortex
     pub kind: u8,
     pub element: usize,
     pub x: f32,
@@ -141,7 +148,8 @@ pub struct DropItem {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct FxEvent {
     /// 0=HitSparks, 1=Lightning, 2=SlashArc, 3=Explosion, 4=NovaRing,
-    /// 5=EggHatch, 6=SpiritSwap, 7=LevelUp, 8=PickupSparkle, 9=DamageNumber
+    /// 5=EggPickup, 6=SpiritSwap, 7=LevelUp, 8=PickupSparkle, 9=DamageNumber,
+    /// 10=Reaction/Graze/Dash/Ult Callout
     pub kind: u8,
     pub element: usize,
     pub x: f32,
@@ -177,6 +185,21 @@ pub struct SurvivorRun {
     pub elite_cd: f32,
     pub next_boss_time: f32,
     pub boss_kills: u32,
+    pub mini_boss_spawned: bool,
+    pub resonance: f32,
+    pub haste_t: f32,
+    pub tag_buff_t: f32,
+    pub tag_cd: f32,
+    pub graze_cd: f32,
+    pub perfect_dash_cd: f32,
+    pub graze_count: u32,
+    pub rerolls_left: u8,
+    pub revives_left: u8,
+    pub shield_hp: f32,
+    pub earned_shards: u32,
+    pub collected_eggs: [u32; 8],
+    pub earned_cores: [u32; 8],
+    pub threat_tier: u8,
     pub dmg_acc: f32,
     pub regen_acc: f32,
     #[serde(default)]
@@ -221,6 +244,21 @@ impl Default for SurvivorRun {
             elite_cd: 38.0,
             next_boss_time: 145.0,
             boss_kills: 0,
+            mini_boss_spawned: false,
+            resonance: 0.0,
+            haste_t: 0.0,
+            tag_buff_t: 0.0,
+            tag_cd: 0.0,
+            graze_cd: 0.0,
+            perfect_dash_cd: 0.0,
+            graze_count: 0,
+            rerolls_left: 0,
+            revives_left: 0,
+            shield_hp: 0.0,
+            earned_shards: 0,
+            collected_eggs: [0; 8],
+            earned_cores: [0; 8],
+            threat_tier: 0,
             dmg_acc: 0.0,
             regen_acc: 0.0,
             bench_regen_acc: [0.0; 6],
@@ -248,9 +286,14 @@ pub struct Stats {
     pub crit_chance: f32,
     pub crit_mult: f32,
     pub egg_bonus: f32,
+    pub shard_mult: f32,
     pub dmg_taken_mult: f32,
     pub bench_heal_rate: f32,
     pub dash_cd_max: f32,
+    pub reaction_mult: f32,
+    pub shatter_mult: f32,
+    pub res_mult: f32,
+    pub trait_scale: f32,
 }
 
 #[derive(Serialize, Debug)]
@@ -262,6 +305,7 @@ pub struct TeamView {
     pub max: i32,
     pub shiny: bool,
     pub stars: u8,
+    pub evo: u8,
 }
 
 #[derive(Serialize, Debug)]
@@ -276,6 +320,7 @@ pub struct BossView {
     pub species: usize,
     pub hp: f32,
     pub max_hp: f32,
+    pub enraged: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -285,7 +330,7 @@ pub struct HudSnapshot {
     pub quest: usize,
     pub team: Vec<TeamView>,
     pub active: usize,
-    pub seen: [u8; 6],
+    pub seen: [u8; 8],
     pub won: bool,
     pub done: bool,
     pub best_time: f32,
@@ -304,7 +349,18 @@ pub struct HudSnapshot {
     pub level_choices: Vec<UpgradeChoice>,
     pub dash_cd_ratio: f32,
     pub switch_cd_ratio: f32,
+    pub resonance: f32,
+    pub haste_active: bool,
+    pub tag_active: bool,
+    pub shield_hp: f32,
+    pub rerolls_left: u8,
+    pub revives_left: u8,
+    pub earned_shards: u32,
+    pub collected_eggs_total: u32,
+    pub graze_count: u32,
+    pub threat_tier: u8,
     pub boss: Option<BossView>,
+    pub meta: MetaSnapshot,
 }
 
 const PLAYER_RADIUS: f32 = 0.32;
@@ -412,10 +468,10 @@ impl Game {
     pub fn stats(&self) -> Stats {
         let db = data();
         let active_mon = self.active_mon();
-        let (sp_kind_spd, stars) = if let Some(m) = active_mon {
-            (db.species[m.id].stats[5] as f32, m.stars)
+        let (sp_id, sp_spd, stars, evo) = if let Some(m) = active_mon {
+            (m.id, db.species[m.id].stats[5] as f32, m.stars, m.evo)
         } else {
-            (10.0, 1)
+            (0, 10.0, 1, 0)
         };
         let passive_lv = |id: usize| -> f32 {
             self.run
@@ -434,6 +490,23 @@ impl Game {
         let crit_lv = passive_lv(6);
         let luck_lv = passive_lv(7);
 
+        let m_hp = self.meta.upgrades[0] as f32;
+        let m_atk = self.meta.upgrades[1] as f32;
+        let m_spd = self.meta.upgrades[2] as f32;
+        let m_mag = self.meta.upgrades[3] as f32;
+        let m_greed = self.meta.upgrades[4] as f32;
+        let m_rev = self.meta.upgrades[7] as f32;
+
+        let evo_atk = match evo {
+            1 => 1.25,
+            2 => 1.55,
+            _ => 1.0,
+        };
+        let trait_scale = match evo {
+            1 => 1.5,
+            2 => 2.0,
+            _ => 1.0,
+        };
         let star_mult = 1.0 + 0.15 * stars.saturating_sub(1) as f32;
         let extra_proj = if proj_lv >= 5.0 {
             3
@@ -444,26 +517,67 @@ impl Game {
         } else {
             0
         };
+
+        let haste_cdr = if self.run.haste_t > 0.0 { 0.72 } else { 1.0 };
+        let tag_spd = if self.run.tag_buff_t > 0.0 { 1.18 } else { 1.0 };
+        let tag_crit = if self.run.tag_buff_t > 0.0 { 0.20 } else { 0.0 };
+
+        let mut hp_regen = 1.5 * hp_lv;
+        let mut dmg_taken_mult = (1.0 - 0.07 * luck_lv - 0.08 * m_rev).max(0.4);
+        let mut crit_chance = 0.08 + 0.09 * crit_lv + tag_crit;
+        let mut move_speed =
+            (4.4 + (sp_spd - 10.0) * 0.08) * (1.0 + 0.10 * spd_lv + 0.06 * m_spd) * tag_spd;
+        let mut xp_mult = 1.0 + 0.12 * mag_lv + 0.10 * m_mag;
+        let mut reaction_mult = 1.0;
+        let mut shatter_mult = 1.0;
+        let mut res_mult = 1.0;
+
+        // Spirit passive traits scaled by evolution stage
+        match sp_id {
+            0 => reaction_mult += 0.10 * trait_scale,
+            1 => hp_regen += 1.0 * trait_scale,
+            4 => dmg_taken_mult = (dmg_taken_mult - 0.10 * trait_scale).max(0.35),
+            5 => {
+                crit_chance += 0.10 * trait_scale;
+                move_speed *= 1.0 + 0.08 * trait_scale;
+            }
+            6 => shatter_mult += 0.15 * trait_scale,
+            7 => {
+                res_mult += 0.25 * trait_scale;
+                xp_mult *= 1.10;
+            }
+            _ => {}
+        }
+
+        let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
+        let tier = &data().threat_tiers[tier_idx];
+
         Stats {
-            dmg_mult: star_mult * (1.0 + 0.16 * atk_lv + self.run.bonus_dmg),
-            move_speed: (4.4 + (sp_kind_spd - 10.0) * 0.08) * (1.0 + 0.10 * spd_lv),
-            cdr: (1.0 - 0.09 * cdr_lv).max(0.45),
-            max_hp_mult: 1.0 + 0.20 * hp_lv,
-            hp_regen: 1.5 * hp_lv,
-            pickup_radius: 2.35 * (1.0 + 0.38 * mag_lv),
-            xp_mult: 1.0 + 0.12 * mag_lv,
+            dmg_mult: star_mult * evo_atk * (1.0 + 0.16 * atk_lv + 0.12 * m_atk + self.run.bonus_dmg),
+            move_speed,
+            cdr: ((1.0 - 0.09 * cdr_lv).max(0.45)) * haste_cdr,
+            max_hp_mult: (1.0 + 0.20 * hp_lv) * (1.0 + 0.12 * m_hp),
+            hp_regen,
+            pickup_radius: 2.35 * (1.0 + 0.38 * mag_lv + 0.18 * m_mag),
+            xp_mult,
             area_mult: 1.0 + 0.12 * proj_lv,
             extra_proj,
-            crit_chance: (0.08 + 0.09 * crit_lv).min(0.85),
+            crit_chance: crit_chance.min(0.90),
             crit_mult: 1.5 + 0.15 * crit_lv,
-            egg_bonus: 0.05 * luck_lv,
-            dmg_taken_mult: (1.0 - 0.07 * luck_lv).max(0.5),
+            egg_bonus: (0.05 * luck_lv + 0.04 * m_greed) * tier.egg_mult,
+            shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult,
+            dmg_taken_mult,
             bench_heal_rate: 1.6 + 1.0 * luck_lv,
-            dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv)).max(1.2),
+            dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv - 0.06 * m_spd)).max(1.05),
+            reaction_mult,
+            shatter_mult,
+            res_mult,
+            trait_scale,
         }
     }
 
     pub fn enter_wild(&mut self) {
+        self.sync_team_from_squad();
         self.map = 2;
         self.x = 2.5;
         self.y = 12.0;
@@ -472,6 +586,7 @@ impl Game {
             .active_mon()
             .map(|m| data().species[m.id].kind.min(7))
             .unwrap_or(0);
+        let tier = self.meta.selected_threat.min(self.meta.threat_unlocked);
         self.run = SurvivorRun {
             status: RunStatus::Fighting,
             active_skills: vec![SkillSlot {
@@ -482,9 +597,11 @@ impl Game {
             }],
             spawn_cd: 0.45,
             invuln: 1.0,
+            rerolls_left: self.meta.upgrades[6],
+            revives_left: if self.meta.upgrades[7] > 0 { 1 } else { 0 },
+            threat_tier: tier,
             ..Default::default()
         };
-        // Seed a small opening trio on the eastern clearing so combat starts briskly
         for i in 0..3 {
             let sp = match i {
                 0 => 4,
@@ -492,7 +609,7 @@ impl Game {
                 _ => 2,
             };
             let sy = 9.5 + i as f32 * 2.5;
-            self.spawn_enemy_at(sp, 9.8 + i as f32 * 0.8, sy, false, false);
+            self.spawn_enemy_at(sp, 9.8 + i as f32 * 0.8, sy, false, false, false);
         }
     }
 
@@ -501,17 +618,12 @@ impl Game {
         self.x = 18.5;
         self.y = 8.0;
         self.face = 1;
-        if self.won {
-            self.rest();
-        }
+        self.sync_team_from_squad();
         self.run = SurvivorRun::default();
     }
 
     pub fn switch_spirit(&mut self, i: usize) -> Vec<String> {
-        if i >= self.team.len() || self.team[i].hp <= 0 {
-            return vec![];
-        }
-        if i == self.active {
+        if i >= self.team.len() || self.team[i].hp <= 0 || i == self.active {
             return vec![];
         }
         if self.map == 2 && self.run.status == RunStatus::Fighting {
@@ -522,34 +634,40 @@ impl Game {
             self.run.switch_cd = 0.6;
             self.run.invuln = self.run.invuln.max(0.45);
             self.run.dmg_acc = 0.0;
+            if self.run.tag_cd <= 0.0 {
+                self.run.tag_buff_t = 2.5;
+                self.run.tag_cd = 3.5;
+            }
             let elem = data().species[self.team[i].id].kind;
-            let dmg = 12.0 * self.stats().dmg_mult;
+            let dmg = 14.0 * self.stats().dmg_mult;
             self.run.fx.push(FxEvent {
                 kind: 6,
                 element: elem,
                 x: self.x,
                 y: self.y,
-                radius: 2.6,
+                radius: 3.2,
                 ..Default::default()
             });
             let (px, py) = (self.x, self.y);
             let mut hits = vec![];
             for (ei, e) in self.run.enemies.iter().enumerate() {
                 let d = (e.x - px).hypot(e.y - py);
-                if d <= 2.6 && e.hp > 0.0 {
+                if d <= 3.2 && e.hp > 0.0 {
                     hits.push((ei, e.x - px, e.y - py, d.max(0.05)));
                 }
             }
             for (ei, dx, dy, d) in hits {
-                let push = 1.4 / d;
-                self.run.enemies[ei].vx += dx * push * 4.5;
-                self.run.enemies[ei].vy += dy * push * 4.5;
+                let push = 1.6 / d;
+                if !self.run.enemies[ei].boss {
+                    self.run.enemies[ei].vx += dx * push * 4.5;
+                    self.run.enemies[ei].vy += dy * push * 4.5;
+                }
                 self.apply_enemy_damage(ei, dmg, elem, false);
             }
-            return vec![format!("Go, {}!", self.team[i].name())];
+            return vec![format!("Go, {}!", self.team[i].display_name())];
         }
         self.active = i;
-        vec![format!("Go, {}!", self.team[i].name())]
+        vec![format!("Go, {}!", self.team[i].display_name())]
     }
 
     pub fn cycle_spirit(&mut self) -> Vec<String> {
@@ -575,6 +693,12 @@ impl Game {
         };
         let db = data();
         let msg = match choice.kind {
+            UpgradeKind::EvolveActive => {
+                if let Some(slot) = self.run.active_skills.iter_mut().find(|s| s.id == choice.id) {
+                    slot.level = 6;
+                }
+                format!("★ {}!", db.active_skills[choice.id].evolved_name)
+            }
             UpgradeKind::Active => {
                 if let Some(slot) = self.run.active_skills.iter_mut().find(|s| s.id == choice.id) {
                     slot.level = (slot.level + 1).min(5);
@@ -616,45 +740,331 @@ impl Game {
         vec![msg]
     }
 
-    pub fn spawn_enemy_at(&mut self, species: usize, x: f32, y: f32, elite: bool, boss: bool) {
+    pub fn reroll_upgrade(&mut self) -> Vec<String> {
+        if self.run.status != RunStatus::LevelUp || self.run.rerolls_left == 0 {
+            return vec![];
+        }
+        self.run.rerolls_left -= 1;
+        self.roll_level_choices();
+        vec!["Choices rerolled!".into()]
+    }
+
+    pub fn trigger_ultimate(&mut self) -> Vec<String> {
+        if self.map != 2 || self.run.status != RunStatus::Fighting || self.run.resonance < 100.0 {
+            return vec![];
+        }
+        let Some(mon) = self.active_mon().cloned() else {
+            return vec![];
+        };
+        let stats = self.stats();
+        let sp = mon.id;
+        let elem = data().species[sp].kind;
+        let ult_dmg = 42.0 * stats.dmg_mult;
+        self.run.resonance = 0.0;
+        self.run.invuln = self.run.invuln.max(1.3);
+        let (px, py) = (self.x, self.y);
+        // Clear enemy bullets in wide radius
+        self.run
+            .bullets
+            .retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 5.8);
+        self.run.fx.push(FxEvent {
+            kind: 4,
+            element: elem,
+            x: px,
+            y: py,
+            radius: 5.8,
+            ..Default::default()
+        });
+        self.run.fx.push(FxEvent {
+            kind: 10,
+            element: elem,
+            x: px,
+            y: py,
+            value: 8.0,
+            ..Default::default()
+        });
+
+        match sp {
+            0 => {
+                // Solar Rain: 12 radial exploding fireballs + 5 meteors
+                for k in 0..12 {
+                    let a = (k as f32 * TAU) / 12.0;
+                    self.push_bullet(Bullet {
+                        uid: 0,
+                        enemy: false,
+                        style: 0,
+                        element: 0,
+                        x: px,
+                        y: py,
+                        vx: a.cos() * 10.5,
+                        vy: a.sin() * 10.5,
+                        radius: 0.42,
+                        damage: ult_dmg,
+                        pierce: 2,
+                        age: 0.0,
+                        max_age: 1.2,
+                        boomerang: false,
+                        hit_uids: vec![],
+                        chill: false,
+                        burn: true,
+                        poison: false,
+                        knockback: 1.0,
+                        splash: 1.8,
+                        grazed: false,
+                    });
+                }
+                let coords: Vec<(f32, f32)> = self.run.enemies.iter().take(5).map(|e| (e.x, e.y)).collect();
+                for (tx, ty) in coords {
+                    self.run.hazards.push(Hazard {
+                        kind: 1,
+                        element: 0,
+                        x: tx,
+                        y: ty,
+                        x2: 0.0,
+                        y2: 0.0,
+                        radius: 2.2,
+                        damage: ult_dmg * 1.25,
+                        age: 0.0,
+                        duration: 0.35,
+                        tick_cd: 0.0,
+                        triggered: false,
+                        clear_bullets: false,
+                    });
+                }
+            }
+            1 => {
+                // Tsunami Pulse: huge bullet-clearing wave + heal 25% HP
+                self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 7.5);
+                self.run.hazards.push(Hazard {
+                    kind: 4,
+                    element: 1,
+                    x: px,
+                    y: py,
+                    x2: 0.0,
+                    y2: 0.0,
+                    radius: 6.5,
+                    damage: ult_dmg * 1.15,
+                    age: 0.0,
+                    duration: 0.65,
+                    tick_cd: 0.0,
+                    triggered: false,
+                    clear_bullets: true,
+                });
+                if let Some(m) = self.team.get_mut(self.active) {
+                    m.hp = (m.hp + ((m.max as f32) * 0.25).round() as i32).min(m.max);
+                }
+            }
+            2 => {
+                // Verdant Bloom: 5 giant pools + heal entire squad 15%
+                for k in 0..5 {
+                    let a = (k as f32 * TAU) / 5.0;
+                    self.run.hazards.push(Hazard {
+                        kind: 5,
+                        element: 2,
+                        x: px + a.cos() * 3.0,
+                        y: py + a.sin() * 3.0,
+                        x2: 0.0,
+                        y2: 0.0,
+                        radius: 2.5,
+                        damage: ult_dmg * 0.45,
+                        age: 0.0,
+                        duration: 4.5,
+                        tick_cd: 0.05,
+                        triggered: false,
+                        clear_bullets: false,
+                    });
+                }
+                for m in &mut self.team {
+                    if m.hp > 0 {
+                        m.hp = (m.hp + ((m.max as f32) * 0.15).round() as i32).min(m.max);
+                    }
+                }
+            }
+            3 => {
+                // Thunder Prison: 10 forked bolts
+                let n = self.run.enemies.len();
+                for k in 0..10.min(n) {
+                    let ei = k;
+                    let (tx, ty) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
+                    self.run.fx.push(FxEvent {
+                        kind: 1,
+                        element: 3,
+                        x: tx,
+                        y: ty - 4.0,
+                        x2: tx,
+                        y2: ty,
+                        radius: 1.4,
+                        ..Default::default()
+                    });
+                    self.apply_enemy_damage(ei, ult_dmg * 1.15, 3, false);
+                }
+            }
+            4 => {
+                // Mountain Bastion: 16 seismic waves + 25 shield
+                self.run.shield_hp = (self.run.shield_hp + 25.0).min(80.0);
+                for k in 0..16 {
+                    let a = (k as f32 * TAU) / 16.0;
+                    self.push_bullet(Bullet {
+                        uid: 0,
+                        enemy: false,
+                        style: 3,
+                        element: 4,
+                        x: px,
+                        y: py,
+                        vx: a.cos() * 9.0,
+                        vy: a.sin() * 9.0,
+                        radius: 0.5,
+                        damage: ult_dmg * 1.1,
+                        pierce: 16,
+                        age: 0.0,
+                        max_age: 1.2,
+                        boomerang: false,
+                        hit_uids: vec![],
+                        chill: false,
+                        burn: false,
+                        poison: false,
+                        knockback: 2.0,
+                        splash: 0.0,
+                        grazed: false,
+                    });
+                }
+            }
+            5 => {
+                // Tempest Domain: 12 piercing cyclone boomerangs
+                for k in 0..12 {
+                    let a = (k as f32 * TAU) / 12.0;
+                    self.push_bullet(Bullet {
+                        uid: 0,
+                        enemy: false,
+                        style: 4,
+                        element: 5,
+                        x: px,
+                        y: py,
+                        vx: a.cos() * 12.5,
+                        vy: a.sin() * 12.5,
+                        radius: 0.45,
+                        damage: ult_dmg * 1.2,
+                        pierce: 16,
+                        age: 0.0,
+                        max_age: 1.5,
+                        boomerang: true,
+                        hit_uids: vec![],
+                        chill: false,
+                        burn: false,
+                        poison: false,
+                        knockback: 0.9,
+                        splash: 0.0,
+                        grazed: false,
+                    });
+                }
+            }
+            6 => {
+                // Absolute Zero: freeze all within 8.5 tiles for 3.0s
+                for ei in 0..self.run.enemies.len() {
+                    if (self.run.enemies[ei].x - px).hypot(self.run.enemies[ei].y - py) <= 8.5 {
+                        self.run.enemies[ei].freeze_t = 3.0;
+                        self.run.enemies[ei].chill_t = 4.0;
+                        self.apply_enemy_damage(ei, ult_dmg * 1.2, 6, false);
+                    }
+                }
+            }
+            _ => {
+                // Celestial Judgment: 10 golden sky-beams + 20% resonance refund
+                self.run.resonance = 20.0;
+                let coords: Vec<(f32, f32)> = self.run.enemies.iter().take(10).map(|e| (e.x, e.y)).collect();
+                for (tx, ty) in coords {
+                    self.run.hazards.push(Hazard {
+                        kind: 1,
+                        element: 7,
+                        x: tx,
+                        y: ty,
+                        x2: 0.0,
+                        y2: 0.0,
+                        radius: 2.0,
+                        damage: ult_dmg * 1.35,
+                        age: 0.0,
+                        duration: 0.3,
+                        tick_cd: 0.0,
+                        triggered: false,
+                        clear_bullets: false,
+                    });
+                }
+            }
+        }
+        vec![format!("{}!", data().species[sp].ult_name)]
+    }
+
+    pub fn spawn_enemy_at(
+        &mut self,
+        species: usize,
+        x: f32,
+        y: f32,
+        elite: bool,
+        mini_boss: bool,
+        boss: bool,
+    ) {
         self.serial += 1;
         let w = self.run.wave as f32;
+        let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
+        let tier_hp = data().threat_tiers[tier_idx].hp_mult;
         let base_hp = match species {
             4 => 42.0,
             1 => 34.0,
             2 => 30.0,
             0 => 28.0,
             5 => 32.0,
+            6 => 36.0,
+            7 => 34.0,
             _ => 24.0,
         };
-        let hp_scale = 1.0 + (w - 1.0) * 0.28;
+        let hp_scale = (1.0 + (w - 1.0) * 0.28) * tier_hp;
         let max_hp = if boss {
-            420.0 + w * 120.0
+            (460.0 + w * 130.0) * tier_hp
+        } else if mini_boss {
+            (220.0 + w * 60.0) * tier_hp
         } else if elite {
-            base_hp * hp_scale * 3.2
+            base_hp * hp_scale * 3.1
         } else {
             base_hp * hp_scale
         };
+        let affix = if elite && !boss {
+            1 + (roll(&mut self.seed, 2) as u8)
+        } else {
+            0
+        };
         self.run.enemies.push(Enemy {
             uid: self.serial,
-            species: species.min(5),
+            species: species.min(7),
             x,
             y,
             vx: 0.0,
             vy: 0.0,
             hp: max_hp,
             max_hp,
-            elite,
+            elite: elite || mini_boss,
+            mini_boss,
             boss,
+            enraged: false,
+            affix,
             state: EnemyState::Chase,
             state_t: 0.0,
-            attack_cd: if boss { 1.4 } else { 1.0 + randf(&mut self.seed) * 1.1 },
+            attack_cd: if boss {
+                1.3
+            } else {
+                0.95 + randf(&mut self.seed) * 1.1
+            },
             touch_cd: 0.0,
             orbit_cd: 0.0,
             hit_flash: 0.0,
             slow_t: 0.0,
             burn_t: 0.0,
             poison_t: 0.0,
+            wet_t: 0.0,
+            shock_t: 0.0,
+            chill_t: 0.0,
+            chill_stacks: 0,
+            freeze_t: 0.0,
+            reaction_cd: 0.0,
             dot_cd: 0.5,
             face: if x >= self.x { -1.0 } else { 1.0 },
             aim_x: self.x,
@@ -667,12 +1077,10 @@ impl Game {
     }
 
     pub fn spawn_drop(&mut self, kind: u8, value: u32, x: f32, y: f32, tier: u8) {
-        if self.run.drops.len() >= 176 {
-            if kind == 0 {
-                if let Some(i) = self.run.drops.iter().position(|d| d.kind == 0 && d.tier == 0) {
-                    self.run.drops[i].value += value;
-                    return;
-                }
+        if self.run.drops.len() >= 176 && kind == 0 {
+            if let Some(i) = self.run.drops.iter().position(|d| d.kind == 0 && d.tier == 0) {
+                self.run.drops[i].value += value;
+                return;
             }
         }
         self.serial += 1;
@@ -699,12 +1107,10 @@ impl Game {
             self.run.last_portal_prompt = (self.run.last_portal_prompt - dt).max(0.0);
         }
 
-        // Advance day/night clock gently during active play
         if self.map != 2 || self.run.status == RunStatus::Fighting {
             self.minutes = (self.minutes + dt * 2.2) % 1440.0;
         }
 
-        // Paused states in wild combat
         if self.map == 2 && self.run.status != RunStatus::Fighting {
             return events;
         }
@@ -718,24 +1124,28 @@ impl Game {
             in_y /= mag;
         }
 
-        if self.run.dash_cd > 0.0 {
-            self.run.dash_cd = (self.run.dash_cd - dt).max(0.0);
-        }
-        if self.run.switch_cd > 0.0 {
-            self.run.switch_cd = (self.run.switch_cd - dt).max(0.0);
-        }
-        if self.run.invuln > 0.0 {
-            self.run.invuln = (self.run.invuln - dt).max(0.0);
+        for t_ref in [
+            &mut self.run.dash_cd,
+            &mut self.run.switch_cd,
+            &mut self.run.invuln,
+            &mut self.run.haste_t,
+            &mut self.run.tag_buff_t,
+            &mut self.run.tag_cd,
+            &mut self.run.graze_cd,
+            &mut self.run.perfect_dash_cd,
+        ] {
+            if *t_ref > 0.0 {
+                *t_ref = (*t_ref - dt).max(0.0);
+            }
         }
         if self.run.hit_flash > 0.0 {
             self.run.hit_flash = (self.run.hit_flash - dt * 5.0).max(0.0);
         }
 
-        // Dash trigger (wild combat only)
         if dash && self.map == 2 && self.run.status == RunStatus::Fighting && self.run.dash_cd <= 0.0 {
             self.run.dash_cd = stats.dash_cd_max;
-            self.run.dash_t = 0.18;
-            self.run.invuln = self.run.invuln.max(0.24);
+            self.run.dash_t = 0.19;
+            self.run.invuln = self.run.invuln.max(0.26);
             if mag > 0.15 {
                 self.run.dash_dx = in_x;
                 self.run.dash_dy = in_y;
@@ -756,14 +1166,10 @@ impl Game {
 
         let (vx, vy, moving) = if self.run.dash_t > 0.0 {
             self.run.dash_t = (self.run.dash_t - dt).max(0.0);
-            let s = stats.move_speed * 2.5;
+            let s = stats.move_speed * 2.55;
             (self.run.dash_dx * s, self.run.dash_dy * s, true)
         } else {
-            let s = if self.map == 2 {
-                stats.move_speed
-            } else {
-                4.2
-            };
+            let s = if self.map == 2 { stats.move_speed } else { 4.2 };
             (in_x * s, in_y * s, mag > 0.08)
         };
         self.run.moving = moving;
@@ -775,7 +1181,6 @@ impl Game {
             }
         }
 
-        // Move X then Y for clean wall sliding
         let map_ref = &data().maps[self.map];
         let mut nx = self.x + vx * dt;
         let mut ny = self.y;
@@ -785,7 +1190,6 @@ impl Game {
         self.x = nx;
         self.y = ny;
 
-        // Portal checks
         if self.map == 0 {
             if (self.x - 9.0).abs() <= 0.65 && self.y <= 3.72 {
                 self.map = 1;
@@ -821,7 +1225,6 @@ impl Game {
             return events;
         }
 
-        // Wild map exit portal
         if self.x <= 0.75 && (11.2..=12.8).contains(&self.y) {
             self.return_village();
             events.push(data().maps[0].name.clone());
@@ -834,8 +1237,12 @@ impl Game {
             self.best_time = self.run.elapsed;
         }
         self.run.wave = 1 + (self.run.elapsed / 35.0) as u32;
+        if self.run.wave > self.meta.best_wave {
+            self.meta.best_wave = self.run.wave;
+        }
+        // Passive gentle resonance trickle
+        self.run.resonance = (self.run.resonance + dt * 1.4 * stats.res_mult).min(100.0);
 
-        // Active regen & bench healing
         if stats.hp_regen > 0.0 && self.active < self.team.len() && self.team[self.active].hp > 0 {
             self.run.regen_acc += (stats.hp_regen / stats.max_hp_mult) * dt;
             if self.run.regen_acc >= 1.0 {
@@ -864,9 +1271,8 @@ impl Game {
         self.cleanup_dead_enemies(&mut events);
         self.tick_drops(dt, &stats, &mut events);
 
-        // Check level-up if pending
         if self.run.status == RunStatus::Fighting && self.run.run_xp >= self.xp_next() {
-            self.trigger_level_up(&mut events);
+            self.trigger_level_up();
         }
 
         events
@@ -875,46 +1281,61 @@ impl Game {
     fn tick_spawning(&mut self, dt: f32, events: &mut Vec<String>) {
         let wave = self.run.wave;
         let normal_count = self.run.enemies.iter().filter(|e| !e.boss).count();
-        let cap = (12 + wave * 6).min(48) as usize;
+        let cap = (12 + wave * 6).min(50) as usize;
         self.run.spawn_cd -= dt;
         if self.run.spawn_cd <= 0.0 && normal_count < cap {
-            let interval = (1.6 - (wave as f32 - 1.0) * 0.14).max(0.55);
+            let tier_bonus = self.run.threat_tier as f32 * 0.08;
+            let interval = (1.55 - (wave as f32 - 1.0) * 0.14 - tier_bonus).max(0.48);
             self.run.spawn_cd = interval;
             let sp = self.pick_wave_species(wave);
             if let Some((sx, sy)) = self.find_spawn_pos() {
-                self.spawn_enemy_at(sp, sx, sy, false, false);
+                self.spawn_enemy_at(sp, sx, sy, false, false, false);
             }
         }
         self.run.elite_cd -= dt;
         if self.run.elite_cd <= 0.0 && normal_count < cap + 3 {
-            self.run.elite_cd = 42.0;
-            let sp = self.pick_wave_species(wave.max(2));
+            self.run.elite_cd = (40.0 - self.run.threat_tier as f32 * 4.0).max(26.0);
+            let sp = self.pick_wave_species(wave.max(3));
             if let Some((sx, sy)) = self.find_spawn_pos() {
-                self.spawn_enemy_at(sp, sx, sy, true, false);
+                self.spawn_enemy_at(sp, sx, sy, true, false, false);
             }
+        }
+        if !self.run.mini_boss_spawned && self.run.elapsed >= 85.0 {
+            self.run.mini_boss_spawned = true;
+            let sp = 6; // Frostel mini-boss!
+            let (sx, sy) = self
+                .find_spawn_pos()
+                .unwrap_or(((self.x + 7.5).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
+            self.spawn_enemy_at(sp, sx, sy, true, true, false);
+            events.push(format!("Boss {} appeared!", data().species[sp].name));
         }
         let boss_alive = self.run.enemies.iter().any(|e| e.boss);
         if !boss_alive && self.run.elapsed >= self.run.next_boss_time {
             let sp = if self.run.boss_kills == 0 {
                 5
             } else {
-                (self.run.boss_kills as usize) % 6
+                (5 + self.run.boss_kills as usize) % 8
             };
             let (sx, sy) = self
                 .find_spawn_pos()
                 .unwrap_or(((self.x + 8.0).clamp(2.5, 32.5), self.y.clamp(2.5, 20.5)));
-            self.spawn_enemy_at(sp, sx, sy, true, true);
+            self.spawn_enemy_at(sp, sx, sy, true, false, true);
             events.push(format!("Boss {} appeared!", data().species[sp].name));
         }
     }
 
     fn pick_wave_species(&mut self, wave: u32) -> usize {
-        if wave <= 1 {
+        let tier = self.run.threat_tier;
+        if tier >= 2 {
+            roll(&mut self.seed, 8) as usize
+        } else if wave <= 1 && tier == 0 {
             [4, 3, 2][roll(&mut self.seed, 3) as usize]
-        } else if wave == 2 {
+        } else if wave == 2 && tier == 0 {
             [4, 3, 2, 1, 0][roll(&mut self.seed, 5) as usize]
+        } else if wave == 3 && tier == 0 {
+            [4, 3, 2, 1, 0, 5, 6][roll(&mut self.seed, 7) as usize]
         } else {
-            roll(&mut self.seed, 6) as usize
+            roll(&mut self.seed, 8) as usize
         }
     }
 
@@ -955,20 +1376,20 @@ impl Game {
             return;
         };
         let sp = mon.id;
+        let evo = mon.evo;
         let sp_kind = data().species[sp].kind;
         let base_atk = data().species[sp].stats[1].max(data().species[sp].stats[3]) as f32;
         let power_base = (base_atk + mon.level as f32 * 1.4) * stats.dmg_mult;
 
-        // 1. Spirit Signature Auto-Attack
+        // 1. Spirit Signature Auto-Attack (evolves at St.1 and St.2)
         self.run.basic_cd -= dt;
         if self.run.basic_cd <= 0.0 {
-            if let Some((target_idx, tx, ty)) = self.nearest_enemy(11.0) {
+            if let Some((target_idx, tx, ty)) = self.nearest_enemy(11.5) {
                 let ang = (ty - self.y).atan2(tx - self.x);
                 match sp {
                     0 => {
-                        // Flame fireball with splash + burn
-                        self.run.basic_cd = 0.68 * stats.cdr;
-                        let count = 1 + stats.extra_proj;
+                        self.run.basic_cd = (0.68 - evo as f32 * 0.05) * stats.cdr;
+                        let count = 1 + stats.extra_proj + evo as i32;
                         for k in 0..count {
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.14;
                             let a = ang + off;
@@ -981,9 +1402,9 @@ impl Game {
                                 y: self.y,
                                 vx: a.cos() * 11.5,
                                 vy: a.sin() * 11.5,
-                                radius: 0.28 * stats.area_mult,
+                                radius: (0.28 + evo as f32 * 0.04) * stats.area_mult,
                                 damage: power_base * 1.18,
-                                pierce: 1,
+                                pierce: if evo >= 2 { 2 } else { 1 },
                                 age: 0.0,
                                 max_age: 1.25,
                                 boomerang: false,
@@ -992,16 +1413,16 @@ impl Game {
                                 burn: true,
                                 poison: false,
                                 knockback: 0.5,
-                                splash: 1.15 * stats.area_mult,
+                                splash: (1.15 + evo as f32 * 0.25) * stats.area_mult,
+                                grazed: false,
                             });
                         }
                     }
                     1 => {
-                        // Dewfin fan of water darts
-                        self.run.basic_cd = 0.78 * stats.cdr;
-                        let count = 3 + stats.extra_proj;
+                        self.run.basic_cd = (0.76 - evo as f32 * 0.04) * stats.cdr;
+                        let count = 3 + stats.extra_proj + evo as i32;
                         for k in 0..count {
-                            let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.17;
+                            let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.16;
                             let a = ang + off;
                             self.push_bullet(Bullet {
                                 uid: 0,
@@ -1010,27 +1431,27 @@ impl Game {
                                 element: 1,
                                 x: self.x,
                                 y: self.y,
-                                vx: a.cos() * 10.5,
-                                vy: a.sin() * 10.5,
-                                radius: 0.24 * stats.area_mult,
+                                vx: a.cos() * 10.8,
+                                vy: a.sin() * 10.8,
+                                radius: 0.25 * stats.area_mult,
                                 damage: power_base * 0.85,
-                                pierce: 1,
+                                pierce: 1 + evo,
                                 age: 0.0,
-                                max_age: 1.15,
+                                max_age: 1.18,
                                 boomerang: false,
                                 hit_uids: vec![],
                                 chill: false,
                                 burn: false,
                                 poison: false,
                                 knockback: 0.65,
-                                splash: 0.0,
+                                splash: if evo >= 1 { 0.85 * stats.area_mult } else { 0.0 },
+                                grazed: false,
                             });
                         }
                     }
                     2 => {
-                        // Briar piercing thorn lance + poison
-                        self.run.basic_cd = 0.65 * stats.cdr;
-                        let count = 1 + stats.extra_proj;
+                        self.run.basic_cd = (0.64 - evo as f32 * 0.04) * stats.cdr;
+                        let count = 1 + stats.extra_proj + evo as i32;
                         for k in 0..count {
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.13;
                             let a = ang + off;
@@ -1043,11 +1464,11 @@ impl Game {
                                 y: self.y,
                                 vx: a.cos() * 13.0,
                                 vy: a.sin() * 13.0,
-                                radius: 0.24 * stats.area_mult,
+                                radius: 0.25 * stats.area_mult,
                                 damage: power_base * 1.05,
-                                pierce: 2,
+                                pierce: 2 + evo,
                                 age: 0.0,
-                                max_age: 1.15,
+                                max_age: 1.2,
                                 boomerang: false,
                                 hit_uids: vec![],
                                 chill: false,
@@ -1055,13 +1476,13 @@ impl Game {
                                 poison: true,
                                 knockback: 0.3,
                                 splash: 0.0,
+                                grazed: false,
                             });
                         }
                     }
                     3 => {
-                        // Zipkit instant chain lightning
-                        self.run.basic_cd = 0.74 * stats.cdr;
-                        let bounces = (2 + stats.extra_proj) as usize;
+                        self.run.basic_cd = (0.72 - evo as f32 * 0.05) * stats.cdr;
+                        let bounces = (2 + stats.extra_proj + evo as i32) as usize;
                         let mut visited = vec![self.run.enemies[target_idx].uid];
                         let mut cur_x = self.x;
                         let mut cur_y = self.y;
@@ -1080,7 +1501,7 @@ impl Game {
                                 radius: 0.15,
                                 value: 0.0,
                             });
-                            let mult = 1.0 - hop as f32 * 0.12;
+                            let mult = 1.0 - hop as f32 * 0.1;
                             self.apply_enemy_damage(idx, power_base * 1.08 * mult, 3, false);
                             self.run.enemies[idx].slow_t = self.run.enemies[idx].slow_t.max(0.45);
                             cur_x = ex;
@@ -1093,7 +1514,7 @@ impl Game {
                                 .filter(|(_, e)| {
                                     e.hp > 0.0
                                         && !visited.contains(&e.uid)
-                                        && (e.x - cur_x).hypot(e.y - cur_y) <= 3.8
+                                        && (e.x - cur_x).hypot(e.y - cur_y) <= 4.0
                                 })
                                 .min_by(|a, b| {
                                     let da = (a.1.x - cur_x).hypot(a.1.y - cur_y);
@@ -1107,9 +1528,8 @@ impl Game {
                         }
                     }
                     4 => {
-                        // Craglet heavy boulder with big splash + knockback
-                        self.run.basic_cd = 0.95 * stats.cdr;
-                        let count = 1 + (stats.extra_proj / 2);
+                        self.run.basic_cd = (0.94 - evo as f32 * 0.06) * stats.cdr;
+                        let count = 1 + (stats.extra_proj + evo as i32) / 2;
                         for k in 0..count {
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.22;
                             let a = ang + off;
@@ -1122,7 +1542,7 @@ impl Game {
                                 y: self.y,
                                 vx: a.cos() * 8.8,
                                 vy: a.sin() * 8.8,
-                                radius: 0.36 * stats.area_mult,
+                                radius: (0.36 + evo as f32 * 0.05) * stats.area_mult,
                                 damage: power_base * 1.55,
                                 pierce: 1,
                                 age: 0.0,
@@ -1132,15 +1552,15 @@ impl Game {
                                 chill: false,
                                 burn: false,
                                 poison: false,
-                                knockback: 1.4,
-                                splash: 1.75 * stats.area_mult,
+                                knockback: 1.4 + 0.35 * stats.trait_scale,
+                                splash: (1.75 + evo as f32 * 0.35) * stats.area_mult,
+                                grazed: false,
                             });
                         }
                     }
-                    _ => {
-                        // Mistral fast piercing gale feathers
-                        self.run.basic_cd = 0.56 * stats.cdr;
-                        let count = 2 + stats.extra_proj;
+                    5 => {
+                        self.run.basic_cd = (0.55 - evo as f32 * 0.04) * stats.cdr;
+                        let count = 2 + stats.extra_proj + evo as i32;
                         for k in 0..count {
                             let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.16;
                             let a = ang + off;
@@ -1148,23 +1568,88 @@ impl Game {
                                 uid: 0,
                                 enemy: false,
                                 style: 4,
-                                element: sp_kind,
+                                element: 5,
                                 x: self.x,
                                 y: self.y,
                                 vx: a.cos() * 14.5,
                                 vy: a.sin() * 14.5,
                                 radius: 0.24 * stats.area_mult,
                                 damage: power_base * 0.92,
-                                pierce: 3,
+                                pierce: 3 + evo,
                                 age: 0.0,
                                 max_age: 1.0,
-                                boomerang: false,
+                                boomerang: evo >= 2,
                                 hit_uids: vec![],
                                 chill: false,
                                 burn: false,
                                 poison: false,
                                 knockback: 0.35,
                                 splash: 0.0,
+                                grazed: false,
+                            });
+                        }
+                    }
+                    6 => {
+                        // Frostel chilling icicle fan
+                        self.run.basic_cd = (0.68 - evo as f32 * 0.04) * stats.cdr;
+                        let count = 2 + stats.extra_proj + evo as i32;
+                        for k in 0..count {
+                            let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.18;
+                            let a = ang + off;
+                            self.push_bullet(Bullet {
+                                uid: 0,
+                                enemy: false,
+                                style: 5,
+                                element: 6,
+                                x: self.x,
+                                y: self.y,
+                                vx: a.cos() * 11.8,
+                                vy: a.sin() * 11.8,
+                                radius: 0.25 * stats.area_mult,
+                                damage: power_base * 1.0,
+                                pierce: 1 + evo,
+                                age: 0.0,
+                                max_age: 1.15,
+                                boomerang: false,
+                                hit_uids: vec![],
+                                chill: true,
+                                burn: false,
+                                poison: false,
+                                knockback: 0.25,
+                                splash: if evo >= 2 { 1.0 } else { 0.0 },
+                                grazed: false,
+                            });
+                        }
+                    }
+                    _ => {
+                        // Luminel radiant prism lance
+                        self.run.basic_cd = (0.62 - evo as f32 * 0.04) * stats.cdr;
+                        let count = 1 + stats.extra_proj + evo as i32;
+                        for k in 0..count {
+                            let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.15;
+                            let a = ang + off;
+                            self.push_bullet(Bullet {
+                                uid: 0,
+                                enemy: false,
+                                style: 0,
+                                element: sp_kind,
+                                x: self.x,
+                                y: self.y,
+                                vx: a.cos() * 13.8,
+                                vy: a.sin() * 13.8,
+                                radius: 0.26 * stats.area_mult,
+                                damage: power_base * 1.15,
+                                pierce: 2 + evo,
+                                age: 0.0,
+                                max_age: 1.2,
+                                boomerang: false,
+                                hit_uids: vec![],
+                                chill: false,
+                                burn: false,
+                                poison: false,
+                                knockback: 0.35,
+                                splash: 0.9 * stats.area_mult,
+                                grazed: false,
                             });
                         }
                     }
@@ -1172,7 +1657,7 @@ impl Game {
             }
         }
 
-        // 2. Active Skills Auto-Casting
+        // 2. Active Skills Auto-Casting (supports Lv.6 Super Evolutions!)
         let n_slots = self.run.active_skills.len();
         for s_idx in 0..n_slots {
             let (id, lv, mut cd, mut phase) = {
@@ -1180,57 +1665,102 @@ impl Game {
                 (s.id, s.level, s.cd, s.phase)
             };
             let def = &data().active_skills[id];
-            let skill_dmg = def.power * (1.0 + 0.26 * (lv.saturating_sub(1)) as f32) * stats.dmg_mult;
+            let skill_dmg = def.power * (1.0 + 0.28 * (lv.saturating_sub(1)) as f32) * stats.dmg_mult;
+            let evolved = lv >= 6;
             if id == 0 {
-                // Continuous Flame Orbit
-                phase = (phase + (3.1 + 0.25 * lv as f32) * dt) % TAU;
-                let orbs = (2 + lv as i32 + stats.extra_proj) as usize;
-                let radius = (1.85 + 0.16 * lv as f32) * stats.area_mult;
-                let hit_r = 0.62 * stats.area_mult;
+                // Flame Orbit / Solar Corona
+                phase = (phase + (if evolved { 4.2 } else { 3.1 + 0.25 * lv as f32 }) * dt) % TAU;
+                let orbs = if evolved {
+                    8 + stats.extra_proj as usize
+                } else {
+                    (2 + lv as i32 + stats.extra_proj) as usize
+                };
+                let radius = (if evolved { 2.75 } else { 1.85 + 0.16 * lv as f32 }) * stats.area_mult;
+                let hit_r = 0.65 * stats.area_mult;
                 let mut hits = vec![];
                 for oi in 0..orbs {
                     let ang = phase + (oi as f32 * TAU) / orbs as f32;
                     let ox = self.x + ang.cos() * radius;
                     let oy = self.y + ang.sin() * radius;
                     for (ei, e) in self.run.enemies.iter().enumerate() {
-                        if e.hp > 0.0 && e.orbit_cd <= 0.0 && (e.x - ox).hypot(e.y - oy) <= hit_r + if e.boss { 0.7 } else { 0.32 } {
+                        if e.hp > 0.0
+                            && e.orbit_cd <= 0.0
+                            && (e.x - ox).hypot(e.y - oy) <= hit_r + if e.boss { 0.7 } else { 0.32 }
+                        {
                             hits.push((ei, e.x - self.x, e.y - self.y));
                         }
                     }
                 }
                 for (ei, dx, dy) in hits {
                     if self.run.enemies[ei].orbit_cd <= 0.0 {
-                        self.run.enemies[ei].orbit_cd = 0.35;
+                        self.run.enemies[ei].orbit_cd = if evolved { 0.22 } else { 0.35 };
                         let d = dx.hypot(dy).max(0.1);
-                        self.run.enemies[ei].vx += (dx / d) * 3.8;
-                        self.run.enemies[ei].vy += (dy / d) * 3.8;
-                        self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(1.5);
+                        if !self.run.enemies[ei].boss {
+                            self.run.enemies[ei].vx += (dx / d) * 3.8;
+                            self.run.enemies[ei].vy += (dy / d) * 3.8;
+                        }
+                        self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(1.8);
                         self.apply_enemy_damage(ei, skill_dmg, 0, false);
                     }
                 }
+                if evolved {
+                    cd -= dt;
+                    if cd <= 0.0 {
+                        cd = 1.6 * stats.cdr;
+                        for k in 0..4 {
+                            let a = phase + (k as f32 * TAU) / 4.0;
+                            self.push_bullet(Bullet {
+                                uid: 0,
+                                enemy: false,
+                                style: 0,
+                                element: 0,
+                                x: self.x + a.cos() * radius,
+                                y: self.y + a.sin() * radius,
+                                vx: a.cos() * 9.5,
+                                vy: a.sin() * 9.5,
+                                radius: 0.28,
+                                damage: skill_dmg * 0.85,
+                                pierce: 1,
+                                age: 0.0,
+                                max_age: 1.0,
+                                boomerang: false,
+                                hit_uids: vec![],
+                                chill: false,
+                                burn: true,
+                                poison: false,
+                                knockback: 0.5,
+                                splash: 1.1,
+                                grazed: false,
+                            });
+                        }
+                    }
+                }
                 self.run.active_skills[s_idx].phase = phase;
+                self.run.active_skills[s_idx].cd = cd;
                 continue;
             }
             cd -= dt;
             if cd <= 0.0 {
                 let fired = self.cast_active_skill(id, lv, skill_dmg, stats);
-                if fired {
-                    cd = def.cooldown * stats.cdr;
+                cd = if fired {
+                    def.cooldown * stats.cdr * if evolved { 0.8 } else { 1.0 }
                 } else {
-                    cd = 0.25;
-                }
+                    0.25
+                };
             }
             self.run.active_skills[s_idx].cd = cd;
         }
     }
 
     fn cast_active_skill(&mut self, id: usize, lv: u8, dmg: f32, stats: &Stats) -> bool {
+        let evolved = lv >= 6;
         if self.run.enemies.is_empty() && id != 6 && id != 1 {
             return false;
         }
         match id {
             1 => {
-                // Tide Nova expanding ring (clears bullets at Lv.2+)
+                // Tide Nova / Abyssal Tide
+                let r = (if evolved { 4.8 } else { 2.4 + 0.45 * lv as f32 }) * stats.area_mult;
                 self.run.hazards.push(Hazard {
                     kind: 4,
                     element: 1,
@@ -1238,26 +1768,31 @@ impl Game {
                     y: self.y,
                     x2: 0.0,
                     y2: 0.0,
-                    radius: (2.4 + 0.45 * lv as f32) * stats.area_mult,
+                    radius: r,
                     damage: dmg,
                     age: 0.0,
-                    duration: 0.45,
+                    duration: if evolved { 0.55 } else { 0.45 },
                     tick_cd: 0.0,
                     triggered: false,
                     clear_bullets: lv >= 2,
                 });
+                if evolved {
+                    if let Some(m) = self.team.get_mut(self.active) {
+                        m.hp = (m.hp + 2).min(m.max);
+                    }
+                }
                 self.run.fx.push(FxEvent {
                     kind: 4,
                     element: 1,
                     x: self.x,
                     y: self.y,
-                    radius: (2.4 + 0.45 * lv as f32) * stats.area_mult,
+                    radius: r,
                     ..Default::default()
                 });
                 true
             }
             2 => {
-                // Spore Pods at nearby enemies
+                // Spore Pods / Venom Bloom (vortex pools!)
                 let count = (1 + (lv as i32 + 1) / 2 + stats.extra_proj) as usize;
                 let mut targets: Vec<(f32, f32)> = self
                     .run
@@ -1273,16 +1808,16 @@ impl Game {
                     let ti = (roll(&mut self.seed, targets.len() as u32) as usize + k) % targets.len();
                     let (tx, ty) = targets.remove(ti.min(targets.len() - 1));
                     self.run.hazards.push(Hazard {
-                        kind: 0,
+                        kind: if evolved { 5 } else { 0 },
                         element: 2,
                         x: tx,
                         y: ty,
                         x2: 0.0,
                         y2: 0.0,
-                        radius: (1.3 + 0.15 * lv as f32) * stats.area_mult,
-                        damage: dmg * 0.52,
+                        radius: (if evolved { 2.45 } else { 1.3 + 0.15 * lv as f32 }) * stats.area_mult,
+                        damage: dmg * 0.54,
                         age: 0.0,
-                        duration: 3.5,
+                        duration: if evolved { 4.2 } else { 3.5 },
                         tick_cd: 0.05,
                         triggered: false,
                         clear_bullets: false,
@@ -1294,23 +1829,23 @@ impl Game {
                 true
             }
             3 => {
-                // Thunder Call forked lightning on nearby enemies
-                let count = (1 + lv as i32 + stats.extra_proj) as usize;
+                // Thunder Call / Storm Judgment
+                let count = (if evolved { 2 } else { 1 } * (1 + lv as i32) + stats.extra_proj) as usize;
                 let cands: Vec<usize> = self
                     .run
                     .enemies
                     .iter()
                     .enumerate()
-                    .filter(|(_, e)| e.hp > 0.0 && (e.x - self.x).hypot(e.y - self.y) <= 9.5)
+                    .filter(|(_, e)| e.hp > 0.0 && (e.x - self.x).hypot(e.y - self.y) <= 10.0)
                     .map(|(i, _)| i)
                     .collect();
                 if cands.is_empty() {
                     return false;
                 }
-                for _ in 0..count {
+                for _ in 0..count.min(12) {
                     let ei = cands[roll(&mut self.seed, cands.len() as u32) as usize];
                     let (tx, ty) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
-                    let aoe = 1.1 * stats.area_mult;
+                    let aoe = (if evolved { 1.6 } else { 1.1 }) * stats.area_mult;
                     self.run.fx.push(FxEvent {
                         kind: 1,
                         element: 3,
@@ -1333,8 +1868,15 @@ impl Game {
                 true
             }
             4 => {
-                // Quake Slam radial piercing ground fissures
-                let count = (4 + lv as i32 + stats.extra_proj) as usize;
+                // Quake Slam / Tectonic Rupture
+                let count = if evolved {
+                    12 + stats.extra_proj as usize
+                } else {
+                    (4 + lv as i32 + stats.extra_proj) as usize
+                };
+                if evolved {
+                    self.run.shield_hp = (self.run.shield_hp + 6.0).min(80.0);
+                }
                 let base_ang = randf(&mut self.seed) * TAU;
                 for k in 0..count {
                     let a = base_ang + (k as f32 * TAU) / count as f32;
@@ -1345,20 +1887,21 @@ impl Game {
                         element: 4,
                         x: self.x,
                         y: self.y,
-                        vx: a.cos() * 7.8,
-                        vy: a.sin() * 7.8,
-                        radius: 0.42 * stats.area_mult,
+                        vx: a.cos() * 8.2,
+                        vy: a.sin() * 8.2,
+                        radius: (if evolved { 0.5 } else { 0.42 }) * stats.area_mult,
                         damage: dmg,
-                        pierce: 10,
+                        pierce: 12,
                         age: 0.0,
-                        max_age: 1.05,
+                        max_age: 1.15,
                         boomerang: false,
                         hit_uids: vec![],
                         chill: false,
                         burn: false,
                         poison: false,
-                        knockback: 1.2,
+                        knockback: 1.35,
                         splash: 0.0,
+                        grazed: false,
                     });
                 }
                 self.run.fx.push(FxEvent {
@@ -1366,18 +1909,22 @@ impl Game {
                     element: 4,
                     x: self.x,
                     y: self.y,
-                    radius: 1.4 * stats.area_mult,
+                    radius: 1.5 * stats.area_mult,
                     ..Default::default()
                 });
                 true
             }
             5 => {
-                // Gale Boomerang blades
+                // Gale Boomerang / Skyrender Gale
                 let Some((_, tx, ty)) = self.nearest_enemy(11.0) else {
                     return false;
                 };
                 let ang = (ty - self.y).atan2(tx - self.x);
-                let count = (1 + (lv as i32 / 2) + stats.extra_proj) as usize;
+                let count = if evolved {
+                    5 + stats.extra_proj as usize
+                } else {
+                    (1 + (lv as i32 / 2) + stats.extra_proj) as usize
+                };
                 for k in 0..count {
                     let off = (k as f32 - (count - 1) as f32 * 0.5) * 0.34;
                     let a = ang + off;
@@ -1388,13 +1935,13 @@ impl Game {
                         element: 5,
                         x: self.x,
                         y: self.y,
-                        vx: a.cos() * 11.0,
-                        vy: a.sin() * 11.0,
-                        radius: 0.36 * stats.area_mult,
+                        vx: a.cos() * 11.5,
+                        vy: a.sin() * 11.5,
+                        radius: (if evolved { 0.48 } else { 0.36 }) * stats.area_mult,
                         damage: dmg,
-                        pierce: 12,
+                        pierce: 14,
                         age: 0.0,
-                        max_age: 1.4,
+                        max_age: 1.45,
                         boomerang: true,
                         hit_uids: vec![],
                         chill: false,
@@ -1402,13 +1949,18 @@ impl Game {
                         poison: false,
                         knockback: 0.45,
                         splash: 0.0,
+                        grazed: false,
                     });
                 }
                 true
             }
             6 => {
-                // Frost Shards radial chilling burst
-                let count = (6 + 2 * lv as i32 + stats.extra_proj) as usize;
+                // Frost Shards / Blizzard Nova
+                let count = if evolved {
+                    18 + stats.extra_proj as usize
+                } else {
+                    (6 + 2 * lv as i32 + stats.extra_proj) as usize
+                };
                 let base_ang = self.run.elapsed * 0.7;
                 for k in 0..count {
                     let a = base_ang + (k as f32 * TAU) / count as f32;
@@ -1419,13 +1971,13 @@ impl Game {
                         element: 6,
                         x: self.x,
                         y: self.y,
-                        vx: a.cos() * 11.0,
-                        vy: a.sin() * 11.0,
-                        radius: 0.25 * stats.area_mult,
+                        vx: a.cos() * 11.2,
+                        vy: a.sin() * 11.2,
+                        radius: 0.27 * stats.area_mult,
                         damage: dmg,
-                        pierce: 2,
+                        pierce: if evolved { 4 } else { 2 },
                         age: 0.0,
-                        max_age: 1.0,
+                        max_age: 1.08,
                         boomerang: false,
                         hit_uids: vec![],
                         chill: true,
@@ -1433,13 +1985,18 @@ impl Game {
                         poison: false,
                         knockback: 0.2,
                         splash: 0.0,
+                        grazed: false,
                     });
                 }
                 true
             }
             _ => {
-                // Starfall delayed radiant meteors onto enemy clusters
-                let count = (2 + lv as i32 + stats.extra_proj) as usize;
+                // Starfall / Celestial Cataclysm
+                let count = if evolved {
+                    8 + stats.extra_proj as usize
+                } else {
+                    (2 + lv as i32 + stats.extra_proj) as usize
+                };
                 let alive: Vec<(f32, f32)> = self
                     .run
                     .enemies
@@ -1455,12 +2012,12 @@ impl Game {
                     self.run.hazards.push(Hazard {
                         kind: 1,
                         element: 7,
-                        x: tx + (randf(&mut self.seed) - 0.5) * 0.8,
-                        y: ty + (randf(&mut self.seed) - 0.5) * 0.8,
+                        x: tx + (randf(&mut self.seed) - 0.5) * 0.9,
+                        y: ty + (randf(&mut self.seed) - 0.5) * 0.9,
                         x2: 0.0,
                         y2: 0.0,
-                        radius: (1.55 + 0.18 * lv as f32) * stats.area_mult,
-                        damage: dmg,
+                        radius: (if evolved { 2.2 } else { 1.55 + 0.18 * lv as f32 }) * stats.area_mult,
+                        damage: dmg * if evolved { 1.35 } else { 1.0 },
                         age: 0.0,
                         duration: 0.35,
                         tick_cd: 0.0,
@@ -1482,7 +2039,7 @@ impl Game {
         if b.uid == 0 {
             b.uid = self.next_uid();
         }
-        if self.run.bullets.len() >= 280 {
+        if self.run.bullets.len() >= 300 {
             if let Some(idx) = self.run.bullets.iter().position(|x| x.enemy == b.enemy) {
                 self.run.bullets.remove(idx);
             }
@@ -1495,9 +2052,12 @@ impl Game {
         let w = map.width() as f32;
         let h = map.height() as f32;
         let mut keep = vec![];
-        let mut splash_events: Vec<(f32, f32, f32, f32, usize, bool)> = vec![];
+        let mut splash_events: Vec<(f32, f32, f32, f32, usize, bool, bool)> = vec![];
         let mut hit_player = 0.0f32;
+        let mut graze_zap = false;
         let bullets = std::mem::take(&mut self.run.bullets);
+        let active_sp = self.active_mon().map(|m| m.id).unwrap_or(0);
+
         for mut b in bullets {
             b.age += dt;
             if b.age >= b.max_age {
@@ -1523,7 +2083,24 @@ impl Game {
             }
             if b.enemy {
                 let d = (b.x - self.x).hypot(b.y - self.y);
-                if d <= b.radius + PLAYER_RADIUS * 0.85 {
+                let hit_r = b.radius + PLAYER_RADIUS * 0.82;
+                if d <= hit_r {
+                    if self.run.dash_t > 0.0 && self.run.perfect_dash_cd <= 0.0 {
+                        // Perfect Dash!
+                        self.run.haste_t = 2.5;
+                        self.run.resonance = (self.run.resonance + 15.0 * stats.res_mult).min(100.0);
+                        self.run.perfect_dash_cd = 1.0;
+                        self.run.graze_count += 1;
+                        self.run.fx.push(FxEvent {
+                            kind: 10,
+                            element: 5,
+                            x: self.x,
+                            y: self.y,
+                            value: 7.0,
+                            ..Default::default()
+                        });
+                        continue;
+                    }
                     hit_player = hit_player.max(b.damage);
                     self.run.fx.push(FxEvent {
                         kind: 0,
@@ -1534,6 +2111,40 @@ impl Game {
                         ..Default::default()
                     });
                     continue;
+                } else if !b.grazed && d <= hit_r + 0.58 {
+                    b.grazed = true;
+                    if self.run.dash_t > 0.0 && self.run.perfect_dash_cd <= 0.0 {
+                        self.run.haste_t = 2.5;
+                        self.run.resonance = (self.run.resonance + 15.0 * stats.res_mult).min(100.0);
+                        self.run.perfect_dash_cd = 1.0;
+                        self.run.fx.push(FxEvent {
+                            kind: 10,
+                            element: 5,
+                            x: self.x,
+                            y: self.y,
+                            value: 7.0,
+                            ..Default::default()
+                        });
+                    } else {
+                        self.run.resonance = (self.run.resonance + 4.0 * stats.res_mult).min(100.0);
+                        self.run.run_xp += 3;
+                        self.run.dash_cd = (self.run.dash_cd - 0.15).max(0.0);
+                        self.run.graze_count += 1;
+                        if self.run.graze_cd <= 0.0 {
+                            self.run.graze_cd = 0.35;
+                            self.run.fx.push(FxEvent {
+                                kind: 10,
+                                element: 3,
+                                x: self.x,
+                                y: self.y,
+                                value: 6.0,
+                                ..Default::default()
+                            });
+                        }
+                        if active_sp == 3 {
+                            graze_zap = true;
+                        }
+                    }
                 }
                 keep.push(b);
             } else {
@@ -1553,17 +2164,18 @@ impl Game {
                         b.hit_uids.push(self.run.enemies[ei].uid);
                         let (ex, ey) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
                         if b.splash > 0.0 {
-                            splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn));
+                            splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn, b.chill));
                         } else {
                             self.apply_enemy_damage(ei, b.damage, b.element, false);
                             if b.chill {
-                                self.run.enemies[ei].slow_t = self.run.enemies[ei].slow_t.max(2.2);
+                                self.apply_chill(ei, stats);
                             }
                             if b.burn {
-                                self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(2.5);
+                                self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(2.6);
                             }
                             if b.poison {
-                                self.run.enemies[ei].poison_t = self.run.enemies[ei].poison_t.max(3.0);
+                                self.run.enemies[ei].poison_t =
+                                    self.run.enemies[ei].poison_t.max(3.2 * stats.trait_scale);
                             }
                             if b.knockback > 0.0 && !self.run.enemies[ei].boss {
                                 let mag = b.vx.hypot(b.vy).max(0.1);
@@ -1585,7 +2197,24 @@ impl Game {
             }
         }
         self.run.bullets = keep;
-        for (sx, sy, rad, dmg, elem, burn) in splash_events {
+
+        if graze_zap {
+            if let Some((ei, tx, ty)) = self.nearest_enemy(7.5) {
+                self.run.fx.push(FxEvent {
+                    kind: 1,
+                    element: 3,
+                    x: self.x,
+                    y: self.y,
+                    x2: tx,
+                    y2: ty,
+                    radius: 0.15,
+                    ..Default::default()
+                });
+                self.apply_enemy_damage(ei, 18.0 * stats.dmg_mult, 3, false);
+            }
+        }
+
+        for (sx, sy, rad, dmg, elem, burn, chill) in splash_events {
             self.run.fx.push(FxEvent {
                 kind: 3,
                 element: elem,
@@ -1599,15 +2228,33 @@ impl Game {
                     && (self.run.enemies[ei].x - sx).hypot(self.run.enemies[ei].y - sy) <= rad
                 {
                     if burn {
-                        self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(2.5);
+                        self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(2.6);
+                    }
+                    if chill {
+                        self.apply_chill(ei, stats);
                     }
                     self.apply_enemy_damage(ei, dmg, elem, false);
                 }
             }
         }
-        let _ = stats;
         if hit_player > 0.0 {
             self.damage_player(hit_player);
+        }
+    }
+
+    fn apply_chill(&mut self, ei: usize, _stats: &Stats) {
+        let inc = if self.active_mon().is_some_and(|m| m.id == 6 && m.evo >= 1) {
+            2
+        } else {
+            1
+        };
+        let e = &mut self.run.enemies[ei];
+        e.chill_t = e.chill_t.max(2.8);
+        e.slow_t = e.slow_t.max(2.2);
+        e.chill_stacks = e.chill_stacks.saturating_add(inc);
+        if e.chill_stacks >= 3 {
+            e.chill_stacks = 0;
+            e.freeze_t = e.freeze_t.max(1.6);
         }
     }
 
@@ -1619,8 +2266,21 @@ impl Game {
             h.age += dt;
             let progress = (h.age / h.duration.max(0.01)).clamp(0.0, 1.0);
             match h.kind {
-                0 => {
-                    // Spore Pool periodic damage + slow
+                0 | 5 => {
+                    // Spore Pool / Venom Bloom Vortex
+                    if h.kind == 5 {
+                        for e in &mut self.run.enemies {
+                            if !e.boss && e.hp > 0.0 {
+                                let dx = h.x - e.x;
+                                let dy = h.y - e.y;
+                                let d = dx.hypot(dy).max(0.15);
+                                if d <= h.radius * 1.4 {
+                                    e.x += (dx / d) * 1.8 * dt;
+                                    e.y += (dy / d) * 1.8 * dt;
+                                }
+                            }
+                        }
+                    }
                     h.tick_cd -= dt;
                     if h.tick_cd <= 0.0 {
                         h.tick_cd = 0.45;
@@ -1629,7 +2289,7 @@ impl Game {
                                 && (self.run.enemies[ei].x - h.x).hypot(self.run.enemies[ei].y - h.y) <= h.radius
                             {
                                 self.run.enemies[ei].slow_t = self.run.enemies[ei].slow_t.max(0.9);
-                                self.run.enemies[ei].poison_t = self.run.enemies[ei].poison_t.max(2.0);
+                                self.run.enemies[ei].poison_t = self.run.enemies[ei].poison_t.max(2.2);
                                 self.apply_enemy_damage(ei, h.damage, h.element, false);
                             }
                         }
@@ -1639,11 +2299,10 @@ impl Game {
                     }
                 }
                 1 => {
-                    // Starfall delay -> explosion
                     if h.age >= h.duration {
                         self.run.fx.push(FxEvent {
                             kind: 3,
-                            element: 7,
+                            element: h.element,
                             x: h.x,
                             y: h.y,
                             radius: h.radius,
@@ -1653,7 +2312,7 @@ impl Game {
                             if self.run.enemies[ei].hp > 0.0
                                 && (self.run.enemies[ei].x - h.x).hypot(self.run.enemies[ei].y - h.y) <= h.radius
                             {
-                                self.apply_enemy_damage(ei, h.damage, 7, false);
+                                self.apply_enemy_damage(ei, h.damage, h.element, false);
                             }
                         }
                     } else {
@@ -1661,7 +2320,6 @@ impl Game {
                     }
                 }
                 2 => {
-                    // Enemy Melee Slam warning -> hits player if inside radius
                     if h.age >= h.duration {
                         self.run.fx.push(FxEvent {
                             kind: 2,
@@ -1679,18 +2337,16 @@ impl Game {
                     }
                 }
                 3 => {
-                    // Enemy dash telegraph line
                     if h.age < h.duration {
                         keep.push(h);
                     }
                 }
                 _ => {
-                    // Tide Nova expanding ring
                     let cur_r = 0.4 + (h.radius - 0.4) * progress;
                     if h.clear_bullets {
-                        self.run.bullets.retain(|b| {
-                            !b.enemy || (b.x - h.x).hypot(b.y - h.y) > cur_r + 0.35
-                        });
+                        self.run
+                            .bullets
+                            .retain(|b| !b.enemy || (b.x - h.x).hypot(b.y - h.y) > cur_r + 0.35);
                     }
                     if !h.triggered && progress >= 0.35 {
                         h.triggered = true;
@@ -1723,6 +2379,8 @@ impl Game {
         let px = self.x;
         let py = self.y;
         let map = &data().maps[self.map];
+        let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
+        let tier_spd = data().threat_tiers[tier_idx].spd_mult;
         let mut new_bullets: Vec<Bullet> = vec![];
         let mut new_hazards: Vec<Hazard> = vec![];
         let mut player_hit = 0.0f32;
@@ -1734,17 +2392,26 @@ impl Game {
             if e.hp <= 0.0 {
                 continue;
             }
+            for tr in [
+                &mut e.orbit_cd,
+                &mut e.touch_cd,
+                &mut e.slow_t,
+                &mut e.wet_t,
+                &mut e.shock_t,
+                &mut e.chill_t,
+                &mut e.freeze_t,
+                &mut e.reaction_cd,
+            ] {
+                if *tr > 0.0 {
+                    *tr = (*tr - dt).max(0.0);
+                }
+            }
             if e.hit_flash > 0.0 {
                 e.hit_flash = (e.hit_flash - dt * 6.0).max(0.0);
             }
-            if e.orbit_cd > 0.0 {
-                e.orbit_cd = (e.orbit_cd - dt).max(0.0);
-            }
-            if e.touch_cd > 0.0 {
-                e.touch_cd = (e.touch_cd - dt).max(0.0);
-            }
-            if e.slow_t > 0.0 {
-                e.slow_t = (e.slow_t - dt).max(0.0);
+            if e.boss && !e.enraged && e.hp <= e.max_hp * 0.5 {
+                e.enraged = true;
+                e.attack_cd = 0.4;
             }
             if e.burn_t > 0.0 || e.poison_t > 0.0 {
                 e.burn_t = (e.burn_t - dt).max(0.0);
@@ -1759,7 +2426,21 @@ impl Game {
                     }
                 }
             }
-            let slow_mult = if e.slow_t > 0.0 { 0.6 } else { 1.0 };
+
+            // Frozen enemies cannot act or move!
+            let damp = (-8.0 * dt).exp();
+            e.vx *= damp;
+            e.vy *= damp;
+            if e.freeze_t > 0.0 {
+                e.x += e.vx * dt;
+                e.y += e.vy * dt;
+                resolve_tile_collisions(map, &mut e.x, &mut e.y, if e.boss { 0.72 } else { 0.36 }, true);
+                continue;
+            }
+
+            let slow_mult = (if e.slow_t > 0.0 { 0.6 } else { 1.0 })
+                * (if e.affix == 1 { 1.25 } else { 1.0 })
+                * tier_spd;
             let dx = px - e.x;
             let dy = py - e.y;
             let dist = dx.hypot(dy).max(0.01);
@@ -1768,17 +2449,15 @@ impl Game {
             let base_dmg = (6.0 + self.run.wave as f32 * 1.4)
                 * if e.boss {
                     1.6
+                } else if e.mini_boss {
+                    1.35
                 } else if e.elite {
                     1.25
                 } else {
                     1.0
                 };
             let elem = data().species[e.species].kind;
-
-            // Friction on knockback velocity
-            let damp = (-8.0 * dt).exp();
-            e.vx *= damp;
-            e.vy *= damp;
+            let cd_rate = if e.enraged { 1.35 } else { 1.0 };
 
             if e.boss {
                 match e.state {
@@ -1788,47 +2467,44 @@ impl Game {
                             e.x += (dx / dist) * spd * dt;
                             e.y += (dy / dist) * spd * dt;
                         }
-                        e.attack_cd -= dt;
+                        e.attack_cd -= dt * cd_rate;
                         if e.attack_cd <= 0.0 {
                             e.boss_phase = (e.boss_phase + 1) % 3;
                             match e.boss_phase {
                                 0 => {
-                                    // Spiral danmaku burst
                                     e.state = EnemyState::Windup;
                                     e.state_t = 1.8;
                                     e.burst_cd = 0.0;
-                                    e.attack_cd = 1.9;
+                                    e.attack_cd = 1.8;
                                 }
                                 1 => {
-                                    // Telegraphed melee dash + wake orbs
                                     e.state = EnemyState::Windup;
-                                    e.state_t = 0.65;
+                                    e.state_t = 0.6;
                                     e.aim_x = dx / dist;
                                     e.aim_y = dy / dist;
-                                    e.attack_cd = 2.0;
+                                    e.attack_cd = 1.9;
                                     new_hazards.push(Hazard {
                                         kind: 3,
                                         element: elem,
                                         x: e.x,
                                         y: e.y,
-                                        x2: e.x + e.aim_x * 5.8,
-                                        y2: e.y + e.aim_y * 5.8,
+                                        x2: e.x + e.aim_x * 6.0,
+                                        y2: e.y + e.aim_y * 6.0,
                                         radius: 0.72,
                                         damage: base_dmg * 1.1,
                                         age: 0.0,
-                                        duration: 0.65,
+                                        duration: 0.6,
                                         tick_cd: 0.0,
                                         triggered: false,
                                         clear_bullets: false,
                                     });
                                 }
                                 _ => {
-                                    // Double offset radial ring
                                     e.state = EnemyState::Windup;
                                     e.state_t = 0.5;
                                     e.burst_left = 2;
                                     e.burst_cd = 0.0;
-                                    e.attack_cd = 2.0;
+                                    e.attack_cd = 1.9;
                                 }
                             }
                         }
@@ -1838,10 +2514,11 @@ impl Game {
                         if e.boss_phase == 0 {
                             e.burst_cd -= dt;
                             if e.burst_cd <= 0.0 {
-                                e.burst_cd = 0.24;
-                                e.spiral_angle += 0.36;
-                                for s in 0..3 {
-                                    let a = e.spiral_angle + (s as f32 * TAU) / 3.0;
+                                e.burst_cd = if e.enraged { 0.19 } else { 0.24 };
+                                e.spiral_angle += 0.34;
+                                let arms = if e.enraged { 5 } else { 3 };
+                                for s in 0..arms {
+                                    let a = e.spiral_angle + (s as f32 * TAU) / arms as f32;
                                     self.serial += 1;
                                     new_bullets.push(Bullet {
                                         uid: self.serial,
@@ -1850,8 +2527,8 @@ impl Game {
                                         element: elem,
                                         x: e.x,
                                         y: e.y,
-                                        vx: a.cos() * 4.8,
-                                        vy: a.sin() * 4.8,
+                                        vx: a.cos() * 4.8 * tier_spd,
+                                        vy: a.sin() * 4.8 * tier_spd,
                                         radius: 0.24,
                                         damage: base_dmg * 0.85,
                                         pierce: 1,
@@ -1864,6 +2541,7 @@ impl Game {
                                         poison: false,
                                         knockback: 0.0,
                                         splash: 0.0,
+                                        grazed: false,
                                     });
                                 }
                             }
@@ -1879,11 +2557,12 @@ impl Game {
                         } else {
                             e.burst_cd -= dt;
                             if e.burst_cd <= 0.0 && e.burst_left > 0 {
-                                e.burst_cd = 0.45;
-                                let offset = if e.burst_left == 1 { TAU / 20.0 } else { 0.0 };
+                                e.burst_cd = 0.42;
+                                let cnt = if e.enraged { 14 } else { 10 };
+                                let offset = if e.burst_left == 1 { TAU / (cnt as f32 * 2.0) } else { 0.0 };
                                 e.burst_left -= 1;
-                                for s in 0..10 {
-                                    let a = offset + (s as f32 * TAU) / 10.0;
+                                for s in 0..cnt {
+                                    let a = offset + (s as f32 * TAU) / cnt as f32;
                                     self.serial += 1;
                                     new_bullets.push(Bullet {
                                         uid: self.serial,
@@ -1892,8 +2571,8 @@ impl Game {
                                         element: elem,
                                         x: e.x,
                                         y: e.y,
-                                        vx: a.cos() * 4.5,
-                                        vy: a.sin() * 4.5,
+                                        vx: a.cos() * 4.6 * tier_spd,
+                                        vy: a.sin() * 4.6 * tier_spd,
                                         radius: 0.24,
                                         damage: base_dmg * 0.9,
                                         pierce: 1,
@@ -1906,6 +2585,7 @@ impl Game {
                                         poison: false,
                                         knockback: 0.0,
                                         splash: 0.0,
+                                        grazed: false,
                                     });
                                 }
                             }
@@ -1916,8 +2596,8 @@ impl Game {
                     }
                     EnemyState::Charge => {
                         e.state_t -= dt;
-                        e.x += e.aim_x * 11.5 * dt;
-                        e.y += e.aim_y * 11.5 * dt;
+                        e.x += e.aim_x * 11.5 * tier_spd * dt;
+                        e.y += e.aim_y * 11.5 * tier_spd * dt;
                         e.burst_cd -= dt;
                         if e.burst_cd <= 0.0 {
                             e.burst_cd = 0.14;
@@ -1945,6 +2625,7 @@ impl Game {
                                     poison: false,
                                     knockback: 0.0,
                                     splash: 0.0,
+                                    grazed: false,
                                 });
                             }
                         }
@@ -1957,12 +2638,14 @@ impl Game {
                 match e.state {
                     EnemyState::Chase => {
                         let (spd, min_pref, max_pref) = match e.species {
-                            4 => (1.9, 0.0, 1.5), // Craglet melee bruiser
-                            0 => (2.8, 0.0, 3.6), // Kindlet melee charger
-                            2 => (2.2, 1.6, 5.2), // Briar hybrid
-                            3 => (2.9, 4.5, 7.5), // Zipkit aimed danmaku
-                            1 => (2.1, 4.5, 7.0), // Dewfin ring danmaku
-                            _ => (3.0, 5.0, 8.0), // Mistral fan danmaku
+                            4 => (1.9, 0.0, 1.5),
+                            0 => (2.8, 0.0, 3.6),
+                            2 => (2.2, 1.6, 5.2),
+                            3 => (2.9, 4.5, 7.5),
+                            1 => (2.1, 4.5, 7.0),
+                            6 => (2.3, 4.2, 7.2),
+                            7 => (2.7, 5.0, 8.2),
+                            _ => (3.0, 5.0, 8.0),
                         };
                         let move_s = spd * slow_mult;
                         if dist > max_pref {
@@ -1971,8 +2654,7 @@ impl Game {
                         } else if dist < min_pref {
                             e.x -= (dx / dist) * move_s * 0.65 * dt;
                             e.y -= (dy / dist) * move_s * 0.65 * dt;
-                        } else if matches!(e.species, 1 | 3 | 5) {
-                            // Subtle strafe for ranged shooters
+                        } else if matches!(e.species, 1 | 3 | 5 | 6 | 7) {
                             let strafe = if e.uid % 2 == 0 { 1.0 } else { -1.0 };
                             e.x += (-dy / dist) * move_s * 0.45 * strafe * dt;
                             e.y += (dx / dist) * move_s * 0.45 * strafe * dt;
@@ -2049,24 +2731,17 @@ impl Game {
                                     e.aim_y = dy / dist;
                                     e.attack_cd = 2.8;
                                 }
-                                3 if dist <= 9.2 => {
+                                3 | 5 | 6 | 7 if dist <= 9.5 => {
                                     e.state = EnemyState::Windup;
-                                    e.state_t = 0.5;
+                                    e.state_t = 0.48;
                                     e.aim_x = dx / dist;
                                     e.aim_y = dy / dist;
-                                    e.attack_cd = 2.6;
+                                    e.attack_cd = if e.mini_boss { 1.9 } else { 2.75 };
                                 }
                                 1 if dist <= 8.8 => {
                                     e.state = EnemyState::Windup;
                                     e.state_t = 0.55;
                                     e.attack_cd = 3.1;
-                                }
-                                5 if dist <= 9.5 => {
-                                    e.state = EnemyState::Windup;
-                                    e.state_t = 0.48;
-                                    e.aim_x = dx / dist;
-                                    e.aim_y = dy / dist;
-                                    e.attack_cd = 2.7;
                                 }
                                 _ => {}
                             }
@@ -2107,15 +2782,23 @@ impl Game {
                                             poison: false,
                                             knockback: 0.0,
                                             splash: 0.0,
+                                            grazed: false,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
                                 }
-                                3 => {
+                                3 | 5 => {
                                     let ang = e.aim_y.atan2(e.aim_x);
-                                    let cnt = if e.elite { 5 } else { 3 };
+                                    let cnt = if e.species == 5 {
+                                        if e.elite { 7 } else { 5 }
+                                    } else if e.elite {
+                                        5
+                                    } else {
+                                        3
+                                    };
+                                    let spd = if e.species == 5 { 6.0 } else { 5.6 };
                                     for k in 0..cnt {
-                                        let off = (k as f32 - (cnt - 1) as f32 * 0.5) * 0.22;
+                                        let off = (k as f32 - (cnt - 1) as f32 * 0.5) * 0.2;
                                         let a = ang + off;
                                         self.serial += 1;
                                         new_bullets.push(Bullet {
@@ -2125,8 +2808,8 @@ impl Game {
                                             element: elem,
                                             x: e.x,
                                             y: e.y,
-                                            vx: a.cos() * 5.7,
-                                            vy: a.sin() * 5.7,
+                                            vx: a.cos() * spd * tier_spd,
+                                            vy: a.sin() * spd * tier_spd,
                                             radius: 0.2,
                                             damage: base_dmg * 0.85,
                                             pierce: 1,
@@ -2139,12 +2822,21 @@ impl Game {
                                             poison: false,
                                             knockback: 0.0,
                                             splash: 0.0,
+                                            grazed: false,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
                                 }
-                                1 => {
-                                    let cnt = if e.elite { 10 } else { 6 };
+                                1 | 6 => {
+                                    let cnt = if e.mini_boss {
+                                        10
+                                    } else if e.elite {
+                                        8
+                                    } else if e.species == 6 {
+                                        4
+                                    } else {
+                                        6
+                                    };
                                     let base_ang = dy.atan2(dx);
                                     for k in 0..cnt {
                                         let a = base_ang + (k as f32 * TAU) / cnt as f32;
@@ -2156,8 +2848,8 @@ impl Game {
                                             element: elem,
                                             x: e.x,
                                             y: e.y,
-                                            vx: a.cos() * 4.4,
-                                            vy: a.sin() * 4.4,
+                                            vx: a.cos() * 4.5 * tier_spd,
+                                            vy: a.sin() * 4.5 * tier_spd,
                                             radius: 0.21,
                                             damage: base_dmg * 0.85,
                                             pierce: 1,
@@ -2170,31 +2862,32 @@ impl Game {
                                             poison: false,
                                             knockback: 0.0,
                                             splash: 0.0,
+                                            grazed: false,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
                                 }
-                                5 => {
-                                    let ang = e.aim_y.atan2(e.aim_x);
-                                    let cnt = if e.elite { 7 } else { 5 };
+                                7 => {
+                                    // Luminel 8-way cross/diagonal star burst
+                                    let cnt = if e.elite { 12 } else { 8 };
+                                    let base_ang = if e.uid % 2 == 0 { 0.0 } else { TAU / 16.0 };
                                     for k in 0..cnt {
-                                        let off = (k as f32 - (cnt - 1) as f32 * 0.5) * 0.18;
-                                        let a = ang + off;
+                                        let a = base_ang + (k as f32 * TAU) / cnt as f32;
                                         self.serial += 1;
                                         new_bullets.push(Bullet {
                                             uid: self.serial,
                                             enemy: true,
                                             style: 0,
-                                            element: elem,
+                                            element: 7,
                                             x: e.x,
                                             y: e.y,
-                                            vx: a.cos() * 6.0,
-                                            vy: a.sin() * 6.0,
-                                            radius: 0.2,
-                                            damage: base_dmg * 0.85,
+                                            vx: a.cos() * 4.9 * tier_spd,
+                                            vy: a.sin() * 4.9 * tier_spd,
+                                            radius: 0.22,
+                                            damage: base_dmg * 0.9,
                                             pierce: 1,
                                             age: 0.0,
-                                            max_age: 2.5,
+                                            max_age: 3.0,
                                             boomerang: false,
                                             hit_uids: vec![],
                                             chill: false,
@@ -2202,6 +2895,7 @@ impl Game {
                                             poison: false,
                                             knockback: 0.0,
                                             splash: 0.0,
+                                            grazed: false,
                                         });
                                     }
                                     e.state = EnemyState::Chase;
@@ -2214,8 +2908,8 @@ impl Game {
                     }
                     EnemyState::Charge => {
                         e.state_t -= dt;
-                        e.x += e.aim_x * 8.2 * dt;
-                        e.y += e.aim_y * 8.2 * dt;
+                        e.x += e.aim_x * 8.2 * tier_spd * dt;
+                        e.y += e.aim_y * 8.2 * tier_spd * dt;
                         e.burst_cd -= dt;
                         if e.burst_cd <= 0.0 {
                             e.burst_cd = 0.2;
@@ -2241,6 +2935,7 @@ impl Game {
                                 poison: false,
                                 knockback: 0.0,
                                 splash: 0.0,
+                                grazed: false,
                             });
                         }
                         if e.state_t <= 0.0 {
@@ -2260,15 +2955,20 @@ impl Game {
                 true,
             );
 
-            // Contact melee damage
-            let hit_dist = PLAYER_RADIUS + if e.boss { 0.78 } else if e.elite { 0.48 } else { 0.36 };
+            let hit_dist = PLAYER_RADIUS
+                + if e.boss {
+                    0.78
+                } else if e.elite {
+                    0.48
+                } else {
+                    0.36
+                };
             if (e.x - px).hypot(e.y - py) <= hit_dist && e.touch_cd <= 0.0 {
                 e.touch_cd = 0.6;
                 player_hit = player_hit.max(base_dmg);
             }
         }
 
-        // Soft separation so hordes remain readable
         for i in 0..n {
             for j in (i + 1)..n {
                 let dx = self.run.enemies[j].x - self.run.enemies[i].x;
@@ -2313,10 +3013,53 @@ impl Game {
         let mult = type_mult(elem, def_kind);
         let crit = !is_dot && randf(&mut self.seed) < stats.crit_chance;
         let dmg = (raw * mult * if crit { stats.crit_mult } else { 1.0 }).max(1.0);
-        let e = &mut self.run.enemies[ei];
-        e.hp = (e.hp - dmg).max(0.0);
-        e.hit_flash = 1.0;
-        let (ex, ey) = (e.x, e.y);
+        let (ex, ey, react_id) = {
+            let e = &mut self.run.enemies[ei];
+            e.hp = (e.hp - dmg).max(0.0);
+            e.hit_flash = 1.0;
+
+            let mut react = 0u8;
+            if !is_dot && e.reaction_cd <= 0.0 {
+                if (elem == 0 && e.wet_t > 0.0) || (elem == 1 && e.burn_t > 0.0) {
+                    react = 1; // Vaporize
+                    e.wet_t = 0.0;
+                    e.burn_t = 0.0;
+                } else if (elem == 0 && e.shock_t > 0.0) || (elem == 3 && e.burn_t > 0.0) {
+                    react = 2; // Overload
+                    e.shock_t = 0.0;
+                    e.burn_t = 0.0;
+                } else if (elem == 1 && e.shock_t > 0.0) || (elem == 3 && e.wet_t > 0.0) {
+                    react = 3; // Electro-Charge
+                    e.shock_t = 0.0;
+                    e.wet_t = 0.0;
+                } else if elem == 2 && (e.wet_t > 0.0 || e.shock_t > 0.0) {
+                    react = 4; // Bloom
+                    e.wet_t = 0.0;
+                    e.shock_t = 0.0;
+                } else if (elem == 4 || elem == 0) && (e.freeze_t > 0.0 || e.chill_t > 0.0) {
+                    react = 5; // Shatter
+                    e.freeze_t = 0.0;
+                    e.chill_t = 0.0;
+                    e.chill_stacks = 0;
+                }
+                if react > 0 {
+                    e.reaction_cd = 0.45;
+                }
+            }
+            // Refresh elemental aura on target
+            if !is_dot {
+                match elem {
+                    0 => e.burn_t = e.burn_t.max(2.5),
+                    1 => e.wet_t = e.wet_t.max(3.5),
+                    2 => e.poison_t = e.poison_t.max(3.0),
+                    3 => e.shock_t = e.shock_t.max(3.0),
+                    6 => e.chill_t = e.chill_t.max(3.0),
+                    _ => {}
+                }
+            }
+            (e.x, e.y, react)
+        };
+
         let flags = (if crit { 1.0 } else { 0.0 }) + (if mult > 1.0 { 2.0 } else { 0.0 });
         self.run.fx.push(FxEvent {
             kind: 9,
@@ -2337,19 +3080,110 @@ impl Game {
                 ..Default::default()
             });
         }
+
+        if react_id > 0 {
+            self.run.resonance = (self.run.resonance + 5.0 * stats.res_mult).min(100.0);
+            self.run.fx.push(FxEvent {
+                kind: 10,
+                element: elem,
+                x: ex,
+                y: ey,
+                value: react_id as f32,
+                ..Default::default()
+            });
+            let bonus = match react_id {
+                1 => dmg * 0.6 * stats.reaction_mult,
+                2 => dmg * 0.45 * stats.reaction_mult,
+                3 => dmg * 0.4 * stats.reaction_mult,
+                4 => dmg * 0.55 * stats.reaction_mult,
+                _ => dmg * 0.8 * stats.shatter_mult * stats.reaction_mult,
+            };
+            let aoe = match react_id {
+                2 => 2.1,
+                4 | 5 => 1.8,
+                _ => 1.5,
+            };
+            if react_id == 3 {
+                // Chain Electro-Charge lightning to nearby enemies
+                let mut chained = 0;
+                for j in 0..self.run.enemies.len() {
+                    if j == ei || self.run.enemies[j].hp <= 0.0 {
+                        continue;
+                    }
+                    let tx = self.run.enemies[j].x;
+                    let ty = self.run.enemies[j].y;
+                    if (tx - ex).hypot(ty - ey) <= 3.6 {
+                        self.run.enemies[j].hp = (self.run.enemies[j].hp - bonus).max(0.0);
+                        self.run.enemies[j].hit_flash = 0.8;
+                        self.run.fx.push(FxEvent {
+                            kind: 1,
+                            element: 3,
+                            x: ex,
+                            y: ey,
+                            x2: tx,
+                            y2: ty,
+                            radius: 0.15,
+                            ..Default::default()
+                        });
+                        chained += 1;
+                        if chained >= 3 {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                self.run.fx.push(FxEvent {
+                    kind: 3,
+                    element: elem,
+                    x: ex,
+                    y: ey,
+                    radius: aoe,
+                    ..Default::default()
+                });
+                for j in 0..self.run.enemies.len() {
+                    if self.run.enemies[j].hp <= 0.0 {
+                        continue;
+                    }
+                    let dx = self.run.enemies[j].x - ex;
+                    let dy = self.run.enemies[j].y - ey;
+                    let d = dx.hypot(dy).max(0.1);
+                    if d <= aoe {
+                        self.run.enemies[j].hp = (self.run.enemies[j].hp - bonus).max(0.0);
+                        self.run.enemies[j].hit_flash = 0.8;
+                        if react_id == 2 && !self.run.enemies[j].boss {
+                            self.run.enemies[j].vx += (dx / d) * 6.0;
+                            self.run.enemies[j].vy += (dy / d) * 6.0;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     pub(crate) fn damage_player(&mut self, raw: f32) {
-        if self.run.invuln > 0.0 || self.run.status != RunStatus::Fighting || self.active >= self.team.len() {
+        if self.run.invuln > 0.0
+            || self.run.status != RunStatus::Fighting
+            || self.active >= self.team.len()
+        {
             return;
         }
         let stats = self.stats();
-        // Scale incoming damage by max_hp_mult so Dew Vitality effectively boosts Max HP cleanly
-        let eff_dmg = (raw * stats.dmg_taken_mult) / stats.max_hp_mult;
+        let mut after_armor = (raw * stats.dmg_taken_mult).max(1.0);
+        if self.run.shield_hp > 0.0 {
+            let absorbed = self.run.shield_hp.min(after_armor);
+            self.run.shield_hp -= absorbed;
+            after_armor -= absorbed;
+            if after_armor <= 0.01 {
+                self.run.invuln = 0.35;
+                return;
+            }
+        }
+
+        let eff_dmg = after_armor / stats.max_hp_mult;
         self.run.dmg_acc += eff_dmg;
         let int_dmg = self.run.dmg_acc.floor() as i32;
         self.run.dmg_acc -= int_dmg as f32;
-        let display_dmg = (raw * stats.dmg_taken_mult).round().max(1.0);
+        let display_dmg = after_armor.round().max(1.0);
         self.run.invuln = 0.65;
         self.run.hit_flash = 1.0;
         self.run.fx.push(FxEvent {
@@ -2365,7 +3199,6 @@ impl Game {
         m.hp = (m.hp - int_dmg.max(1)).max(0);
         if m.hp == 0 {
             self.run.dmg_acc = 0.0;
-            // Auto-switch to next living spirit
             if let Some(next_idx) = self.team.iter().take(6).position(|s| s.hp > 0) {
                 self.active = next_idx;
                 self.run.invuln = 1.2;
@@ -2388,6 +3221,33 @@ impl Game {
                         e.vy += (dy / d) * 8.0;
                     }
                 }
+            } else if self.run.revives_left > 0 {
+                // Aegis Revival!
+                self.run.revives_left -= 1;
+                self.run.invuln = 2.5;
+                for s in &mut self.team {
+                    s.hp = ((s.max as f32) * 0.6).round().max(1.0) as i32;
+                }
+                self.active = 0;
+                self.run.bullets.retain(|b| !b.enemy);
+                let (px, py) = (self.x, self.y);
+                for e in &mut self.run.enemies {
+                    let dx = e.x - px;
+                    let dy = e.y - py;
+                    let d = dx.hypot(dy).max(0.1);
+                    if d <= 5.5 && !e.boss {
+                        e.vx += (dx / d) * 10.0;
+                        e.vy += (dy / d) * 10.0;
+                    }
+                }
+                self.run.fx.push(FxEvent {
+                    kind: 7,
+                    element: 7,
+                    x: px,
+                    y: py,
+                    radius: 4.5,
+                    ..Default::default()
+                });
             } else {
                 self.run.status = RunStatus::Defeat;
             }
@@ -2395,10 +3255,13 @@ impl Game {
     }
 
     pub(crate) fn cleanup_dead_enemies(&mut self, events: &mut Vec<String>) {
-        let egg_bonus = self.stats().egg_bonus;
+        let stats = self.stats();
+        let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
+        let tier_egg = data().threat_tiers[tier_idx].egg_mult;
+        let active_sp = self.active_mon().map(|m| m.id).unwrap_or(0);
         let mut alive = vec![];
         let mut drops = vec![];
-        let mut boss_killed = None;
+        let mut boss_killed = false;
         let enemies = std::mem::take(&mut self.run.enemies);
         for e in enemies {
             if e.hp > 0.0 {
@@ -2408,6 +3271,36 @@ impl Game {
             self.run.kills += 1;
             self.total_kills += 1;
             self.seen[e.species] = self.seen[e.species].max(1);
+            self.run.resonance = (self.run.resonance + 2.0 * stats.res_mult).min(100.0);
+
+            // Track spirit kills & award Evolution Core every 25 kills
+            self.meta.roster[active_sp].kills += 1;
+            if self.meta.roster[active_sp].kills % 25 == 0 {
+                self.meta.roster[active_sp].cores += 1;
+                self.run.earned_cores[active_sp] += 1;
+            }
+            // Briar Spore Leech heals on kill
+            if active_sp == 2 {
+                if let Some(m) = self.team.get_mut(self.active) {
+                    m.hp = (m.hp + stats.trait_scale.round() as i32).min(m.max);
+                }
+            }
+
+            // Shards banked directly to meta!
+            let base_shards = if e.boss {
+                70.0
+            } else if e.mini_boss {
+                35.0
+            } else if e.elite {
+                14.0
+            } else {
+                2.0
+            };
+            let s_gain = (base_shards * stats.shard_mult).round().max(1.0) as u32;
+            self.meta.shards += s_gain;
+            self.meta.total_shards_earned += s_gain;
+            self.run.earned_shards += s_gain;
+
             let xp_tier = if e.boss {
                 2
             } else if e.elite {
@@ -2416,24 +3309,29 @@ impl Game {
                 0
             };
             let xp_val = if e.boss {
-                150
+                160
+            } else if e.mini_boss {
+                90
             } else if e.elite {
                 45
             } else {
                 10
             };
             drops.push((0u8, xp_val, e.x, e.y, xp_tier));
-            let owned = self.team.iter().any(|m| m.id == e.species);
+
+            let unlocked = self.meta.roster[e.species].unlocked;
             let egg_chance = if e.boss {
                 1.0
+            } else if e.mini_boss {
+                0.85
             } else if e.elite {
-                if !owned {
-                    1.0
+                if !unlocked {
+                    0.9
                 } else {
-                    0.65
+                    0.55
                 }
             } else {
-                (if !owned { 0.22 } else { 0.12 }) + egg_bonus
+                (if !unlocked { 0.22 } else { 0.12 }) * tier_egg + stats.egg_bonus
             };
             if randf(&mut self.seed) < egg_chance {
                 drops.push((
@@ -2446,7 +3344,7 @@ impl Game {
             }
             if e.boss {
                 drops.push((2, 0, e.x + 0.5, e.y, 0));
-                boss_killed = Some(e.species);
+                boss_killed = true;
             } else {
                 let r = randf(&mut self.seed);
                 if r < 0.06 {
@@ -2468,9 +3366,22 @@ impl Game {
         for (kind, value, x, y, tier) in drops {
             self.spawn_drop(kind, value, x, y, tier);
         }
-        if let Some(_sp) = boss_killed {
+        if boss_killed {
             self.run.boss_kills += 1;
+            self.meta.runs_completed += 1;
             self.run.next_boss_time = self.run.elapsed + 110.0;
+            // Award +1 Evolution Core to every spirit in current squad
+            for &sp in &self.meta.squad {
+                if sp < 8 {
+                    self.meta.roster[sp].cores += 1;
+                    self.run.earned_cores[sp] += 1;
+                }
+            }
+            // Unlock next Threat Tier
+            if self.meta.threat_unlocked < (data().threat_tiers.len() - 1) as u8 {
+                self.meta.threat_unlocked =
+                    (self.meta.threat_unlocked + 1).min((data().threat_tiers.len() - 1) as u8);
+            }
             if !self.won {
                 self.won = true;
                 self.run.status = RunStatus::Victory;
@@ -2493,10 +3404,10 @@ impl Game {
             let pull_r = if d.kind == 0 {
                 stats.pickup_radius
             } else {
-                1.6
+                1.8
             };
             if d.magnet || dist <= pull_r {
-                let speed = if d.magnet { 13.5 } else { 8.5 };
+                let speed = if d.magnet { 13.5 } else { 8.8 };
                 d.x += (dx / dist) * speed * dt;
                 d.y += (dy / dist) * speed * dt;
             }
@@ -2516,9 +3427,12 @@ impl Game {
                         });
                     }
                     1 => {
-                        let sp = (d.value as usize).min(5);
-                        self.eggs_hatched += 1;
-                        self.seen[sp] = 2;
+                        // Eggs stored in Meta Incubator (NOT auto-hatched mid-run!)
+                        let sp = (d.value as usize).min(7);
+                        self.meta.eggs[sp] += 1;
+                        self.run.collected_eggs[sp] += 1;
+                        self.run.run_xp += 15;
+                        self.run.resonance = (self.run.resonance + 10.0 * stats.res_mult).min(100.0);
                         self.run.fx.push(FxEvent {
                             kind: 5,
                             element: data().species[sp].kind,
@@ -2527,24 +3441,10 @@ impl Game {
                             radius: 1.5,
                             ..Default::default()
                         });
-                        if let Some(existing) = self.team.iter_mut().find(|m| m.id == sp) {
-                            existing.stars = (existing.stars + 1).min(5);
-                            existing.max = Mon::expected_max(existing.id, existing.level, existing.stars);
-                            let heal = ((existing.max as f32) * 0.35).round() as i32;
-                            existing.hp = (existing.hp + heal).min(existing.max);
-                            let stars = existing.stars;
-                            self.run.run_xp += 25;
-                            events.push(format!(
-                                "{} egg resonated! ★{}",
-                                data().species[sp].name,
-                                stars
-                            ));
-                        } else if self.team.len() < 6 {
-                            let lv = self.team.first().map(|m| m.level).unwrap_or(3);
-                            self.serial += 1;
-                            self.team.push(Mon::new(sp, lv, self.serial, 2));
-                            events.push(format!("Egg hatched! {} joined!", data().species[sp].name));
-                        }
+                        events.push(format!(
+                            "Collected {} Egg! Stored in Incubator",
+                            data().species[sp].name
+                        ));
                     }
                     2 => {
                         if let Some(m) = self.team.get_mut(self.active) {
@@ -2586,7 +3486,7 @@ impl Game {
         self.run.drops = keep;
     }
 
-    fn trigger_level_up(&mut self, _events: &mut Vec<String>) {
+    fn trigger_level_up(&mut self) {
         let need = self.xp_next();
         self.run.run_xp = self.run.run_xp.saturating_sub(need);
         self.run.run_level += 1;
@@ -2596,9 +3496,36 @@ impl Game {
                 m.level_up_to(target);
             }
         }
+        self.roll_level_choices();
+        self.run.status = RunStatus::LevelUp;
+        self.run.fx.push(FxEvent {
+            kind: 7,
+            element: 7,
+            x: self.x,
+            y: self.y,
+            radius: 2.2,
+            ..Default::default()
+        });
+    }
+
+    fn roll_level_choices(&mut self) {
+        let db = data();
+        let mut evo_offers = vec![];
+        for s in &self.run.active_skills {
+            if s.level == 5 {
+                let pair = db.active_skills[s.id].pair_passive;
+                if self.run.passive_skills.iter().any(|p| p.id == pair) {
+                    evo_offers.push(UpgradeChoice {
+                        kind: UpgradeKind::EvolveActive,
+                        id: s.id,
+                        next_level: 6,
+                    });
+                }
+            }
+        }
 
         let mut actives = vec![];
-        for id in 0..data().active_skills.len() {
+        for id in 0..db.active_skills.len() {
             if let Some(s) = self.run.active_skills.iter().find(|x| x.id == id) {
                 if s.level < 5 {
                     actives.push(UpgradeChoice {
@@ -2617,7 +3544,7 @@ impl Game {
         }
 
         let mut passives = vec![];
-        for id in 0..data().passive_skills.len() {
+        for id in 0..db.passive_skills.len() {
             if let Some(p) = self.run.passive_skills.iter().find(|x| x.id == id) {
                 if p.level < 5 {
                     passives.push(UpgradeChoice {
@@ -2636,15 +3563,20 @@ impl Game {
         }
 
         let mut choices = vec![];
-        if !actives.is_empty() {
+        // Prioritize Super-Skill Evolutions!
+        if !evo_offers.is_empty() {
+            choices.push(evo_offers.remove(0));
+        }
+        if !actives.is_empty() && choices.len() < 3 {
             let k = roll(&mut self.seed, actives.len() as u32) as usize;
             choices.push(actives.remove(k));
         }
-        if !passives.is_empty() {
+        if !passives.is_empty() && choices.len() < 3 {
             let k = roll(&mut self.seed, passives.len() as u32) as usize;
             choices.push(passives.remove(k));
         }
         let mut rest = vec![];
+        rest.extend(evo_offers);
         rest.extend(actives);
         rest.extend(passives);
         while choices.len() < 3 && !rest.is_empty() {
@@ -2659,25 +3591,12 @@ impl Game {
             });
         }
         self.run.level_choices = choices;
-        self.run.status = RunStatus::LevelUp;
-        self.run.fx.push(FxEvent {
-            kind: 7,
-            element: 7,
-            x: self.x,
-            y: self.y,
-            radius: 2.2,
-            ..Default::default()
-        });
     }
 
     pub fn hud(&self) -> HudSnapshot {
         let stats = self.stats();
         let db = data();
-        let hp_mult = if self.map == 2 {
-            stats.max_hp_mult
-        } else {
-            1.0
-        };
+        let hp_mult = if self.map == 2 { stats.max_hp_mult } else { 1.0 };
         let team = self
             .team
             .iter()
@@ -2690,6 +3609,7 @@ impl Game {
                 max: ((m.max as f32) * hp_mult).round() as i32,
                 shiny: m.shiny,
                 stars: m.stars,
+                evo: m.evo,
             })
             .collect();
         let active_skills = self
@@ -2713,6 +3633,7 @@ impl Game {
             species: b.species,
             hp: b.hp,
             max_hp: b.max_hp,
+            enraged: b.enraged,
         });
         HudSnapshot {
             map: self.map,
@@ -2739,7 +3660,18 @@ impl Game {
             level_choices: self.run.level_choices.clone(),
             dash_cd_ratio: (self.run.dash_cd / stats.dash_cd_max).clamp(0.0, 1.0),
             switch_cd_ratio: (self.run.switch_cd / 0.6).clamp(0.0, 1.0),
+            resonance: self.run.resonance,
+            haste_active: self.run.haste_t > 0.0,
+            tag_active: self.run.tag_buff_t > 0.0,
+            shield_hp: self.run.shield_hp,
+            rerolls_left: self.run.rerolls_left,
+            revives_left: self.run.revives_left,
+            earned_shards: self.run.earned_shards,
+            collected_eggs_total: self.run.collected_eggs.iter().sum(),
+            graze_count: self.run.graze_count,
+            threat_tier: self.run.threat_tier,
             boss,
+            meta: self.meta_snapshot(),
         }
     }
 }

@@ -8,6 +8,7 @@ export interface DamagePopup {
   crit: boolean;
   superEff: boolean;
   playerHit: boolean;
+  reaction?: number;
 }
 
 interface Particle {
@@ -491,6 +492,25 @@ export function effects(scene: T.Scene) {
           superEff: (flags & 2) !== 0,
           playerHit: (flags & 4) !== 0,
         });
+      } else if (kind === 10) {
+        const rId = Math.round(value);
+        if (rId >= 1 && rId <= 5) {
+          burst(x, z, tint, 12, 3.8, 0.16, 0.34, 2.8);
+          flashLight(x, z, tint, 4.5, 0.2);
+        } else if (rId === 7 || rId === 8) {
+          ringBurst(x, z, rId === 8 ? 3.2 : 1.5, tint, rId === 8 ? 32 : 16);
+        }
+        if (onPopup) {
+          onPopup({
+            x,
+            y: z,
+            value: 0,
+            crit: false,
+            superEff: false,
+            playerHit: false,
+            reaction: rId,
+          });
+        }
       }
     }
 

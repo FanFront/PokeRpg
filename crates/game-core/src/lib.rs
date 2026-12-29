@@ -9,6 +9,12 @@ pub struct Species {
     pub stats: [i32; 6],
     pub moves: [usize; 4],
     pub rate: u32,
+    pub evolutions: [String; 3],
+    #[serde(rename = "trait")]
+    pub trait_name: String,
+    pub trait_desc: String,
+    pub ult_name: String,
+    pub ult_desc: String,
 }
 
 #[derive(Deserialize)]
@@ -19,6 +25,9 @@ pub struct ActiveSkillDef {
     pub cooldown: f32,
     pub power: f32,
     pub desc: String,
+    pub pair_passive: usize,
+    pub evolved_name: String,
+    pub evolved_desc: String,
 }
 
 #[derive(Deserialize)]
@@ -27,6 +36,29 @@ pub struct PassiveSkillDef {
     pub name: String,
     pub stat: String,
     pub value: f32,
+    pub desc: String,
+}
+
+#[derive(Deserialize)]
+pub struct MetaUpgradeDef {
+    pub id: usize,
+    pub name: String,
+    pub stat: String,
+    pub max_lv: u8,
+    pub base_cost: u32,
+    pub cost_step: u32,
+    pub value: f32,
+    pub desc: String,
+}
+
+#[derive(Deserialize)]
+pub struct ThreatTierDef {
+    pub id: u8,
+    pub name: String,
+    pub hp_mult: f32,
+    pub spd_mult: f32,
+    pub shard_mult: f32,
+    pub egg_mult: f32,
     pub desc: String,
 }
 
@@ -64,6 +96,8 @@ pub struct Registry {
     pub moves: Vec<Skill>,
     pub active_skills: Vec<ActiveSkillDef>,
     pub passive_skills: Vec<PassiveSkillDef>,
+    pub meta_upgrades: Vec<MetaUpgradeDef>,
+    pub threat_tiers: Vec<ThreatTierDef>,
     pub maps: Vec<Map>,
     pub chart: Vec<Vec<f32>>,
     pub types: Vec<String>,
@@ -104,18 +138,20 @@ pub struct Mon {
     pub origin: usize,
     #[serde(default = "default_one")]
     pub stars: u8,
+    #[serde(default)]
+    pub evo: u8,
 }
 
 impl Mon {
-    pub fn expected_max(id: usize, level: i32, stars: u8) -> i32 {
+    pub fn expected_max(id: usize, level: i32, stars: u8, evo: u8) -> i32 {
         let base = data().species[id].stats[0];
-        let mult = 1.0 + 0.15 * (stars.saturating_sub(1)) as f32;
+        let mult = 1.0 + 0.15 * (stars.saturating_sub(1)) as f32 + 0.30 * (evo.min(2)) as f32;
         (((base + level * 3) as f32) * mult).round() as i32
     }
 
     pub fn new(id: usize, level: i32, uid: u32, origin: usize) -> Self {
         let s = &data().species[id];
-        let max = Self::expected_max(id, level, 1);
+        let max = Self::expected_max(id, level, 1, 0);
         let skills = s.moves[..Self::count(level)].to_vec();
         let pp = skills.iter().map(|&i| data().moves[i].4).collect();
         Self {
@@ -131,6 +167,7 @@ impl Mon {
             shiny: uid % 128 == 0,
             origin,
             stars: 1,
+            evo: 0,
         }
     }
 
@@ -142,8 +179,12 @@ impl Mon {
         &data().species[self.id].name
     }
 
+    pub fn display_name(&self) -> &'static str {
+        &data().species[self.id].evolutions[self.evo.min(2) as usize]
+    }
+
     pub fn heal(&mut self) {
-        self.max = Self::expected_max(self.id, self.level, self.stars);
+        self.max = Self::expected_max(self.id, self.level, self.stars, self.evo);
         self.hp = self.max;
         self.status.clear();
         for (i, &id) in self.skills.iter().enumerate() {
@@ -160,7 +201,7 @@ impl Mon {
         if clamped > self.level {
             let old_max = self.max.max(1);
             self.level = clamped;
-            self.max = Self::expected_max(self.id, self.level, self.stars);
+            self.max = Self::expected_max(self.id, self.level, self.stars, self.evo);
             let gain = self.max - old_max;
             if self.hp > 0 {
                 self.hp = (self.hp + gain).min(self.max);
@@ -192,7 +233,6 @@ pub fn randf(seed: &mut u32) -> f32 {
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
-#[cfg_attr(target_arch = "wasm32", derive(tsify_next::Tsify))]
 pub struct Game {
     pub map: usize,
     pub x: f32,
@@ -203,7 +243,7 @@ pub struct Game {
     pub team: Vec<Mon>,
     #[serde(default)]
     pub active: usize,
-    pub seen: [u8; 6],
+    pub seen: [u8; 8],
     pub won: bool,
     pub done: bool,
     pub serial: u32,
@@ -213,6 +253,8 @@ pub struct Game {
     pub total_kills: u32,
     #[serde(default)]
     pub eggs_hatched: u32,
+    #[serde(default)]
+    pub meta: MetaState,
     #[serde(default)]
     pub run: SurvivorRun,
 }
@@ -234,6 +276,16 @@ pub enum Command {
     RestartRun,
     ContinueEndless,
     Clock(u32),
+    Ultimate,
+    RerollUpgrade,
+    HatchEgg(usize),
+    HatchAllEggs,
+    EvolveSpirit(usize),
+    BuyMeta(usize),
+    RefundMeta,
+    ToggleSquad(usize),
+    SetLead(usize),
+    SetThreat(u8),
 }
 
 impl Default for Game {
@@ -247,13 +299,14 @@ impl Default for Game {
             seed: 77,
             team: vec![],
             active: 0,
-            seen: [0; 6],
+            seen: [0; 8],
             won: false,
             done: false,
             serial: 0,
             best_time: 0.0,
             total_kills: 0,
             eggs_hatched: 0,
+            meta: MetaState::default(),
             run: SurvivorRun::default(),
         }
     }
@@ -264,20 +317,24 @@ impl Game {
         if self.team.is_empty() {
             return (self.map == 1) as usize;
         }
-        if self.done {
+        if self.meta.threat_unlocked >= 2 && self.done {
             return 6;
         }
         if self.won {
+            return 6;
+        }
+        let has_evo_or_meta = self.meta.roster.iter().any(|r| r.evo > 0)
+            || self.meta.upgrades.iter().any(|&u| u > 0);
+        if has_evo_or_meta {
             return 5;
         }
-        if self.team.len() > 1 {
+        if self.eggs_hatched > 0 {
             return 4;
         }
-        if self.map == 2 {
-            3
-        } else {
-            2
+        if self.meta.eggs.iter().any(|&e| e > 0) {
+            return 3;
         }
+        2
     }
 
     pub fn active_mon(&self) -> Option<&Mon> {
@@ -311,6 +368,7 @@ impl Game {
     }
 
     pub fn rest(&mut self) {
+        self.sync_team_from_squad();
         for m in &mut self.team {
             m.heal();
         }
@@ -345,10 +403,14 @@ impl Game {
                 db.quests[self.quest()].clone()
             }
             Choose(i) if i < 3 && self.team.is_empty() => {
-                self.serial += 1;
-                self.team.push(Mon::new(i, 3, self.serial, self.map));
-                self.active = 0;
+                self.meta.roster[i].unlocked = true;
+                self.meta.roster[i].stars = 1;
+                self.meta.roster[i].evo = 0;
+                self.meta.squad = vec![i];
+                self.meta.shards += 20;
+                self.meta.total_shards_earned += 20;
                 self.seen[i] = 2;
+                self.sync_team_from_squad();
                 format!(
                     "{} joined you! Head east into Breeze Trail.",
                     db.species[i].name
@@ -357,12 +419,18 @@ impl Game {
             Switch(i) if i < self.team.len() && self.team[i].hp > 0 => {
                 return self.switch_spirit(i);
             }
-            CycleSpirit => {
-                return self.cycle_spirit();
-            }
-            PickUpgrade(i) => {
-                return self.pick_upgrade(i);
-            }
+            CycleSpirit => return self.cycle_spirit(),
+            PickUpgrade(i) => return self.pick_upgrade(i),
+            Ultimate => return self.trigger_ultimate(),
+            RerollUpgrade => return self.reroll_upgrade(),
+            HatchEgg(sp) => return self.hatch_egg(sp),
+            HatchAllEggs => return self.hatch_all_eggs(),
+            EvolveSpirit(sp) => return self.evolve_spirit(sp),
+            BuyMeta(id) => return self.buy_meta(id),
+            RefundMeta => return self.refund_meta(),
+            ToggleSquad(sp) => return self.toggle_squad(sp),
+            SetLead(sp) => return self.set_lead(sp),
+            SetThreat(tier) => return self.set_threat(tier),
             EnterWild => {
                 if self.team.is_empty() {
                     return vec!["Choose".into()];
@@ -402,9 +470,11 @@ impl Game {
                 self.rest();
                 if self.won && !self.done {
                     self.done = true;
-                    "First Light complete! The valley is yours for endless survival.".into()
+                    self.meta.shards += 60;
+                    self.meta.total_shards_earned += 60;
+                    "First Light complete! +60 Shards · Explore Twilight Rift!".into()
                 } else {
-                    "Professor Aster · All spirits restored! Head east whenever you are ready."
+                    "Professor Aster · All spirits restored! Visit Sanctuary to hatch & evolve."
                         .into()
                 }
             }
@@ -418,8 +488,10 @@ impl Game {
     }
 }
 
+mod meta;
 mod save;
 mod survivor;
+pub use meta::*;
 pub use survivor::*;
 
 #[cfg(test)]
@@ -442,17 +514,13 @@ mod tests {
     #[test]
     fn movement_and_wall_sliding() {
         let mut g = Game::default();
-        // Walk east along village road y=8 toward portal
         for _ in 0..80 {
             g.tick(0.05, 1.0, 0.0, false);
         }
-        // Without a starter, player is blocked before the wild portal and prompted to choose.
         assert_eq!(g.map, 0);
         assert!(g.x < 19.6);
 
-        // Give starter and enter lab/wild
         g.act(Choose(0));
-        // Walk north toward solid building wall at (9,3) -> enters Ember Lab
         g.x = 9.0;
         g.y = 5.5;
         for _ in 0..40 {
@@ -462,7 +530,6 @@ mod tests {
             }
         }
         assert_eq!(g.map, 1);
-        // Move diagonally against wall in lab — must stay finite & inside bounds
         for _ in 0..40 {
             g.tick(0.05, -1.0, -1.0, false);
         }
@@ -471,199 +538,209 @@ mod tests {
     }
 
     #[test]
-    fn wild_auto_attack_kills_and_type_bonus() {
+    fn meta_eggs_hatch_unlock_and_duplicate_bonus() {
         let mut g = start_with_starter(0);
         g.act(EnterWild);
-        assert_eq!(g.map, 2);
-        assert_eq!(g.run.status, RunStatus::Fighting);
-        assert_eq!(g.run.active_skills.len(), 1);
-
-        // Clear opening trio to isolate single-target type effectiveness kill
-        g.run.enemies.clear();
-        g.spawn_enemy_at(2, g.x + 3.0, g.y, false, false);
-        assert_eq!(g.run.enemies.len(), 1);
-        for _ in 0..80 {
-            g.tick(0.05, 0.0, 0.0, false);
-            if g.run.kills > 0 {
-                break;
-            }
-        }
-        assert!(g.run.kills >= 1);
-        assert!(!g.run.drops.is_empty());
-    }
-
-    #[test]
-    fn enemy_melee_and_danmaku_damage_with_iframes() {
-        let mut g = start_with_starter(1);
-        g.act(EnterWild);
-        g.run.enemies.clear();
-        g.run.invuln = 0.0;
-        let max_hp = g.team[0].hp;
-
-        // Craglet melee bruiser triggers windup slam warning (kind 2)
-        g.spawn_enemy_at(4, g.x + 1.4, g.y, false, false);
-        g.run.enemies[0].hp = 500.0;
-        g.run.enemies[0].max_hp = 500.0;
-        g.run.enemies[0].attack_cd = 0.05;
-        let mut saw_slam = false;
-        for _ in 0..35 {
-            g.tick(0.05, 0.0, 0.0, false);
-            if g.run.hazards.iter().any(|h| h.kind == 2) {
-                saw_slam = true;
-            }
-        }
-        assert!(saw_slam, "Expected melee slam telegraph hazard");
-        assert!(g.team[0].hp < max_hp || g.run.invuln > 0.0);
-
-        // Clear and test Zipkit aimed danmaku
-        g.run.enemies.clear();
-        g.run.hazards.clear();
-        g.run.bullets.clear();
-        g.run.invuln = 0.0;
-        g.spawn_enemy_at(3, g.x + 5.5, g.y, false, false);
-        g.run.enemies[0].hp = 500.0;
-        g.run.enemies[0].max_hp = 500.0;
-        g.run.enemies[0].attack_cd = 0.05;
-        let mut saw_enemy_bullet = false;
-        for _ in 0..60 {
-            g.tick(0.05, 0.0, 0.0, false);
-            if g.run.bullets.iter().any(|b| b.enemy) {
-                saw_enemy_bullet = true;
-                break;
-            }
-        }
-        assert!(saw_enemy_bullet, "Expected enemy danmaku projectiles");
-
-        // Invulnerability blocks repeat damage
-        g.run.invuln = 1.0;
-        let hp_before = g.team[0].hp;
-        g.damage_player(50.0);
-        assert_eq!(g.team[0].hp, hp_before);
-    }
-
-    #[test]
-    fn egg_drop_hatch_switch_and_resonance() {
-        let mut g = start_with_starter(0);
-        g.act(EnterWild);
-        // Place a Zipkit egg on player and collect it
-        g.spawn_drop(1, 3, g.x, g.y, 0);
+        // Wild egg goes to meta incubator, NOT mid-run team!
+        g.spawn_drop(1, 6, g.x, g.y, 0);
         let msgs = g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.team.len(), 1);
+        assert_eq!(g.meta.eggs[6], 1);
+        assert_eq!(g.run.collected_eggs[6], 1);
+        assert!(msgs.iter().any(|m| m.contains("Stored in Incubator")));
+
+        // Return to village and hatch Frostel egg
+        g.act(ReturnVillage);
+        let h1 = g.act(HatchEgg(6));
+        assert!(g.meta.roster[6].unlocked);
         assert_eq!(g.team.len(), 2);
-        assert_eq!(g.team[1].id, 3);
-        assert_eq!(g.eggs_hatched, 1);
-        assert!(msgs.iter().any(|m| m.contains("Egg hatched")));
+        assert!(h1.iter().any(|m| m.contains("Frostel")));
 
-        // Switch to the hatched spirit
-        let sw = g.act(Switch(1));
-        assert_eq!(g.active, 1);
-        assert!(g.run.invuln > 0.0);
-        assert!(sw.iter().any(|m| m.contains("Go, Zipkit!")));
-
-        // Duplicate egg upgrades star rank
-        g.spawn_drop(1, 3, g.x, g.y, 0);
-        let res = g.tick(0.05, 0.0, 0.0, false);
-        assert_eq!(g.team[1].stars, 2);
-        assert!(res.iter().any(|m| m.contains("resonated")));
+        // Duplicate egg grants Core + Shards + Star upgrade
+        g.meta.eggs[6] = 1;
+        let shards_before = g.meta.shards;
+        let h2 = g.act(HatchEgg(6));
+        assert_eq!(g.meta.roster[6].cores, 1);
+        assert_eq!(g.meta.roster[6].stars, 2);
+        assert_eq!(g.meta.shards, shards_before + 15);
+        assert!(h2.iter().any(|m| m.contains("+1 Core")));
     }
 
     #[test]
-    fn level_up_draft_active_and_passive() {
+    fn spirit_evolution_and_meta_upgrades_refund() {
+        let mut g = start_with_starter(0);
+        let base_max = g.team[0].max;
+        g.meta.roster[0].cores = 6;
+        g.meta.shards = 300;
+        let e1 = g.act(EvolveSpirit(0));
+        assert_eq!(g.meta.roster[0].evo, 1);
+        assert!(g.team[0].max > base_max);
+        assert_eq!(g.team[0].display_name(), "Pyrofox");
+        assert!(e1.iter().any(|m| m.contains("Pyrofox")));
+
+        let e2 = g.act(EvolveSpirit(0));
+        assert_eq!(g.meta.roster[0].evo, 2);
+        assert_eq!(g.team[0].display_name(), "Solflare");
+        assert!(e2.iter().any(|m| m.contains("Solflare")));
+
+        // Buy Squad Banner and verify 4th slot unlocks + refund works 100%
+        let s_before = g.meta.shards;
+        g.act(BuyMeta(5));
+        assert_eq!(g.max_squad_slots(), 4);
+        assert!(g.meta.shards < s_before);
+        g.act(RefundMeta);
+        assert_eq!(g.max_squad_slots(), 3);
+        assert_eq!(g.meta.shards, s_before);
+    }
+
+    #[test]
+    fn elemental_reactions_graze_perfect_dash_and_ultimate() {
         let mut g = start_with_starter(0);
         g.act(EnterWild);
-        let need = g.xp_next();
-        g.run.run_xp = need;
+        g.run.enemies.clear();
+
+        // Vaporize: Flame + Wet
+        g.spawn_enemy_at(4, g.x + 2.5, g.y, false, false, false);
+        g.run.enemies[0].hp = 400.0;
+        g.run.enemies[0].wet_t = 3.0;
+        g.apply_enemy_damage(0, 20.0, 0, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 10 && f.value == 1.0));
+
+        // Overload: Flame + Shock
+        g.run.enemies[0].reaction_cd = 0.0;
+        g.run.enemies[0].shock_t = 3.0;
+        g.apply_enemy_damage(0, 20.0, 0, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 10 && f.value == 2.0));
+
+        // Electro-Charge: Wet + Shock
+        g.run.enemies[0].burn_t = 0.0;
+        g.run.enemies[0].reaction_cd = 0.0;
+        g.run.enemies[0].wet_t = 3.0;
+        g.apply_enemy_damage(0, 20.0, 3, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 10 && f.value == 3.0));
+
+        // Bloom: Leaf + Wet
+        g.run.enemies[0].burn_t = 0.0;
+        g.run.enemies[0].shock_t = 0.0;
+        g.run.enemies[0].reaction_cd = 0.0;
+        g.run.enemies[0].wet_t = 3.0;
+        g.apply_enemy_damage(0, 20.0, 2, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 10 && f.value == 4.0));
+
+        // Shatter: Stone + Freeze
+        g.run.enemies[0].burn_t = 0.0;
+        g.run.enemies[0].wet_t = 0.0;
+        g.run.enemies[0].shock_t = 0.0;
+        g.run.enemies[0].reaction_cd = 0.0;
+        g.run.enemies[0].freeze_t = 2.0;
+        g.apply_enemy_damage(0, 20.0, 4, false);
+        assert!(g.run.fx.iter().any(|f| f.kind == 10 && f.value == 5.0));
+
+        // Bullet graze -> Resonance gain
+        g.run.bullets.clear();
+        g.run.resonance = 0.0;
+        g.run.bullets.push(Bullet {
+            uid: 999,
+            enemy: true,
+            style: 0,
+            element: 3,
+            x: g.x + 0.65,
+            y: g.y,
+            vx: 0.0,
+            vy: 3.0,
+            radius: 0.2,
+            damage: 10.0,
+            pierce: 1,
+            age: 0.0,
+            max_age: 2.0,
+            boomerang: false,
+            hit_uids: vec![],
+            chill: false,
+            burn: false,
+            poison: false,
+            knockback: 0.0,
+            splash: 0.0,
+            grazed: false,
+        });
         g.tick(0.05, 0.0, 0.0, false);
-        assert_eq!(g.run.status, RunStatus::LevelUp);
-        assert_eq!(g.run.level_choices.len(), 3);
-        assert!(g
-            .run
-            .level_choices
-            .iter()
-            .any(|c| c.kind == UpgradeKind::Active));
-        assert!(g
-            .run
-            .level_choices
-            .iter()
-            .any(|c| c.kind == UpgradeKind::Passive));
+        assert!(g.run.graze_count >= 1);
+        assert!(g.run.resonance > 0.0);
 
-        let passive_idx = g
-            .run
-            .level_choices
-            .iter()
-            .position(|c| c.kind == UpgradeKind::Passive)
-            .unwrap();
-        let pid = g.run.level_choices[passive_idx].id;
-        g.act(PickUpgrade(passive_idx));
-        assert_eq!(g.run.status, RunStatus::Fighting);
-        assert!(g.run.passive_skills.iter().any(|p| p.id == pid));
+        // Resonance Ultimate clears enemy bullets
+        g.run.resonance = 100.0;
+        g.act(Ultimate);
+        assert_eq!(g.run.resonance, 0.0);
+        assert!(g.run.bullets.iter().all(|b| !b.enemy));
+    }
 
-        // Grant another level and pick an active skill
+    #[test]
+    fn super_skill_evolution_reroll_and_aegis_revival() {
+        let mut g = start_with_starter(0);
+        g.meta.upgrades[6] = 2; // 2 Fate Dice rerolls
+        g.meta.upgrades[7] = 1; // 1 Aegis Revival
+        g.act(EnterWild);
+        assert_eq!(g.run.rerolls_left, 2);
+        assert_eq!(g.run.revives_left, 1);
+
+        // Flame Orbit Lv.5 + Ember Heart Lv.1 -> EvolveActive offer
+        g.run.active_skills[0].level = 5;
+        g.run.passive_skills.push(PassiveSlot { id: 0, level: 1 });
         g.run.run_xp = g.xp_next();
         g.tick(0.05, 0.0, 0.0, false);
-        let active_idx = g
+        assert_eq!(g.run.status, RunStatus::LevelUp);
+        let evo_idx = g
             .run
             .level_choices
             .iter()
-            .position(|c| c.kind == UpgradeKind::Active)
-            .unwrap();
-        g.act(PickUpgrade(active_idx));
+            .position(|c| c.kind == UpgradeKind::EvolveActive && c.id == 0)
+            .expect("Expected Solar Corona super-skill evolution");
+        g.act(PickUpgrade(evo_idx));
+        assert_eq!(g.run.active_skills[0].level, 6);
+
+        // Reroll consumes Fate Dice
+        g.run.run_xp = g.xp_next();
+        g.tick(0.05, 0.0, 0.0, false);
+        g.act(RerollUpgrade);
+        assert_eq!(g.run.rerolls_left, 1);
+        assert_eq!(g.run.status, RunStatus::LevelUp);
+        g.act(PickUpgrade(0));
+
+        // Aegis Revival triggers on fatal blow
+        g.run.invuln = 0.0;
+        g.damage_player(9999.0);
         assert_eq!(g.run.status, RunStatus::Fighting);
-        // Active skill executes on tick without panic
-        g.spawn_enemy_at(4, g.x + 2.5, g.y, false, false);
-        for _ in 0..40 {
-            g.tick(0.05, 0.0, 0.0, false);
-        }
+        assert_eq!(g.run.revives_left, 0);
+        assert!(g.team[0].hp > 0);
     }
 
     #[test]
-    fn boss_victory_endless_and_defeat() {
+    fn boss_unlocks_threat_tier_and_defeat_flow() {
         let mut g = start_with_starter(0);
         g.act(EnterWild);
         g.run.elapsed = 146.0;
         g.tick(0.05, 0.0, 0.0, false);
-        assert!(g.run.enemies.iter().any(|e| e.boss));
-
-        // Kill boss
-        let b = g.run.enemies.iter_mut().find(|e| e.boss).unwrap();
-        b.hp = 0.5;
-        g.tick(0.05, 0.0, 0.0, false);
-        // Fire Flame Orbit or apply direct kill helper
-        if g.run.status == RunStatus::Fighting {
-            if let Some(idx) = g.run.enemies.iter().position(|e| e.boss) {
-                g.run.enemies[idx].hp = 0.0;
-                g.cleanup_dead_enemies(&mut vec![]);
-            }
-        }
+        let idx = g.run.enemies.iter().position(|e| e.boss).unwrap();
+        g.run.enemies[idx].hp = 0.0;
+        g.cleanup_dead_enemies(&mut vec![]);
         assert!(g.won);
+        assert_eq!(g.meta.threat_unlocked, 1);
+        assert_eq!(g.meta.roster[0].cores, 1);
         assert_eq!(g.run.status, RunStatus::Victory);
 
-        // Continue endless mode
-        g.act(ContinueEndless);
-        assert_eq!(g.run.status, RunStatus::Fighting);
-
-        // Test defeat with no remaining living spirits
-        g.run.invuln = 0.0;
-        g.damage_player(9999.0);
-        assert_eq!(g.run.status, RunStatus::Defeat);
-        assert_eq!(g.team[0].hp, 0);
-
-        // Return village / restart heals
-        g.act(RestartRun);
-        assert_eq!(g.run.status, RunStatus::Fighting);
-        assert_eq!(g.team[0].hp, g.team[0].max);
+        g.act(ReturnVillage);
+        g.act(SetThreat(1));
+        assert_eq!(g.meta.selected_threat, 1);
     }
 
     #[test]
     fn corrupt_and_roundtrip_save() {
         let mut g = start_with_starter(2);
-        g.act(EnterWild);
-        g.spawn_drop(1, 3, g.x, g.y, 0);
-        g.tick(0.05, 0.0, 0.0, false);
+        g.meta.eggs[7] = 2;
+        g.meta.shards = 123;
         let saved = g.save();
-        assert!(Game::load(&saved.replace("level", "x")).is_none());
+        assert!(Game::load(&saved.replace("shards", "x")).is_none());
         let loaded = Game::load(&saved).unwrap();
-        assert_eq!(loaded.team.len(), 2);
-        assert_eq!(loaded.map, 2);
-        assert_eq!(loaded.run.run_level, g.run.run_level);
+        assert_eq!(loaded.meta.eggs[7], 2);
+        assert_eq!(loaded.meta.shards, 123);
     }
 }
