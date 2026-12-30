@@ -123,7 +123,9 @@ try {
   assert.equal(hdMoveEntry(0, 1)?.page, "sq128");
   assert.equal(hdMoveEntry(0, 6)?.page, "sq256");
   assert.equal(hdMoveEntry(0, 3), null);
-  assert.equal(hdMoveEntry(1, 1)?.projection, "ground_and_burst");
+  assert.equal(hdMoveEntry(1, 1)?.page, "polar");
+  assert.equal(hdMoveEntry(1, 1)?.projection, "polar_ring");
+  assert.equal(hdMoveEntry(1, 6)?.page, "polar");
   assert.equal(hdMoveEntry(3, 1)?.projection, "vertical_pillar");
   assert.equal(hdMoveEntry(8, 1)?.projection, "beam_3part");
   assert.equal(hdMoveEntry(9, 1)?.projection, "ground_arc");

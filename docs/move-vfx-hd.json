@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "generator": "image_gen_hd2d_per_move",
+  "version": 2,
+  "generator": "image_gen_hd2d_per_move+polar_procedural",
   "pages": {
     "sq128": {
       "path": "/vfx/vfx-hd-128.webp",
@@ -14,7 +14,7 @@
       "cellW": 256,
       "cellH": 256,
       "cols": 8,
-      "rows": 6
+      "rows": 5
     },
     "beams": {
       "path": "/vfx/vfx-hd-beams.webp",
@@ -22,6 +22,13 @@
       "cellH": 128,
       "cols": 2,
       "rows": 3
+    },
+    "polar": {
+      "path": "/vfx/vfx-hd-polar.webp",
+      "cellW": 256,
+      "cellH": 64,
+      "cols": 1,
+      "rows": 2
     }
   },
   "entries": [
@@ -117,42 +124,19 @@
         6
       ],
       "name": "Tide Nova",
-      "page": "sq256",
-      "row": 1,
-      "source": "hd_tide_nova.jpg",
-      "key": "magenta",
-      "projection": "ground_and_burst",
+      "page": "polar",
+      "row": 0,
+      "projection": "polar_ring",
+      "polarStyle": "water_ripple",
+      "pixelDensity": 32,
       "anchor": [
         0.5,
         0.5
       ],
-      "yOffset": 0.085,
-      "scale": 1.12,
+      "yOffset": 0.075,
+      "scale": 1,
       "spin": 1.4,
-      "motionFrames": [
-        2,
-        3,
-        4,
-        3
-      ],
-      "chargeFrames": [
-        0,
-        1
-      ],
-      "impactFrames": [
-        2,
-        3,
-        4,
-        5,
-        6,
-        7
-      ],
-      "colors": 56,
-      "pixelMargin": 6,
-      "layer": "ground",
-      "featherRight": false,
-      "paletteBias": "cool",
-      "sha256": "75a3ca438af5b622001064380fe4cb9d0c5b41855c8a1a49e6a531628708e259"
+      "layer": "ground"
     },
     {
       "id": 3,
@@ -166,7 +150,7 @@
       ],
       "name": "Thunder Call",
       "page": "sq256",
-      "row": 2,
+      "row": 1,
       "source": "hd_thunder_call.jpg",
       "key": "magenta",
       "projection": "vertical_pillar",
@@ -214,7 +198,7 @@
       ],
       "name": "Crescent Cleave",
       "page": "sq256",
-      "row": 3,
+      "row": 2,
       "source": "hd_crescent_cleave.jpg",
       "key": "magenta",
       "projection": "ground_arc",
@@ -262,7 +246,7 @@
       ],
       "name": "Solar Beam",
       "page": "sq256",
-      "row": 4,
+      "row": 3,
       "source": "hd_solar_beam_caps.jpg",
       "key": "magenta",
       "projection": "beam_3part",
@@ -309,7 +293,7 @@
       ],
       "name": "Boss III · Cross laser",
       "page": "sq256",
-      "row": 5,
+      "row": 4,
       "source": "hd_boss_laser_caps.jpg",
       "key": "green",
       "projection": "beam_3part",

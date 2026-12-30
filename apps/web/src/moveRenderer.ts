@@ -30,7 +30,8 @@ export interface HdMoveEntry {
     | "ground_and_burst"
     | "vertical_pillar"
     | "ground_arc"
-    | "beam_3part";
+    | "beam_3part"
+    | "polar_ring";
   anchor: number[];
   yOffset: number;
   scale: number;
@@ -163,6 +164,229 @@ void main() {
     float boost = smoothstep(0.38, 0.92, lum) * (0.28 + glow * 0.95 + dim.z * 0.28);
     lin = lin * (1.0 + boost) + vec3(1.0, 0.95, 0.82) * boost * 0.16;
     gl_FragColor = vec4(lin, c.a * meta.y);
+  }
+}`;
+
+// Unified world-space pixel-grid polar shader for large radial VFX (water ripples, shockwaves, magic circles).
+// Samples tiny seamless 256x64 strips in polar coordinates AFTER quantizing to the global axis-aligned world pixel grid,
+// guaranteeing 100% uniform square pixels (zero mixels, zero rotation aliasing) at any radius!
+// aMeta = (styleTier 0..3, opacity, progress 0..1, stage 0..2)
+// aSize = (halfW, halfH, trueHitboxRadius, ageSec)
+const hdPolarFragmentShader = `
+uniform sampler2D polarAtlas;
+uniform float clock, glow, previewMode;
+varying vec4 meta, dim;
+varying vec2 p;
+
+float bayer4(vec2 c) {
+  vec2 m = mod(floor(c), 4.0);
+  int x = int(m.x);
+  int y = int(m.y);
+  int idx = y * 4 + x;
+  if (idx == 0) return 0.0 / 16.0;
+  if (idx == 1) return 8.0 / 16.0;
+  if (idx == 2) return 2.0 / 16.0;
+  if (idx == 3) return 10.0 / 16.0;
+  if (idx == 4) return 12.0 / 16.0;
+  if (idx == 5) return 4.0 / 16.0;
+  if (idx == 6) return 14.0 / 16.0;
+  if (idx == 7) return 6.0 / 16.0;
+  if (idx == 8) return 3.0 / 16.0;
+  if (idx == 9) return 11.0 / 16.0;
+  if (idx == 10) return 1.0 / 16.0;
+  if (idx == 11) return 9.0 / 16.0;
+  if (idx == 12) return 15.0 / 16.0;
+  if (idx == 13) return 7.0 / 16.0;
+  if (idx == 14) return 13.0 / 16.0;
+  return 5.0 / 16.0;
+}
+
+void main() {
+  const float PPU = 32.0; // Unified world-space pixel grid (matches terrain 24px/u & 48px sprites)
+  vec2 rawPos = p * dim.xy;
+  vec2 gridCell = floor(rawPos * PPU);
+  vec2 q = (gridCell + 0.5) / PPU;
+
+  float dist = length(q);
+  float R = max(0.35, dim.z);
+  float rn = dist / R; // 1.0 == exact collision hitbox boundary
+  if (rn > 1.18) discard;
+
+  float ang = atan(q.y, q.x);
+  float uAng = fract(ang / 6.28318530718);
+  // Integer wrap count keeps arc-length pixel scale consistent as radius grows from Lv.1 to Lv.6.
+  float angTile = max(2.0, floor(R * 1.1 + 0.5));
+
+  float tier = meta.x;      // 0: Lv1-2, 1: Lv3-4, 2: Lv5, 3: Lv6 Abyssal Tide
+  float opacity = meta.y;
+  float prog = clamp(meta.z, 0.0, 1.0);
+  float stage = meta.w;
+  float age = dim.w;
+  bool abyssal = tier >= 2.5;
+  bool highTier = tier >= 1.5;
+
+  float dither = bayer4(gridCell);
+
+  // Sample Row 0: wave crests (R), foam clusters (G), radial streaks (B)
+  vec2 waveUv = vec2(fract(uAng * angTile - age * (abyssal ? 0.22 : 0.12)), clamp(rn * 0.45, 0.01, 0.49));
+  vec3 waveTex = texture2D(polarAtlas, waveUv).rgb;
+
+  // Sample Row 1: Worley caustics (R), secondary caustics (G), sparkle dots (B)
+  vec2 caustUv = vec2(
+    fract(uAng * angTile + age * 0.16 + rn * (abyssal ? 0.30 : 0.15)),
+    0.51 + fract(rn * 1.45 - age * (abyssal ? 1.35 : 0.85)) * 0.48
+  );
+  vec3 caustTex = texture2D(polarAtlas, caustUv).rgb;
+
+  // Secondary counter-rotating foam sample for organic splash tips
+  vec2 foamUv = vec2(fract(uAng * (angTile + 1.0) + age * 0.20 + 0.37), clamp(0.18 + prog * 0.26, 0.01, 0.49));
+  vec3 foamTex = texture2D(polarAtlas, foamUv).rgb;
+
+  // Palette stop: 0=discard, 1=ink outline, 2=deep sapphire, 3=cerulean, 4=icy cyan, 5=foam white
+  int stop = 0;
+  float pxAlpha = 1.0;
+
+  if (stage < 0.5) {
+    // Stage 0: Compact inward-gathering water vortex charge
+    float target = mix(0.62, 0.26, prog);
+    float dR = abs(rn - target + (waveTex.r - 0.5) * 0.05);
+    if (dR < 0.025) stop = 5;
+    else if (dR < 0.065) stop = (waveTex.g > 0.45) ? 4 : 3;
+    else if (dR < 0.092) stop = 2;
+    else if (dR < 0.11) stop = 1;
+    else if (rn < target && rn > 0.14 && caustTex.r > 0.56 + dither * 0.22) {
+      stop = caustTex.r > 0.78 ? 4 : 3;
+      pxAlpha = 0.75;
+    }
+    if (stop > 0 && prog < 0.35 && dither > prog * 2.8) stop = 0;
+  } else if (stage < 1.5) {
+    // Stage 1: Active outward surging tidal ring aligned to exact collision boundary R
+    float ease = 1.0 - pow(1.0 - prog, 2.3);
+    float front = mix(0.24, 0.96, ease);
+    float crestNoise = (waveTex.r - 0.5) * 0.10 + (foamTex.r - 0.5) * 0.05;
+    float waveW = abyssal ? 0.26 : highTier ? 0.23 : 0.20;
+    // u = 0 at leading edge, u = 1 at trailing tail of primary wave wall
+    float u = (front + crestNoise - rn) / waveW;
+
+    // 1. Delicate scattered splash droplets ahead of the wave crest (no chunky slab!)
+    float ahead = rn - (front + crestNoise);
+    if (ahead > 0.015 && ahead < 0.14) {
+      float dropChance = foamTex.g * 0.65 + caustTex.b * 0.55 - ahead * 3.8;
+      if (dropChance > 0.62) stop = 5;
+      else if (dropChance > 0.48) stop = 4;
+      else if (dropChance > 0.38 && caustTex.b > 0.45) stop = 1;
+    }
+
+    // 2. Primary wave wall with crisp 1px outer ink rim, thin white foam crest, and caustic cerulean body
+    if (u >= -0.04 && u <= 1.0) {
+      if (u < 0.055) {
+        stop = 1; // crisp outer indigo ink silhouette
+      } else if (u < 0.20) {
+        // Thin blazing white foam crest broken organically by waveTex.g
+        stop = (waveTex.g > 0.28 || u < 0.12) ? 5 : 4;
+      } else if (u < 0.42) {
+        // Bright churning seafoam turquoise band
+        stop = (caustTex.r > 0.66) ? 5 : (foamTex.g > 0.32 ? 4 : 3);
+      } else if (u < 0.78) {
+        // Rich sapphire body laced with crisp Voronoi caustic ridges
+        stop = (caustTex.r > 0.72) ? 4 : (waveTex.b > 0.42 ? 3 : 2);
+      } else {
+        // Trailing frothy edge dissolves cleanly with Bayer 4x4 pixel dither
+        float tailFade = (1.0 - u) / 0.22;
+        if (tailFade > dither * 0.95) {
+          stop = (caustTex.g > 0.68) ? 3 : 2;
+        }
+      }
+    }
+
+    // 3. Secondary concentric inner ripple (keeps center clear & readable around caster sprite)
+    if (stop == 0 && rn < front - waveW * 0.95 && rn > 0.18) {
+      float r2 = front * (abyssal ? 0.64 : 0.58);
+      float d2 = abs(rn - r2 + (caustTex.g - 0.5) * 0.045);
+      if (d2 < 0.018) stop = (waveTex.g > 0.45) ? 5 : 4;
+      else if (d2 < 0.042) stop = 3;
+      else if (d2 < 0.056 && tier >= 0.5) stop = 2;
+      else if (caustTex.r > 0.68 + dither * 0.24) {
+        // Crisp bright interior caustic web (NO dark ink fill!)
+        stop = caustTex.r > 0.86 ? 4 : 3;
+        pxAlpha = 0.72;
+      }
+    }
+
+    // 4. Lv.5 outer crisp spray ring
+    if (stop == 0 && highTier && !abyssal) {
+      float dCrown = abs(rn - (front + 0.095));
+      if (dCrown < 0.022 && waveTex.b > 0.58) stop = 4;
+    }
+
+    // 5. Lv.6 Abyssal Tide evolution: crisp 8-point diamond sea-rune ring (bioluminescent aqua + indigo rim)
+    if (abyssal) {
+      float rEvo = front * 0.64;
+      float sectorAng = 6.28318530718 / 8.0;
+      float relA = mod(ang - age * 2.4 + sectorAng * 0.5, sectorAng) - sectorAng * 0.5;
+      float diamond = abs(rn - rEvo) + abs(relA) * rEvo * 0.72;
+      if (diamond < 0.030) stop = 5;
+      else if (diamond < 0.055) stop = 4;
+      else if (diamond < 0.072) stop = 2;
+      else if (diamond < 0.088 && stop == 0) stop = 1;
+    }
+
+    // Fade very gently only in final 12% of active surge
+    if (prog > 0.88) {
+      float endFade = (1.0 - prog) / 0.12;
+      if (endFade < dither * 0.85) stop = 0;
+    }
+  } else {
+    // Stage 2: Impact break & crisp Bayer-dithered foam/droplet dissipation
+    float breakR = mix(0.95, 1.12, prog);
+    float crestNoise = (waveTex.r - 0.5) * 0.12;
+    float dBreak = abs(rn - (breakR + crestNoise));
+    float arcMask = waveTex.g * 0.6 + foamTex.g * 0.5;
+    float fade = 1.0 - prog;
+
+    if (dBreak < 0.085 * (0.5 + fade * 0.5) && arcMask > prog * 0.75 + dither * 0.22) {
+      if (dBreak < 0.026) stop = 5;
+      else if (dBreak < 0.052) stop = 4;
+      else if (dBreak < 0.072) stop = 3;
+      else stop = 1;
+    } else if (rn > breakR - 0.24 && rn < breakR + 0.12 && caustTex.b > 0.60 + prog * 0.28) {
+      stop = caustTex.b > 0.80 ? 5 : 4;
+    } else {
+      float trailR = mix(0.70, 0.50, prog);
+      float dTrail = abs(rn - trailR);
+      if (dTrail < 0.024 && waveTex.r > 0.36 + prog * 0.45 && dither < fade * 1.1) {
+        stop = dTrail < 0.012 ? 4 : 3;
+      }
+    }
+  }
+
+  if (stop == 0) discard;
+
+  // HD-2D crisp indexed pixel palette (Day & Night dual readability!)
+  vec3 col;
+  if (stop == 1) {
+    col = abyssal ? vec3(0.08, 0.06, 0.22) : vec3(0.11, 0.15, 0.30);
+  } else if (stop == 2) {
+    col = abyssal ? vec3(0.14, 0.20, 0.66) : vec3(0.09, 0.36, 0.78);
+  } else if (stop == 3) {
+    col = abyssal ? vec3(0.12, 0.66, 0.88) : vec3(0.16, 0.70, 0.93);
+  } else if (stop == 4) {
+    col = abyssal ? vec3(0.42, 0.98, 0.94) : vec3(0.54, 0.93, 1.0);
+  } else {
+    col = vec3(0.98, 1.0, 1.0);
+  }
+
+  float coreMask = (stop == 5) ? 1.0 : (stop == 4 ? 0.45 : 0.0);
+  if (previewMode > 0.5) {
+    // Boost white foam slightly so 80% ally opacity still reads crisp & luminous over dark navy
+    float finalAlpha = (stop == 5) ? min(1.0, opacity * 1.2) : opacity * pxAlpha;
+    gl_FragColor = vec4(col, finalAlpha);
+  } else {
+    // Linear HDR for main scene + UnrealBloomPass: dark outline stays sharp, white foam shimmers!
+    vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
+    float hdrBoost = coreMask * (0.45 + glow * 1.15);
+    lin = lin * (1.0 + hdrBoost);
+    gl_FragColor = vec4(lin, opacity * pxAlpha);
   }
 }`;
 
@@ -412,14 +636,15 @@ function makeBatch(
   };
 }
 
-function loadPixelTexture(url: string, linear = false) {
+function loadPixelTexture(url: string, linear = false, data = false) {
   const tex = new T.TextureLoader().load(url, undefined, undefined, (e) =>
     console.error("VFX atlas load error:", url, e),
   );
   tex.flipY = false;
   tex.generateMipmaps = false;
   tex.magFilter = tex.minFilter = linear ? T.LinearFilter : T.NearestFilter;
-  if (!linear) tex.colorSpace = T.SRGBColorSpace;
+  if (data) tex.colorSpace = T.NoColorSpace;
+  else if (!linear) tex.colorSpace = T.SRGBColorSpace;
   return tex;
 }
 
@@ -436,6 +661,7 @@ export function moveRenderer(worldScene?: T.Scene) {
   const hd128Atlas = loadPixelTexture(hdManifest.pages.sq128.path, false);
   const hd256Atlas = loadPixelTexture(hdManifest.pages.sq256.path, false);
   const hdBeamAtlas = loadPixelTexture(hdManifest.pages.beams.path, false);
+  const hdPolarAtlas = loadPixelTexture(hdManifest.pages.polar.path, false, true);
 
   const sharedGlow = { value: 0 };
   const sharedPreview = { value: 0 };
@@ -468,6 +694,12 @@ export function moveRenderer(worldScene?: T.Scene) {
     glow: sharedGlow,
     previewMode: sharedPreview,
   };
+  const hdPolarUniforms = {
+    polarAtlas: { value: hdPolarAtlas },
+    clock: sharedClock,
+    glow: sharedGlow,
+    previewMode: sharedPreview,
+  };
   const legacyUniforms = {
     atlas: { value: legacyAtlas },
     glow: sharedGlow,
@@ -485,6 +717,7 @@ export function moveRenderer(worldScene?: T.Scene) {
 
   // World-space depth-tested batches (participate in Bloom & scene depth sorting).
   const groundRunes = makeBatch(worldGroup, 2, 1024, runeUniforms, groundRuneFragmentShader, true);
+  const hdPolar = makeBatch(worldGroup, 3, 256, hdPolarUniforms, hdPolarFragmentShader, true);
   const hdGround256 = makeBatch(worldGroup, 3, 512, hd256Uniforms, hdArtFragmentShader, true);
   const legacyArt = makeBatch(worldGroup, 4, 2048, legacyUniforms, legacyArtFragmentShader, true);
   const hdBeams = makeBatch(worldGroup, 5, 256, hdBeamUniforms, hdBeamFragmentShader, true);
@@ -497,6 +730,7 @@ export function moveRenderer(worldScene?: T.Scene) {
 
   const batches = [
     groundRunes,
+    hdPolar,
     hdGround256,
     legacyArt,
     hdBeams,
@@ -573,6 +807,30 @@ export function moveRenderer(worldScene?: T.Scene) {
     coreBoost: number,
     particleBudget: number,
   ) {
+    if (entry.projection === "polar_ring") {
+      // Axis-aligned quad so the shader's world-space pixel grid stays strictly square (zero mixels/rotation aliasing).
+      const outerSpan = Math.max(1.15, r * 1.18);
+      const tier = level >= 6 ? 3 : level >= 5 ? 2 : level >= 3 ? 1 : 0;
+      const pProg = duration > 0 ? progress : (age * 1.4) % 1;
+      hdPolar.addGround(
+        cx,
+        entry.yOffset,
+        cz,
+        outerSpan * 2,
+        outerSpan * 2,
+        0,
+        tier,
+        artOpacity,
+        pProg,
+        stage,
+        outerSpan,
+        outerSpan,
+        r,
+        age,
+      );
+      return;
+    }
+
     const artBatch = entry.page === "sq128" ? hd128 : hd256;
     const hit = stage === 2;
     const line = shape === 2;
@@ -1121,9 +1379,10 @@ export function moveRenderer(worldScene?: T.Scene) {
     const activeBeam = hd?.projection === "beam_3part" && stage !== 0;
     const rimY = activeBeam ? Math.max(0.18, hd.yOffset * 0.65) : 0.07;
 
-    // 1. World-space ground-plane rune/telegraph (skip on ally projectiles, small Flame Orbit orbs, and active ally beams).
+    // 1. World-space ground-plane rune/telegraph (skip on ally projectiles, Flame Orbit orbs, active beams, and polar rings whose crest already marks R).
     const isAllyOrb = !enemy && id === 0;
-    const showRune = enemy || (!shot && !isAllyOrb && !activeBeam);
+    const isPolarRing = !enemy && hd?.projection === "polar_ring";
+    const showRune = enemy || (!shot && !isAllyOrb && !activeBeam && !isPolarRing);
     if (showRune && outlineOpacity > 0.008) {
       groundRunes.addGround(
         cx,

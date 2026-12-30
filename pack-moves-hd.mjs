@@ -117,10 +117,53 @@ if (args[0] === "--verify") {
       throw new Error(`Page ${pageId} dimension mismatch: got ${width}x${height}, expected ${expectedW}x${expectedH}`);
     }
 
+    const isPolar = pageId === "polar";
     const isBeam = pageId === "beams";
     let emptyTiles = 0;
     let borderLeaks = 0;
     let chromaLeaks = 0;
+
+    if (isPolar) {
+      let minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0;
+      let seamDiff = 0;
+      for (let y = 0; y < height; y++) {
+        const idx0 = (y * width + 0) * 4;
+        const idxE = (y * width + (width - 1)) * 4;
+        seamDiff +=
+          Math.abs(rgba[idx0] - rgba[idxE]) +
+          Math.abs(rgba[idx0 + 1] - rgba[idxE + 1]) +
+          Math.abs(rgba[idx0 + 2] - rgba[idxE + 2]);
+        for (let x = 0; x < width; x++) {
+          const idx = (y * width + x) * 4;
+          const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2];
+          if (r < minR) minR = r; if (r > maxR) maxR = r;
+          if (g < minG) minG = g; if (g > maxG) maxG = g;
+          if (b < minB) minB = b; if (b > maxB) maxB = b;
+        }
+      }
+      const meanSeam = seamDiff / (height * 3);
+      if (maxR - minR <= 120 || maxG - minG <= 120 || maxB - minB <= 120) {
+        emptyTiles++;
+        process.stderr.write(`Polar tile low variance: R=${maxR - minR} G=${maxG - minG} B=${maxB - minB}\n`);
+      }
+      if (meanSeam >= 25) {
+        borderLeaks++;
+        process.stderr.write(`Polar tile seam discontinuity: meanSeam=${meanSeam.toFixed(2)}\n`);
+      }
+      totalEmpty += emptyTiles;
+      totalBorder += borderLeaks;
+      pageReports.push({
+        page: pageId,
+        size: [width, height],
+        cells: page.cols * page.rows,
+        meanSeam: Number(meanSeam.toFixed(2)),
+        emptyTiles,
+        borderLeaks,
+        chromaLeaks,
+        bytes: readFileSync(filePath).length,
+      });
+      continue;
+    }
 
     // Collect cells actively referenced by manifest entries
     const activeCells = [];
@@ -227,12 +270,13 @@ if (!srcDir) {
 
 // Phase 1 HD-2D prototype manifest specification
 const spec = {
-  version: 1,
-  generator: "image_gen_hd2d_per_move",
+  version: 2,
+  generator: "image_gen_hd2d_per_move+polar_procedural",
   pages: {
     sq128: { path: "/vfx/vfx-hd-128.webp", cellW: 128, cellH: 128, cols: 8, rows: 1 },
-    sq256: { path: "/vfx/vfx-hd-256.webp", cellW: 256, cellH: 256, cols: 8, rows: 6 },
+    sq256: { path: "/vfx/vfx-hd-256.webp", cellW: 256, cellH: 256, cols: 8, rows: 5 },
     beams: { path: "/vfx/vfx-hd-beams.webp", cellW: 512, cellH: 128, cols: 2, rows: 3 },
+    polar: { path: "/vfx/vfx-hd-polar.webp", cellW: 256, cellH: 64, cols: 1, rows: 2 },
   },
   entries: [
     {
@@ -283,30 +327,23 @@ const spec = {
       id: 1,
       levels: [1, 2, 3, 4, 5, 6],
       name: "Tide Nova",
-      page: "sq256",
-      row: 1,
-      source: "hd_tide_nova.jpg",
-      key: "magenta",
-      projection: "ground_and_burst",
+      page: "polar",
+      row: 0,
+      projection: "polar_ring",
+      polarStyle: "water_ripple",
+      pixelDensity: 32,
       anchor: [0.5, 0.5],
-      yOffset: 0.085,
-      scale: 1.12,
+      yOffset: 0.075,
+      scale: 1.0,
       spin: 1.4,
-      motionFrames: [2, 3, 4, 3],
-      chargeFrames: [0, 1],
-      impactFrames: [2, 3, 4, 5, 6, 7],
-      colors: 56,
-      pixelMargin: 6,
       layer: "ground",
-      featherRight: false,
-      paletteBias: "cool",
     },
     {
       id: 3,
       levels: [1, 2, 3, 4, 5, 6],
       name: "Thunder Call",
       page: "sq256",
-      row: 2,
+      row: 1,
       source: "hd_thunder_call.jpg",
       key: "magenta",
       projection: "vertical_pillar",
@@ -328,7 +365,7 @@ const spec = {
       levels: [1, 2, 3, 4, 5, 6],
       name: "Crescent Cleave",
       page: "sq256",
-      row: 3,
+      row: 2,
       source: "hd_crescent_cleave.jpg",
       key: "magenta",
       projection: "ground_arc",
@@ -350,7 +387,7 @@ const spec = {
       levels: [1, 2, 3, 4, 5, 6],
       name: "Solar Beam",
       page: "sq256",
-      row: 4,
+      row: 3,
       source: "hd_solar_beam_caps.jpg",
       key: "magenta",
       projection: "beam_3part",
@@ -380,7 +417,7 @@ const spec = {
       levels: [1],
       name: "Boss III · Cross laser",
       page: "sq256",
-      row: 5,
+      row: 4,
       source: "hd_boss_laser_caps.jpg",
       key: "green",
       projection: "beam_3part",
@@ -412,8 +449,10 @@ mkdirSync(join(outRoot, "vfx"), { recursive: true });
 
 // Record source SHA-256 hashes
 for (const entry of spec.entries) {
-  const full = join(srcDir, entry.source);
-  entry.sha256 = createHash("sha256").update(readFileSync(full)).digest("hex");
+  if (entry.source) {
+    const full = join(srcDir, entry.source);
+    entry.sha256 = createHash("sha256").update(readFileSync(full)).digest("hex");
+  }
   if (entry.beam) {
     const bFull = join(srcDir, entry.beam.source);
     entry.beam.sha256 = createHash("sha256").update(readFileSync(bFull)).digest("hex");
@@ -664,15 +703,144 @@ def feather_right_edge(cell_img, width_px=22):
                 px[x, y] = (0, 0, 0, 0)
     return cell_img
 
+def generate_polar_atlas(width=256, row_h=64):
+    """Generates a compact 256x128 mathematically seamless (periodic) RGBA polar pattern atlas.
+    Row 0 (water_wave_strip):
+      R = organic multi-octave wave crest heightfield (periodic in x)
+      G = crisp foam cluster & spray mask (periodic in x)
+      B = radial current streaks (periodic in x)
+      A = 255
+    Row 1 (water_caustic_strip):
+      R = periodic Worley/Voronoi caustic ridge network (periodic in x & y)
+      G = offset secondary caustic + swirl ridge layer (periodic in x & y)
+      B = crisp droplet/sparkle hash clusters (periodic in x & y)
+      A = 255
+    """
+    import random
+    out = Image.new("RGBA", (width, row_h * 2), (0, 0, 0, 255))
+    px = out.load()
+
+    def clamp_u8(v):
+        return max(0, min(255, int(round(v * 255.0))))
+
+    def hash2(ix, iy, seed):
+        n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) & 0xFFFFFFFF
+        n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+        return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
+
+    def periodic_fbm_x(u, v, seed=1):
+        val = 0.0
+        amp = 0.52
+        norm = 0.0
+        for freq_x, freq_y in ((4, 2), (8, 3), (16, 5), (32, 8)):
+            fx = u * freq_x
+            fy = v * freq_y
+            ix0 = int(math.floor(fx))
+            iy0 = int(math.floor(fy))
+            tx = fx - ix0
+            ty = fy - iy0
+            sx = tx * tx * (3.0 - 2.0 * tx)
+            sy = ty * ty * (3.0 - 2.0 * ty)
+            ix1 = (ix0 + 1) % freq_x
+            ix0 = ix0 % freq_x
+            iy1 = (iy0 + 1) % freq_y
+            iy0 = iy0 % freq_y
+            n00 = hash2(ix0, iy0, seed + freq_x)
+            n10 = hash2(ix1, iy0, seed + freq_x)
+            n01 = hash2(ix0, iy1, seed + freq_x)
+            n11 = hash2(ix1, iy1, seed + freq_x)
+            nx0 = n00 + (n10 - n00) * sx
+            nx1 = n01 + (n11 - n01) * sx
+            val += (nx0 + (nx1 - nx0) * sy) * amp
+            norm += amp
+            amp *= 0.5
+        return val / max(1e-6, norm)
+
+    def worley_periodic(u, v, cells_x, cells_y, seed):
+        px_c = u * cells_x
+        py_c = v * cells_y
+        ix = int(math.floor(px_c))
+        iy = int(math.floor(py_c))
+        d1 = 9.0
+        d2 = 9.0
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                cx = (ix + dx) % cells_x
+                cy = (iy + dy) % cells_y
+                ox = hash2(cx, cy, seed)
+                oy = hash2(cx, cy, seed + 17)
+                fx = (ix + dx + ox) - px_c
+                fy = (iy + dy + oy) - py_c
+                d = math.sqrt(fx * fx + fy * fy)
+                if d < d1:
+                    d2 = d1
+                    d1 = d
+                elif d < d2:
+                    d2 = d
+        # Bright ridge along cell borders (classic water caustics)
+        edge = max(0.0, 1.0 - min(1.0, (d2 - d1) * 3.1))
+        return edge * edge
+
+    # Row 0: wave crest heightfield (R), crisp foam clusters (G), radial streaks (B)
+    for y in range(row_h):
+        v = y / float(row_h)
+        for x in range(width):
+            u = x / float(width)
+            ang = u * math.pi * 2.0
+            # Multi-harmonic crest profile guarantees silky smooth wrap + jagged pixel ridges
+            lobe = (
+                0.50
+                + 0.22 * math.sin(ang * 5.0 + 0.4)
+                + 0.14 * math.sin(ang * 11.0 - 1.1)
+                + 0.08 * math.sin(ang * 19.0 + 2.2)
+            )
+            turb = periodic_fbm_x(u, v, seed=11)
+            crest = max(0.0, min(1.0, lobe * 0.62 + turb * 0.48 - 0.05))
+            # Crisp foamy froth ridge + droplet spray clusters
+            f_noise = periodic_fbm_x(u, v * 1.4, seed=29)
+            w_edge = worley_periodic(u, v, 12, 4, seed=43)
+            foam = max(0.0, min(1.0, (f_noise - 0.28) * 1.65 + w_edge * 0.45))
+            # Radial current streaks (high frequency in angle, stretched across v)
+            s_noise = periodic_fbm_x(u, v * 0.35, seed=71)
+            streak = max(0.0, min(1.0, (math.sin(ang * 18.0 + s_noise * 5.0) * 0.5 + 0.5) * 0.6 + s_noise * 0.45))
+            px[x, y] = (clamp_u8(crest), clamp_u8(foam), clamp_u8(streak), 255)
+
+    # Row 1: periodic Worley caustic web (R), offset secondary caustics (G), crisp sparkle mask (B)
+    for y in range(row_h):
+        v = y / float(row_h)
+        for x in range(width):
+            u = x / float(width)
+            c1 = worley_periodic(u, v, 10, 4, seed=101)
+            c2 = worley_periodic((u + 0.37) % 1.0, (v + 0.29) % 1.0, 14, 5, seed=131)
+            sp = periodic_fbm_x(u, v, seed=173)
+            # Sharpen sparkling pixel droplets
+            dot = hash2(x, y, 211)
+            spark = max(0.0, min(1.0, (sp - 0.45) * 2.2 + (0.65 if dot > 0.94 else 0.0)))
+            px[x, row_h + y] = (clamp_u8(c1), clamp_u8(c2), clamp_u8(spark), 255)
+
+    return out
+
 # Build atlas canvases
 canvases = {}
 for pid, pinfo in spec["pages"].items():
-    canvases[pid] = Image.new("RGBA", (pinfo["cols"] * pinfo["cellW"], pinfo["rows"] * pinfo["cellH"]), (0, 0, 0, 0))
+    if pid == "polar":
+        canvases[pid] = generate_polar_atlas(pinfo["cellW"], pinfo["cellH"])
+    else:
+        canvases[pid] = Image.new("RGBA", (pinfo["cols"] * pinfo["cellW"], pinfo["rows"] * pinfo["cellH"]), (0, 0, 0, 0))
 
 stats = {"pages": {}, "entries": []}
 
 for entry in spec["entries"]:
     pid = entry["page"]
+    if pid == "polar":
+        stats["entries"].append({
+            "name": entry["name"],
+            "page": pid,
+            "row": entry["row"],
+            "projection": entry["projection"],
+            "pixelDensity": entry.get("pixelDensity", 32),
+        })
+        continue
     pinfo = spec["pages"][pid]
     cell = pinfo["cellW"]
     margin = entry["pixelMargin"]
