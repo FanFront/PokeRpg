@@ -338,14 +338,23 @@ function updateRadar({ player, enemies }: FrameBuffers) {
     const base = radarBase.getContext("2d")!;
     db.maps[2].rows.forEach((row, y) =>
       [...row].forEach((tile, x) => {
-        base.fillStyle =
-          tile === "~"
-            ? "#305c87"
-            : tile === "T"
-              ? "#092632"
-              : tile === "="
-                ? "#967448"
-                : "#29524b";
+        if (tile === "~") base.fillStyle = "#2f6b8c";
+        else if (tile === "T") base.fillStyle = x > 62 && y < 35 ? "#5b3b24" : "#153336";
+        else if (tile === "O") base.fillStyle = "#6f7f7d";
+        else if (tile === "U") base.fillStyle = "#c2b394";
+        else if (tile === "=") base.fillStyle = "#967448";
+        else {
+          const inRuins = x >= 42 && x <= 68 && y >= 24 && y <= 48;
+          const inAutumn = x >= 63 && y <= 34;
+          const inSouth = y >= 46;
+          base.fillStyle = inRuins
+            ? "#44574c"
+            : inAutumn
+              ? "#515636"
+              : inSouth
+                ? "#2b5944"
+                : "#325c48";
+        }
         base.fillRect(x * 2, y * 2, 2, 2);
       }),
     );
@@ -653,6 +662,8 @@ const view = world(
     const events = paused ? [] : core.tick(dt, mx, my, dash);
     const bufs = getBuffers();
     bufs.paused=paused;
+    bufs.phenomenon = hud.phenomenon;
+    bufs.phenomenonT = hud.phenomenon_t;
     if(paused){
       bufs.fx=emptyFx;
       let end=bufs.moves.length;

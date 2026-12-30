@@ -45,7 +45,7 @@ fn main() {
     for m in &db.maps {
         for r in &m.rows {
             assert_eq!(r.len(), m.rows[0].len(), "{}: {r}", m.name);
-            assert!(r.chars().all(|c| "#T~BHWLMNPRDsig.=".contains(c)));
+            assert!(r.chars().all(|c| "#T~BHWLMNPRDsig.=OU".contains(c)));
         }
         for &[x, y, i, a, b] in &m.ports {
             assert!(
