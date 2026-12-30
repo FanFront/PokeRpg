@@ -352,7 +352,12 @@ export function noise(seed: number) {
 export function texture(id: string) {
   const tree = id === "tree" || id === "gold" || id === "pine",
     roof = id === "roof" || id === "blue";
-  const tall = id === "pillar" || id === "lamp" || id === "shrine";
+  const tall =
+    id === "pillar" ||
+    id === "lamp" ||
+    id === "shrine" ||
+    id === "shard_cluster" ||
+    id === "obelisk";
   const w = tree || tall ? 80 : roof ? 96 : 48,
     h = tree || tall ? 80 : 48;
   const variantMatch = /^(grass|road)([0-3])$/.exec(id);
@@ -447,6 +452,84 @@ export function texture(id: string) {
     r("#251e38", 30, 26, 20, 34);
     o("#6eeeff", 40, 42, 7, 14);
     o("#e6ffff", 40, 40, 3, 8);
+    return canvas;
+  }
+  if (id === "shard_cluster") {
+    // Dark slate crystalline base
+    o("#251e38", 40, 68, 30, 10);
+    o("#394359", 40, 67, 25, 7);
+    // Left aqua spire
+    for (let i = 0; i < 38; i++) {
+      const hw = Math.max(2, Math.floor((38 - i) * 0.24));
+      r("#251e38", 22 - hw - 2, 62 - i, hw * 2 + 4, 2);
+      r("#2f9fd6", 22 - hw, 62 - i, hw * 2, 2);
+      r("#8ffbff", 22 - Math.floor(hw * 0.5), 62 - i, Math.max(2, hw), 2);
+    }
+    // Right gold-cyan spire
+    for (let i = 0; i < 42; i++) {
+      const hw = Math.max(2, Math.floor((42 - i) * 0.22));
+      r("#251e38", 57 - hw - 2, 63 - i, hw * 2 + 4, 2);
+      r("#3ab7e8", 57 - hw, 63 - i, hw * 2, 2);
+      r("#ffe98a", 57 - Math.floor(hw * 0.4), 63 - i, Math.max(2, hw - 1), 2);
+    }
+    // Center tall prism spire
+    for (let i = 0; i < 58; i++) {
+      const hw = Math.max(2, Math.floor((58 - i) * 0.26));
+      r("#251e38", 40 - hw - 2, 66 - i, hw * 2 + 4, 2);
+      r("#3fc4f5", 40 - hw, 66 - i, hw * 2, 2);
+      r("#8ffbff", 40 - Math.floor(hw * 0.65), 66 - i, Math.max(2, Math.floor(hw * 1.15)), 2);
+      if (i % 9 === 0 && i > 10 && i < 48) {
+        r("#fff0a6", 38, 66 - i, 4, 3);
+      }
+    }
+    r("#ffffff", 37, 14, 4, 16);
+    return canvas;
+  }
+  if (id === "obelisk") {
+    // Ground altar base
+    r("#1c1428", 12, 64, 56, 14);
+    r("#3f3154", 16, 66, 48, 10);
+    r("#584370", 20, 66, 40, 4);
+    // Tapered obsidian monolith
+    for (let y = 14; y < 66; y++) {
+      const hw = 10 + Math.floor(((y - 14) / 52) * 11);
+      r("#1c1428", 40 - hw - 2, y, hw * 2 + 4, 2);
+      r("#2e2242", 40 - hw, y, hw * 2, 2);
+      r("#493763", 40 - hw + 2, y, Math.max(2, hw - 3), 2);
+    }
+    // Glowing cap pyramid
+    for (let i = 0; i < 12; i++) {
+      const hw = i;
+      r("#1c1428", 40 - hw - 2, 4 + i, hw * 2 + 4, 2);
+      r("#ff3d71", 40 - hw, 4 + i, hw * 2, 2);
+      r("#d46bff", 40 - Math.floor(hw * 0.5), 4 + i, Math.max(2, hw), 2);
+    }
+    // Carved magenta/crimson runes
+    r("#d46bff", 36, 22, 8, 4);
+    r("#ff3d71", 38, 28, 4, 16);
+    r("#d46bff", 33, 34, 14, 4);
+    r("#ff3d71", 35, 48, 10, 4);
+    r("#ff93b8", 38, 30, 4, 10);
+    return canvas;
+  }
+  if (id === "bounty_crest") {
+    // Golden-crimson crosshair/crown target badge (48x48)
+    o("#251e38", 24, 24, 18, 18);
+    o("#ff5845", 24, 24, 15, 15);
+    o("#251e38", 24, 24, 10, 10);
+    o("#ffe26a", 24, 24, 6, 6);
+    // Crosshair notches
+    r("#251e38", 21, 2, 6, 11);
+    r("#ffe26a", 22, 3, 4, 9);
+    r("#251e38", 21, 35, 6, 11);
+    r("#ffe26a", 22, 36, 4, 9);
+    r("#251e38", 2, 21, 11, 6);
+    r("#ffe26a", 3, 22, 9, 4);
+    r("#251e38", 35, 21, 11, 6);
+    r("#ffe26a", 36, 22, 9, 4);
+    // Tiny top crown glint
+    r("#fff5be", 18, 7, 12, 3);
+    r("#fff5be", 23, 22, 2, 4);
     return canvas;
   }
   if (id === "bridge_rail") {

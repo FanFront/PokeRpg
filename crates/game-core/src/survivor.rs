@@ -3,12 +3,14 @@ use super::*;
 const MINI_TIMES: [f32; 2] = [150.0, 330.0];
 const REGION_TIME: f32 = 480.0;
 
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct RunReport {
     pub cores: [u32; PARTNERS],
     pub practice: Option<[u32; PARTNERS]>,
     pub first_crest: bool,
     pub unlocked: Option<u8>,
+    #[serde(default)]
+    pub recap: Option<DamageRecap>,
 }
 mod roster;
 mod moves;
@@ -16,6 +18,10 @@ mod preview;
 pub use moves::MoveSource;
 mod horde;
 mod director;
+mod poi;
+mod recap;
+pub use poi::*;
+pub use recap::*;
 use roster::*;
 use std::f32::consts::TAU;
 
@@ -130,6 +136,8 @@ pub struct Enemy {
     pub fragment: bool,
     #[serde(default)]
     pub swarm: bool,
+    #[serde(default)]
+    pub bounty: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
@@ -335,6 +343,20 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub auto_assist_cd: f32,
     #[serde(default)]
+    pub terrain: TerrainState,
+    #[serde(default)]
+    pub poi: Option<ActivePoi>,
+    #[serde(default)]
+    pub obelisk_surge_t: f32,
+    #[serde(default)]
+    pub banishes_left: u8,
+    #[serde(default)]
+    pub banished_actives: u32,
+    #[serde(default)]
+    pub banished_passives: u32,
+    #[serde(default)]
+    pub damage_recap: DamageAccumulator,
+    #[serde(default)]
     pub enemies: Vec<Enemy>,
     #[serde(default)]
     pub bullets: Vec<Bullet>,
@@ -408,6 +430,13 @@ impl Default for SurvivorRun {
             assist_charge: [0.0; 6],
             endless: false,
             auto_assist_cd: 0.0,
+            terrain: TerrainState::default(),
+            poi: None,
+            obelisk_surge_t: 0.0,
+            banishes_left: 0,
+            banished_actives: 0,
+            banished_passives: 0,
+            damage_recap: DamageAccumulator::default(),
             relics: vec![],
             relic_choices: vec![],
             ult_cdr_t: 0.0,
@@ -566,6 +595,12 @@ pub struct HudSnapshot {
     pub phenomenon_t: f32,
     pub shrine: Option<[f32; 3]>,
     pub treasure_pos: Option<[f32; 2]>,
+    #[serde(default)]
+    pub poi: Option<PoiView>,
+    #[serde(default)]
+    pub terrain_buff: TerrainBuffView,
+    #[serde(default)]
+    pub banishes_left: u8,
     pub boss: Option<BossView>,
     pub meta: MetaSnapshot,
 }
@@ -889,6 +924,7 @@ impl Game {
             }
         };
         if already_broken {
+            self.run.damage_recap.breaks = self.run.damage_recap.breaks.saturating_add(1);
             // Shatter Oath 4pc: Breaking a foe cuts active skill CDs by 35% and heals 10% team HP
             if self.relic_tag_counts()[1] >= 4 {
                 for s in &mut self.run.active_skills {
@@ -996,6 +1032,7 @@ impl Game {
             mark_t: 0.0,
             fragment: false,
             swarm: false,
+            bounty: false,
         });
         self.run.fx.push(FxEvent {
             kind: 4,
@@ -1083,12 +1120,16 @@ impl Game {
         };
         let tag_crit = if self.run.tag_buff_t > 0.0 { 0.20 } else { 0.0 };
         let tempo_crit = if self.run.tempo_crit_t > 0.0 { 0.25 } else { 0.0 };
+        let ambush_crit = if self.run.terrain.ambush_t > 0.0 { 0.12 } else { 0.0 };
+        let ambush_spd = if self.run.terrain.ambush_t > 0.0 { 1.12 } else { 1.0 };
+        let lantern_regen = if self.run.terrain.lantern_active { 0.6 } else { 0.0 };
+        let lantern_bench = if self.run.terrain.lantern_active { 1.35 } else { 1.0 };
         let phen_spd = if self.run.phenomenon == 3 && self.run.phenomenon_t > 0.0 { 1.25 } else { 1.0 };
         let phen_cdr = if self.run.phenomenon == 3 && self.run.phenomenon_t > 0.0 { 0.75 } else { 1.0 };
         let harm = if has_syn(5) { 1.15 } else { 1.0 };
 
         let heal_mult = if has_rel(31) { 0.5 } else { 1.0 };
-        let mut hp_regen = 1.5 * hp_lv;
+        let mut hp_regen = 1.5 * hp_lv + lantern_regen;
         let mut dmg_taken_mult = (1.0 - 0.07 * luck_lv - 0.08 * m_rev).max(0.4);
         if self.run.shield_hp > 0.0 {
             if tags[2] >= 2 { dmg_taken_mult *= 0.88; }
@@ -1097,7 +1138,7 @@ impl Game {
         if has_rel(32) {
             dmg_taken_mult *= 1.20;
         }
-        let mut crit_chance = 0.08 + 0.09 * crit_lv + tag_crit + tempo_crit;
+        let mut crit_chance = 0.08 + 0.09 * crit_lv + tag_crit + tempo_crit + ambush_crit;
         if has_syn(1) {
             crit_chance += 0.25;
         }
@@ -1113,7 +1154,7 @@ impl Game {
             * (if has_rel(32) { 1.25 } else { 1.0 })
             * (if has_rel(30) { 0.88 } else { 1.0 });
         let mut move_speed =
-            (4.4 + (sp_spd - 10.0) * 0.08) * (1.0 + 0.10 * spd_lv + 0.06 * m_spd + ramp_bonus) * tag_spd * phen_spd * rel_spd_mult * harm;
+            (4.4 + (sp_spd - 10.0) * 0.08) * (1.0 + 0.10 * spd_lv + 0.06 * m_spd + ramp_bonus) * tag_spd * phen_spd * ambush_spd * rel_spd_mult * harm;
         let mut xp_mult = 1.0 + 0.12 * mag_lv + 0.10 * m_mag;
         let mut reaction_mult = (if has_syn(0) { 1.30 } else { 1.0 })
             + 0.18 * react_lv
@@ -1199,7 +1240,7 @@ impl Game {
             egg_bonus: (1.0 + 0.05 * luck_lv + 0.04 * m_greed) * chalice_mult,
             shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult * chalice_mult,
             dmg_taken_mult,
-            bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench * heal_mult,
+            bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench * lantern_bench * heal_mult,
             dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv - 0.10 * dash_lv - 0.06 * m_spd) * dash_cd_rel).max(0.85),
             reaction_mult,
             reaction_aoe_mult,
@@ -1258,6 +1299,7 @@ impl Game {
             spawn_cd: 0.45,
             invuln: 1.0,
             rerolls_left: self.meta.upgrades[6].saturating_add(self.meta.upgrades[9]),
+            banishes_left: 1u8.saturating_add(self.meta.upgrades[9]).min(4),
             revives_left: if self.meta.upgrades[7] > 0 { 1 } else { 0 },
             shield_hp: start_shield,
             resonance: start_res,
@@ -1375,7 +1417,7 @@ impl Game {
                 if assist_ready {
                     self.damage_break_shield(ei, 2, true);
                 }
-                self.apply_enemy_damage(ei, dmg, elem, false);
+                self.apply_enemy_damage_from(ei, dmg, elem, false, DamageSource::Spirit(self.team[i].id));
             }
             return vec![if assist_ready {
                 format!("Assist Burst · {}!", self.team[i].display_name())
@@ -1474,7 +1516,11 @@ impl Game {
         }
         if self.run.status == RunStatus::RelicDraft {
             self.run.rerolls_left -= 1;
-            self.open_relic_draft();
+            if self.run.relic_tier >= 2 {
+                self.open_cursed_relic_draft();
+            } else {
+                self.open_relic_draft_tier(self.run.relic_tier);
+            }
             return vec!["Choices rerolled!".into()];
         }
         if self.run.status != RunStatus::LevelUp {
@@ -1646,7 +1692,7 @@ curve: 0.0,
                         radius: 1.4,
                         ..Default::default()
                     });
-                    self.apply_enemy_damage(ei, ult_dmg * 1.15, 3, false);
+                    self.apply_enemy_damage_from(ei, ult_dmg * 1.15, 3, false, DamageSource::Spirit(sp));
                 }
             }
             4 => {
@@ -1723,7 +1769,7 @@ curve: 0.0,
                     if (self.run.enemies[ei].x - px).hypot(self.run.enemies[ei].y - py) <= 8.5 {
                         self.run.enemies[ei].freeze_t = 3.0;
                         self.run.enemies[ei].chill_t = 4.0;
-                        self.apply_enemy_damage(ei, ult_dmg * 1.2, 6, false);
+                        self.apply_enemy_damage_from(ei, ult_dmg * 1.2, 6, false, DamageSource::Spirit(sp));
                     }
                 }
             }
@@ -1946,6 +1992,7 @@ curve: 0.0,
             mark_t: 0.0,
             fragment: false,
             swarm: false,
+            bounty: false,
         });
     }
 
@@ -2011,6 +2058,7 @@ curve: 0.0,
             &mut self.run.perfect_dash_cd,
             &mut self.run.ult_cdr_t,
             &mut self.run.phenomenon_t,
+            &mut self.run.obelisk_surge_t,
             &mut self.run.tempo_crit_t,
             &mut self.run.relay_atk_t,
             &mut self.run.break_crit_icd,
@@ -2214,12 +2262,14 @@ curve: 0.0,
         self.run.resonance = (self.run.resonance + dt * 1.4 * stats.res_mult).min(100.0);
 
         // Assist Switch passive charge for bench spirits
+        self.tick_terrain(dt);
         let syns = self.active_synergies();
         let tags = self.relic_tag_counts();
         let assist_mult = (if syns.contains(&0) { 1.25 } else { 1.0 })
             * (if self.relic_count(2) > 0 { 1.50 } else { 1.0 })
             * (if self.relic_count(23) > 0 { 1.35 } else { 1.0 })
-            * (if tags[4] >= 2 { 1.30 } else { 1.0 });
+            * (if tags[4] >= 2 { 1.30 } else { 1.0 })
+            * (if self.run.terrain.lantern_active { 1.30 } else { 1.0 });
         for i in 0..self.team.len().min(6) {
             if i != self.active && self.team[i].hp > 0 {
                 self.run.assist_charge[i] = (self.run.assist_charge[i] + 10.0 * dt * assist_mult).min(100.0);
@@ -2374,6 +2424,7 @@ curve: 0.0,
         self.tick_player_weapons(dt, &stats);
         self.tick_bullets(dt, &stats);
         self.tick_hazards(dt, &stats);
+        self.tick_poi(dt, &stats, &mut events);
         self.tick_enemies(dt, &stats);
         self.cleanup_dead_enemies(&mut events);
         if self.run.status == RunStatus::Fighting {
@@ -2539,7 +2590,7 @@ curve: 0.0,
                                 }
                             }
                             for ei in hits {
-                                self.apply_enemy_damage(ei, power_base * 1.15, 4, false);
+                                self.apply_enemy_damage_from(ei, power_base * 1.15, 4, false, DamageSource::Spirit(sp));
                             }
                         }
                         6 => {
@@ -2561,7 +2612,7 @@ curve: 0.0,
                             }
                             for ei in hits {
                                 self.apply_chill(ei, stats);
-                                self.apply_enemy_damage(ei, power_base * 0.9, 6, false);
+                                self.apply_enemy_damage_from(ei, power_base * 0.9, 6, false, DamageSource::Spirit(sp));
                             }
                         }
                         7 => {
@@ -2713,7 +2764,7 @@ curve: 0.0,
                                 value: 0.0,
                             });
                             let mult = 1.0 - hop as f32 * 0.1;
-                            self.apply_enemy_damage(idx, power_base * 1.08 * mult, 3, false);
+                            self.apply_enemy_damage_from(idx, power_base * 1.08 * mult, 3, false, DamageSource::Spirit(sp));
                             self.run.enemies[idx].slow_t = self.run.enemies[idx].slow_t.max(0.45);
                             cur_x = ex;
                             cur_y = ey;
@@ -2928,7 +2979,7 @@ curve: 0.0,
                         }
                         self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(1.8);
                         self.run.moves.push(MoveSource::skill(id, lv).impact(0, self.run.enemies[ei].x, self.run.enemies[ei].y, hit_r));
-                        self.apply_enemy_damage(ei, skill_dmg, 0, false);
+                        self.apply_enemy_damage_from(ei, skill_dmg, 0, false, DamageSource::ActiveSkill(id));
                     }
                 }
                 if evolved {
@@ -2997,7 +3048,7 @@ curve: 0.0,
                     for ei in hit_list {
                         self.run.enemies[ei].orbit_cd = 0.45;
                         self.run.moves.push(MoveSource::skill(id, lv).impact(4, ox, oy, 0.65));
-                        self.apply_enemy_damage(ei, skill_dmg * 0.75, 4, false);
+                        self.apply_enemy_damage_from(ei, skill_dmg * 0.75, 4, false, DamageSource::ActiveSkill(id));
                     }
                 }
                 cd -= dt;
@@ -3151,7 +3202,7 @@ curve: 0.0,
                             && (self.run.enemies[j].x - tx).hypot(self.run.enemies[j].y - ty) <= aoe
                         {
                             self.run.enemies[j].slow_t = self.run.enemies[j].slow_t.max(0.6);
-                            self.apply_enemy_damage(j, dmg, 3, false);
+                            self.apply_enemy_damage_from(j, dmg, 3, false, DamageSource::ActiveSkill(id));
                         }
                     }
                 }
@@ -3634,8 +3685,10 @@ curve: 0.0,
                     hit_list.push(ei);
                 }
             }
+            let active_sp = self.active_mon().map(|m| m.id).unwrap_or(0);
+            let src = source.damage_source(active_sp);
             for ei in hit_list {
-                self.apply_enemy_damage(ei, dmg, elem, false);
+                self.apply_enemy_damage_from(ei, dmg, elem, false, src);
             }
         }
     }
@@ -3697,6 +3750,8 @@ curve: 0.0,
                     }
                 }
             }
+            let active_sp = self.active_mon().map(|m| m.id).unwrap_or(0);
+            let src = source.damage_source(active_sp);
             for (ei, nx, ny) in hits {
                 if !self.run.enemies[ei].boss {
                     self.run.enemies[ei].vx += nx * 5.2;
@@ -3705,7 +3760,7 @@ curve: 0.0,
                 if elem == 2 {
                     self.run.enemies[ei].poison_t = self.run.enemies[ei].poison_t.max(2.5);
                 }
-                self.apply_enemy_damage(ei, dmg, elem, false);
+                self.apply_enemy_damage_from(ei, dmg, elem, false, src);
             }
         }
     }
@@ -3754,7 +3809,7 @@ curve: 0.0,
         let w = map.width() as f32;
         let h = map.height() as f32;
         let mut keep = vec![];
-        let mut splash_events: Vec<(f32, f32, f32, f32, usize, bool, bool)> = vec![];
+        let mut splash_events: Vec<(f32, f32, f32, f32, usize, bool, bool, MoveSource)> = vec![];
         let mut hit_player = 0.0f32;
         let mut graze_zap = false;
         let bullets = std::mem::take(&mut self.run.bullets);
@@ -4006,9 +4061,9 @@ curve: 0.0,
                         let (ex, ey) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
                         self.run.moves.push(b.impact(ex, ey));
                         if b.splash > 0.0 {
-                            splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn, b.chill));
+                            splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn, b.chill, b.source));
                         } else {
-                            self.apply_enemy_damage(ei, b.damage, b.element, false);
+                            self.apply_enemy_damage_from(ei, b.damage, b.element, false, b.source.damage_source(active_sp));
                             if b.chill {
                                 self.apply_chill(ei, stats);
                             }
@@ -4056,11 +4111,11 @@ curve: 0.0,
                     radius: 0.15,
                     ..Default::default()
                 });
-                self.apply_enemy_damage(ei, 18.0 * stats.dmg_mult, 3, false);
+                self.apply_enemy_damage_from(ei, 18.0 * stats.dmg_mult, 3, false, DamageSource::Spirit(3));
             }
         }
 
-        for (sx, sy, rad, dmg, elem, burn, chill) in splash_events {
+        for (sx, sy, rad, dmg, elem, burn, chill, src) in splash_events {
             self.run.fx.push(FxEvent {
                 kind: 3,
                 element: elem,
@@ -4069,6 +4124,7 @@ curve: 0.0,
                 radius: rad,
                 ..Default::default()
             });
+            let dsrc = src.damage_source(active_sp);
             for ei in 0..self.run.enemies.len() {
                 if self.run.enemies[ei].hp > 0.0
                     && (self.run.enemies[ei].x - sx).hypot(self.run.enemies[ei].y - sy) <= rad
@@ -4079,7 +4135,7 @@ curve: 0.0,
                     if chill {
                         self.apply_chill(ei, stats);
                     }
-                    self.apply_enemy_damage(ei, dmg, elem, false);
+                    self.apply_enemy_damage_from(ei, dmg, elem, false, dsrc);
                 }
             }
         }
@@ -4109,6 +4165,7 @@ curve: 0.0,
         let hazards = std::mem::take(&mut self.run.hazards);
         let mut slam_hit = 0.0f32;
         let rate = stats.hazard_rate_mult;
+        let active_sp = self.active_mon().map(|m| m.id).unwrap_or(0);
         for mut h in hazards {
             h.age += dt;
             if h.age < 0.0 {
@@ -4146,7 +4203,7 @@ curve: 0.0,
                                 self.run.enemies[ei].slow_t = self.run.enemies[ei].slow_t.max(0.9);
                                 self.run.enemies[ei].poison_t = self.run.enemies[ei].poison_t.max(2.2);
                                 self.run.moves.push(h.source.impact(h.element, self.run.enemies[ei].x, self.run.enemies[ei].y, 0.5));
-                                self.apply_enemy_damage(ei, h.damage, h.element, false);
+                                self.apply_enemy_damage_from(ei, h.damage, h.element, false, h.source.damage_source(active_sp));
                             }
                         }
                     }
@@ -4169,7 +4226,7 @@ curve: 0.0,
                             if self.run.enemies[ei].hp > 0.0
                                 && (self.run.enemies[ei].x - h.x).hypot(self.run.enemies[ei].y - h.y) <= h.radius
                             {
-                                self.apply_enemy_damage(ei, h.damage, h.element, false);
+                                self.apply_enemy_damage_from(ei, h.damage, h.element, false, h.source.damage_source(active_sp));
                             }
                         }
                     } else {
@@ -4253,7 +4310,7 @@ curve: 0.0,
                                 radius: 0.14,
                                 ..Default::default()
                             });
-                            self.apply_enemy_damage(ei, h.damage, 3, false);
+                            self.apply_enemy_damage_from(ei, h.damage, 3, false, h.source.damage_source(active_sp));
                         }
                     }
                     if h.age < h.duration {
@@ -4292,7 +4349,7 @@ curve: 0.0,
                                     self.run.enemies[ei].vx += (dx / d) * 4.8 * stats.knockback_mult;
                                     self.run.enemies[ei].vy += (dy / d) * 4.8 * stats.knockback_mult;
                                 }
-                                self.apply_enemy_damage(ei, h.damage, 1, false);
+                                self.apply_enemy_damage_from(ei, h.damage, 1, false, h.source.damage_source(active_sp));
                             }
                         }
                     } else {
@@ -4377,7 +4434,7 @@ curve: 0.0,
                             } else {
                                 self.apply_chill(ei, stats);
                             }
-                            self.apply_enemy_damage(ei, h.damage, 6, false);
+                            self.apply_enemy_damage_from(ei, h.damage, 6, false, h.source.damage_source(active_sp));
                         }
                     }
                     if h.age < h.duration {
@@ -4424,7 +4481,7 @@ curve: 0.0,
                                     self.run.enemies[ei].vx += (dx / d) * 6.0 * stats.knockback_mult;
                                     self.run.enemies[ei].vy += (dy / d) * 6.0 * stats.knockback_mult;
                                 }
-                                self.apply_enemy_damage(ei, h.damage, 0, false);
+                                self.apply_enemy_damage_from(ei, h.damage, 0, false, h.source.damage_source(active_sp));
                             }
                         }
                     } else {
@@ -4455,7 +4512,7 @@ curve: 0.0,
                             {
                                 hit_any = true;
                                 self.damage_break_shield(ei, 1, false);
-                                self.apply_enemy_damage(ei, h.damage, 7, false);
+                                self.apply_enemy_damage_from(ei, h.damage, 7, false, h.source.damage_source(active_sp));
                             }
                         }
                         if h.triggered && hit_any {
@@ -4535,7 +4592,7 @@ curve: 0.0,
                                     self.run.enemies[ei].vx += (dx / d) * 6.5;
                                     self.run.enemies[ei].vy += (dy / d) * 6.5;
                                 }
-                                self.apply_enemy_damage(ei, h.damage, 1, false);
+                                self.apply_enemy_damage_from(ei, h.damage, 1, false, h.source.damage_source(active_sp));
                             }
                         }
                     }
@@ -5353,7 +5410,7 @@ curve: 0.0,
         }
         self.run.hazards.extend(new_hazards);
         for (ei, dmg, elem) in dot_hits {
-            self.apply_enemy_damage(ei, dmg, elem, true);
+            self.apply_enemy_damage_from(ei, dmg, elem, true, DamageSource::Other);
         }
         if player_hit > 0.0 {
             self.damage_player(player_hit);
@@ -5361,6 +5418,22 @@ curve: 0.0,
     }
 
     pub(crate) fn apply_enemy_damage(&mut self, ei: usize, raw: f32, elem: usize, is_dot: bool) {
+        let src = if is_dot {
+            DamageSource::Other
+        } else {
+            DamageSource::Spirit(self.active_mon().map_or(0, |m| m.id))
+        };
+        self.apply_enemy_damage_from(ei, raw, elem, is_dot, src);
+    }
+
+    pub(crate) fn apply_enemy_damage_from(
+        &mut self,
+        ei: usize,
+        raw: f32,
+        elem: usize,
+        is_dot: bool,
+        source: DamageSource,
+    ) {
         if ei >= self.run.enemies.len() || self.run.enemies[ei].hp <= 0.0 {
             return;
         }
@@ -5417,9 +5490,11 @@ curve: 0.0,
         let crit_mult = stats.crit_mult + (if is_broken && has_rel3 { 0.45 } else { 0.0 });
         let crit = !is_dot && randf(&mut self.seed) < crit_chance.min(0.98);
         let dmg = (raw * mult * break_mult * hunter_mult * exec_mult * burn_mult * if crit { crit_mult } else { 1.0 }).max(1.0);
-        let (ex, ey, react_id, partner) = {
+        let (ex, ey, dealt, react_id, partner) = {
             let e = &mut self.run.enemies[ei];
-            e.hp = (e.hp - dmg).max(0.0);
+            let prev_hp = e.hp;
+            e.hp = (prev_hp - dmg).max(0.0);
+            let dealt = prev_hp - e.hp;
             e.hit_flash = 1.0;
 
             let mut react = 0u8;
@@ -5467,8 +5542,9 @@ curve: 0.0,
                     _ => {}
                 }
             }
-            (e.x, e.y, react, partner)
+            (e.x, e.y, dealt, react, partner)
         };
+        self.run.damage_recap.record(source, dealt);
 
         // Strip Break shield on weakness hit (boosted by Titan's Gavel / Breaker's Edge)
         if !is_dot && is_weak {
@@ -5514,6 +5590,7 @@ curve: 0.0,
         }
 
         if react_id > 0 {
+            self.run.damage_recap.reactions = self.run.damage_recap.reactions.saturating_add(1);
             let flux4_res = if tags[0] >= 4 { 8.0 } else { 0.0 };
             self.run.resonance = (self.run.resonance + 5.0 * stats.res_mult + flux4_res).min(100.0);
             // Assist Switch +20 charge on elemental reaction
@@ -5607,7 +5684,9 @@ curve: 0.0,
                     let tx = self.run.enemies[j].x;
                     let ty = self.run.enemies[j].y;
                     if (tx - ex).hypot(ty - ey) <= 3.6 * aoe_mult {
-                        self.run.enemies[j].hp = (self.run.enemies[j].hp - bonus).max(0.0);
+                        let prev = self.run.enemies[j].hp;
+                        self.run.enemies[j].hp = (prev - bonus).max(0.0);
+                        self.run.damage_recap.record(DamageSource::Reaction, prev - self.run.enemies[j].hp);
                         self.run.enemies[j].hit_flash = 0.8;
                         if has_rel25 {
                             self.damage_break_shield(j, 1, false);
@@ -5649,7 +5728,9 @@ curve: 0.0,
                     let dy = self.run.enemies[j].y - ey;
                     let d = dx.hypot(dy).max(0.1);
                     if d <= aoe {
-                        self.run.enemies[j].hp = (self.run.enemies[j].hp - bonus * sec_mult).max(0.0);
+                        let prev = self.run.enemies[j].hp;
+                        self.run.enemies[j].hp = (prev - bonus * sec_mult).max(0.0);
+                        self.run.damage_recap.record(DamageSource::Reaction, prev - self.run.enemies[j].hp);
                         self.run.enemies[j].hit_flash = 0.8;
                         if has_rel25 {
                             self.damage_break_shield(j, 1, false);
@@ -5860,9 +5941,29 @@ curve: 0.0,
                 }
             }
 
+            let bounty_claimed = e.bounty
+                && self.run.poi.as_ref().is_some_and(|p| {
+                    p.kind == PoiKind::BountyTarget
+                        && p.target_uid == Some(e.uid)
+                        && p.timer > 0.0
+                });
+            if bounty_claimed {
+                self.run.poi = None;
+                if e.species < PARTNERS {
+                    self.meta.roster[e.species].cores += 1;
+                    self.run.earned_cores[e.species] += 1;
+                    events.push(format!(
+                        "Bounty Claimed: {}! +1 Egg · +1 Core",
+                        data().species[e.species].name
+                    ));
+                }
+            }
+
             // Shards banked directly to meta!
             let base_shards = if e.treasure {
                 24.0
+            } else if bounty_claimed {
+                16.0
             } else if e.boss {
                 70.0
             } else if e.mini_boss {
@@ -5919,7 +6020,9 @@ curve: 0.0,
             } else {
                 (if !unlocked { 0.0012 } else { 0.0004 }) * tier_egg * stats.egg_bonus
             };
-            if e.species < PARTNERS && randf(&mut self.seed) < egg_chance {
+            if bounty_claimed && e.species < PARTNERS {
+                drops.push((1, e.species as u32, e.x, e.y, 0));
+            } else if e.species < PARTNERS && randf(&mut self.seed) < egg_chance {
                 drops.push((
                     1,
                     e.species as u32,
@@ -6165,6 +6268,9 @@ curve: 0.0,
 
         let mut actives: Vec<(UpgradeChoice, u32)> = vec![];
         for id in 0..db.active_skills.len() {
+            if self.is_active_banished(id) {
+                continue;
+            }
             if let Some(s) = self.run.active_skills.iter().find(|x| x.id == id) {
                 if s.level < 5 {
                     let pair_owned = self.run.passive_skills.iter().any(|p| p.id == db.active_skills[id].pair_passive);
@@ -6194,6 +6300,9 @@ curve: 0.0,
 
         let mut passives: Vec<(UpgradeChoice, u32)> = vec![];
         for id in 0..db.passive_skills.len() {
+            if self.is_passive_banished(id) {
+                continue;
+            }
             let mut max_pair_lv = 0u8;
             for s in &self.run.active_skills {
                 if s.level < 6 && db.active_skills[s.id].pair_passive == id {
@@ -6353,6 +6462,7 @@ curve: 0.0,
                     practice: self.run.earned_practice,
                     first_crest: self.run.first_crest,
                     unlocked: self.run.new_threat,
+                    recap: self.run.damage_recap.build_recap(),
                 }),
             milestones: [MINI_TIMES[0], MINI_TIMES[1], REGION_TIME],
             next_target: if self.map != 2 || boss.as_ref().is_some_and(|b| !b.mini_boss) {
@@ -6412,6 +6522,9 @@ curve: 0.0,
             phenomenon_t: self.run.phenomenon_t,
             shrine,
             treasure_pos,
+            poi: self.poi_view(),
+            terrain_buff: self.terrain_buff_view(),
+            banishes_left: self.run.banishes_left,
             boss,
             meta: self.meta_snapshot(),
         }

@@ -52,37 +52,7 @@ impl Game {
         self.run.event_cd -= dt;
         if self.run.event_cd <= 0.0 {
             self.run.event_cd = 48.0 - rule.event_advance + randf(&mut self.seed) * 10.0;
-            let ev_roll = roll(&mut self.seed, 3 + rule.phenomenon_weight);
-            if ev_roll == 0 && !self.run.shrine_active {
-                let (sx, sy) = self.open_point(0.0, 11.5, TAU).unwrap_or((self.x, self.y));
-                self.run.shrine_active = true;
-                self.run.shrine_x = sx;
-                self.run.shrine_y = sy;
-                self.run.shrine_prog = 0.0;
-                self.run.shrine_elem = roll(&mut self.seed, 8) as usize;
-                self.run.fx.push(FxEvent {
-                    kind: 4,
-                    element: self.run.shrine_elem,
-                    x: sx,
-                    y: sy,
-                    radius: 2.8,
-                    ..Default::default()
-                });
-                events.push("Elemental Shrine!".into());
-            } else if ev_roll == 1 && !self.run.enemies.iter().any(|e| e.treasure) {
-                self.spawn_treasure_wisp();
-                events.push("Treasure Wisp!".into());
-            } else {
-                let ph = 1 + (roll(&mut self.seed, 3) as u8);
-                self.run.phenomenon = ph;
-                self.run.phenomenon_t = 25.0;
-                let label = match ph {
-                    1 => "Starfall Storm!",
-                    2 => "Blood Moon!",
-                    _ => "Tailwind Surge!",
-                };
-                events.push(label.into());
-            }
+            self.trigger_dynamic_event(rule.phenomenon_weight, events);
         }
         self.spawn_scheduled_boss(events);
         let interval = rule.starfall_interval;
@@ -105,7 +75,9 @@ impl Game {
 
     pub(super) fn in_surge(&self) -> bool {
         let t = self.run.elapsed % 40.;
-        t >= 30. || (rules(self.run.threat_tier).extra_surge && (14.0..19.0).contains(&t))
+        self.run.obelisk_surge_t > 0.
+            || t >= 30.
+            || (rules(self.run.threat_tier).extra_surge && (14.0..19.0).contains(&t))
     }
 
     fn spawn_scheduled_boss(&mut self, events: &mut Vec<String>) {

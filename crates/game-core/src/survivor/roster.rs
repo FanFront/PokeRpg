@@ -340,7 +340,7 @@ impl Game {
                     if (e.x - x).hypot(e.y - y) < 9. {
                         e.mark_t = 6.;
                         self.run.moves.push(source.impact(7, e.x, e.y, 0.8));
-                        self.apply_enemy_damage(i, dmg, 7, false);
+                        self.apply_enemy_damage_from(i, dmg, 7, false, source.damage_source(15));
                     }
                 }
             }
@@ -371,7 +371,7 @@ impl Game {
                     y2: e.y,
                     ..Default::default()
                 });
-                self.apply_enemy_damage(i, power, 7, false);
+                self.apply_enemy_damage_from(i, power, 7, false, DamageSource::Spirit(15));
             }
         }
     }
@@ -414,6 +414,7 @@ impl Game {
             }
         } else if h.age >= h.duration {
             let radius = h.radius * 1.8;
+            let active_sp = self.active_mon().map(|m| m.id).unwrap_or(0);
             self.run.moves.push(h.source.impact(6, h.x, h.y, radius));
             self.run.fx.push(FxEvent {
                 kind: 3,
@@ -427,7 +428,7 @@ impl Game {
                 let e = &mut self.run.enemies[i];
                 if (e.x - h.x).hypot(e.y - h.y) < radius {
                     e.freeze_t = e.freeze_t.max(1.1);
-                    self.apply_enemy_damage(i, h.damage, 6, false);
+                    self.apply_enemy_damage_from(i, h.damage, 6, false, h.source.damage_source(active_sp));
                 }
             }
         }

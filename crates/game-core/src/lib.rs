@@ -343,6 +343,7 @@ pub enum Command {
     Switch(usize),
     CycleSpirit,
     PickUpgrade(usize),
+    BanishUpgrade(usize),
     EnterWild,
     ReturnVillage,
     RestartRun,
@@ -495,6 +496,7 @@ impl Game {
             }
             CycleSpirit => return self.cycle_spirit(),
             PickUpgrade(i) => return self.pick_upgrade(i),
+            BanishUpgrade(i) => return self.banish_upgrade(i),
             Ultimate => return self.trigger_ultimate(),
             RerollUpgrade => return self.reroll_upgrade(),
             SkipRelic => return self.skip_relic(),

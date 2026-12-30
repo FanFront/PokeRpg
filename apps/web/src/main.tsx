@@ -104,8 +104,46 @@ interface BossView {
   mini_boss: boolean;
 }
 
+export interface DamageEntry {
+  kind: "spirit" | "skill" | "reaction" | "other";
+  id: number;
+  elem: number;
+  damage: number;
+}
+
+export interface DamageRecap {
+  total: number;
+  breaks: number;
+  reactions: number;
+  entries: DamageEntry[];
+}
+
+export interface TerrainBuffView {
+  shore: boolean;
+  ambush_t: number;
+  lantern: boolean;
+}
+
+export interface PoiView {
+  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target";
+  x: number;
+  y: number;
+  progress: number;
+  hp: number;
+  max_hp: number;
+  species: number | null;
+  timer: number;
+  elem: number;
+}
+
 export interface HudSnapshot {
-  report: null | { cores: number[]; practice: number[] | null; first_crest: boolean; unlocked: number | null };
+  report: null | {
+    cores: number[];
+    practice: number[] | null;
+    first_crest: boolean;
+    unlocked: number | null;
+    recap: DamageRecap | null;
+  };
   milestones: number[];
   next_target: ["mini" | "region" | "endless", number] | null;
   map: number;
@@ -139,6 +177,7 @@ export interface HudSnapshot {
   shield_hp: number;
   rerolls_left: number;
   revives_left: number;
+  banishes_left: number;
   earned_shards: number;
   collected_eggs_total: number;
   graze_count: number;
@@ -156,6 +195,8 @@ export interface HudSnapshot {
   phenomenon_t: number;
   shrine: [number, number, number] | null;
   treasure_pos: [number, number] | null;
+  poi: PoiView | null;
+  terrain_buff: TerrainBuffView;
   boss: BossView | null;
   meta: MetaSnapshot;
 }
@@ -364,6 +405,8 @@ function updateRadar({ player, enemies }: FrameBuffers) {
         else if (tile === "O") base.fillStyle = "#6f7f7d";
         else if (tile === "U") base.fillStyle = "#c2b394";
         else if (tile === "=") base.fillStyle = "#967448";
+        else if (tile === "g") base.fillStyle = "#24533c";
+        else if (tile === "i") base.fillStyle = "#ffd66b";
         else {
           const inRuins = x >= 42 && x <= 68 && y >= 24 && y <= 48;
           const inAutumn = x >= 63 && y <= 34;
@@ -387,10 +430,49 @@ function updateRadar({ player, enemies }: FrameBuffers) {
   };
   for (let i = 0; i < enemies.length; i += 15) {
     const rare = enemies[i + 5] & 3;
+    const isBounty = (enemies[i + 5] & 2048) !== 0;
+    if (isBounty) continue;
     mark(enemies[i + 2], enemies[i + 3], rare ? 7 : 3, rare ? "#ff9438" : "#ff525e");
   }
   if (hud.shrine) mark(hud.shrine[0], hud.shrine[1], 8, "#91f9ff");
   if (hud.treasure_pos) mark(hud.treasure_pos[0], hud.treasure_pos[1], 8, "#ffe359");
+  if (hud.poi) {
+    const px = Math.round(hud.poi.x * 2 + 1);
+    const py = Math.round(hud.poi.y * 2 + 1);
+    if (hud.poi.kind === "shard_cluster") {
+      // Aqua diamond with bright center
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#102332";
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.fillStyle = "#5cf2ff";
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-1.5, -1.5, 3, 3);
+      ctx.restore();
+    } else if (hud.poi.kind === "cursed_obelisk") {
+      // Magenta-violet outlined circle
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fillStyle = "#e05cff";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#1b1026";
+      ctx.stroke();
+    } else if (hud.poi.kind === "bounty_target") {
+      // Crimson-gold crosshair ring
+      ctx.beginPath();
+      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff6242";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffe27a";
+      ctx.stroke();
+      ctx.fillStyle = "#ffe27a";
+      ctx.fillRect(px - 1, py - 1, 2, 2);
+    }
+  }
   mark(player[0], player[1], 11, "#102332");
   mark(player[0], player[1], 7, "#ffffff");
 }
@@ -576,7 +658,8 @@ function send(c: Command) {
       "ToggleSquad" in c ||
       "SetThreat" in c ||
       "EquipPath" in c ||
-      "SetAutoCast" in c
+      "SetAutoCast" in c ||
+      "BanishUpgrade" in c
     ) {
       sfx.playUi("click");
     }
@@ -654,7 +737,7 @@ const badgeNodes = Array.from({ length: BADGE_POOL }, () => {
   overlayLayer.appendChild(el);
   return el;
 });
-const WAYPOINT_POOL = 4;
+const WAYPOINT_POOL = 6;
 const waypointNodes = Array.from({ length: WAYPOINT_POOL }, () => {
   const el = document.createElement("div");
   el.className = "event-waypoint";
@@ -695,13 +778,36 @@ function updateOverlay(data: WorldOverlay) {
       el.style.display = "flex";
       el.style.transform = `translate3d(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
       el.className = `event-waypoint ${w.kind}` + (w.onScreen ? " on" : " off");
+      let label = "";
       if (w.kind === "shrine") {
         const pct = Math.round(w.progress * 100);
         el.style.setProperty("--element", palette[w.elem] || "#ffe275");
-        el.textContent = pct > 0 ? `${t("Shrine")} ${pct}%` : t("Shrine");
+        label = pct > 0 ? `${t("Shrine")} ${pct}%` : t("Shrine");
+      } else if (w.kind === "shard_cluster") {
+        const pct = Math.round(w.progress * 100);
+        el.style.setProperty("--element", "#5cf2ff");
+        label = `◆ ${t("Shard Cluster")} ${pct}%`;
+      } else if (w.kind === "cursed_obelisk") {
+        const pct = Math.round(w.progress * 100);
+        el.style.setProperty("--element", "#e05cff");
+        label = pct > 0 ? `▲ ${t("Cursed Obelisk")} ${pct}%` : `▲ ${t("Cursed Obelisk")}`;
+      } else if (w.kind === "bounty_target") {
+        el.style.setProperty("--element", "#ff6b4a");
+        const spName =
+          w.species !== undefined && db.species[w.species]
+            ? t(db.species[w.species].name)
+            : "";
+        const timerTxt = w.timer !== undefined && w.timer > 0 ? ` ${Math.ceil(w.timer)}s` : "";
+        label = `◎ ${t("Bounty")}${spName ? " " + spName : ""}${timerTxt}`;
       } else {
         el.style.setProperty("--element", "#ffe26a");
-        el.textContent = `✦ ${t("Treasure")}`;
+        label = `✦ ${t("Treasure")}`;
+      }
+      if (!w.onScreen) {
+        const deg = ((w.angle * 180) / Math.PI).toFixed(1);
+        el.innerHTML = `<span class="wp-label">${label}</span><span class="wp-arrow" style="transform:rotate(${deg}deg)">▸</span>`;
+      } else {
+        el.textContent = label;
       }
     }
   }
@@ -726,6 +832,7 @@ const view = world(
     bufs.paused=paused;
     bufs.phenomenon = hud.phenomenon;
     bufs.phenomenonT = hud.phenomenon_t;
+    bufs.poi = hud.poi;
     if(paused){
       bufs.fx=emptyFx;
       let end=bufs.moves.length;
@@ -768,6 +875,7 @@ const view = world(
       }
       const previous = hud;
       hud = readHud();
+      bufs.poi = hud.poi;
       if (!paused) observe(previous, hud, !!(mx || my));
       if (beforeStatus !== hud.status) clearControls();
       syncMusicIntensity();
@@ -1899,6 +2007,22 @@ function WildHud() {
               {Math.ceil(hud.phenomenon_t)}s
             </span>
           )}
+          {hud.terrain_buff?.shore && (
+            <span className="pill terrain-pill t-shore">
+              <PixelElementIcon kind={1} size={11} /> {t("Shore Mist")}
+            </span>
+          )}
+          {hud.terrain_buff?.ambush_t > 0.05 && (
+            <span className="pill terrain-pill t-ambush">
+              <PixelElementIcon kind={2} size={11} /> {t("Grass Ambush")}{" "}
+              {Math.ceil(hud.terrain_buff.ambush_t)}s
+            </span>
+          )}
+          {hud.terrain_buff?.lantern && (
+            <span className="pill terrain-pill t-lantern">
+              <PixelElementIcon kind={7} size={11} /> {t("Lantern Ward")}
+            </span>
+          )}
         </div>
         {!bossBannerName && <Timeline h={hud} format={formatTime} />}
         {(hud.synergies.length > 0 || hud.relics.length > 0) && (
@@ -2276,59 +2400,68 @@ function WildHud() {
               <span>
                 <PixelUiIcon name="sparkles" size={16} /> {t("Level Up! Choose a Skill")} · Lv.{hud.run_level}
               </span>
-              {hud.rerolls_left > 0 && (
-                <button
-                  className="reroll-btn"
-                  onClick={() => send("RerollUpgrade")}
-                >
-                  <PixelUiIcon name="refresh" size={13} /> {t("Reroll")} ({hud.rerolls_left})
-                </button>
-              )}
+              <span className="draft-hdr-btns">
+                {hud.banishes_left > 0 && (
+                  <span className="banish-count">
+                    {t("Banishes left")}: {hud.banishes_left}
+                  </span>
+                )}
+                {hud.rerolls_left > 0 && (
+                  <button
+                    className="reroll-btn"
+                    onClick={() => send("RerollUpgrade")}
+                  >
+                    <PixelUiIcon name="refresh" size={13} /> {t("Reroll")} ({hud.rerolls_left})
+                  </button>
+                )}
+              </span>
             </h2>
             {showTip("level") && <small className="gold">{tr("选择一项强化，仅本次远征生效", "Pick one upgrade for this run only")}</small>}
             <div className="draft-grid">
               {hud.level_choices.map((ch, idx) => {
                 if (ch.kind === "HealBonus") {
                   return (
-                    <button
-                      key={"h" + idx}
-                      className="draft-card bonus tarot"
-                      onClick={() => send({ PickUpgrade: idx })}
-                    >
-                      <div className="draft-emblem">
-                        <PixelStatIcon stat="hp" size={24} />
-                      </div>
-                      <div className="draft-body">
-                        <div className="draft-top">
-                          <span className="draft-badge">{t("BONUS")}</span>
+                    <div key={"h" + idx} className="draft-slot">
+                      <button
+                        className="draft-card bonus tarot"
+                        onClick={() => send({ PickUpgrade: idx })}
+                      >
+                        <div className="draft-emblem">
+                          <PixelStatIcon stat="hp" size={24} />
                         </div>
-                        <strong>{t("Restored health · +5% ATK")}</strong>
-                        <p>{t("Restore 40% team HP and gain +5% ATK permanently")}</p>
-                      </div>
-                      <kbd>{idx + 1}</kbd>
-                    </button>
+                        <div className="draft-body">
+                          <div className="draft-top">
+                            <span className="draft-badge">{t("BONUS")}</span>
+                          </div>
+                          <strong>{t("Restored health · +5% ATK")}</strong>
+                          <p>{t("Restore 40% team HP and gain +5% ATK permanently")}</p>
+                        </div>
+                        <kbd>{idx + 1}</kbd>
+                      </button>
+                    </div>
                   );
                 }
                 if (ch.kind === "EvolveActive") {
                   const def = db.active_skills[ch.id];
                   return (
-                    <button
-                      key={"evo" + ch.id}
-                      className="draft-card evolved tarot"
-                      style={{ "--element": palette[def.kind] } as React.CSSProperties}
-                      onClick={() => send({ PickUpgrade: idx })}
-                    >
-                      <div className="draft-emblem">{elemIcon(def.kind, 26)}</div>
-                      <div className="draft-body">
-                        <div className="draft-top">
-                          <span className="draft-badge">★ {t("EVOLVE")}</span>
-                          <span className="draft-lv">Lv.5 › ★MAX</span>
+                    <div key={"evo" + ch.id} className="draft-slot">
+                      <button
+                        className="draft-card evolved tarot"
+                        style={{ "--element": palette[def.kind] } as React.CSSProperties}
+                        onClick={() => send({ PickUpgrade: idx })}
+                      >
+                        <div className="draft-emblem">{elemIcon(def.kind, 26)}</div>
+                        <div className="draft-body">
+                          <div className="draft-top">
+                            <span className="draft-badge">★ {t("EVOLVE")}</span>
+                            <span className="draft-lv">Lv.5 › ★MAX</span>
+                          </div>
+                          <strong>{t(def.evolved_name)}</strong>
+                          <p>{t(def.evolved_desc)}</p>
                         </div>
-                        <strong>{t(def.evolved_name)}</strong>
-                        <p>{t(def.evolved_desc)}</p>
-                      </div>
-                      <kbd>{idx + 1}</kbd>
-                    </button>
+                        <kbd>{idx + 1}</kbd>
+                      </button>
+                    </div>
                   );
                 }
                 const isAct = ch.kind === "Active";
@@ -2338,48 +2471,80 @@ function WildHud() {
                 const tint = isAct
                   ? palette[db.active_skills[ch.id].kind]
                   : "#ffda86";
-                const pairPassive = isAct
-                  ? db.passive_skills[db.active_skills[ch.id].pair_passive]
+                const actDef = isAct ? db.active_skills[ch.id] : null;
+                const pairPassive = actDef
+                  ? db.passive_skills[actDef.pair_passive]
                   : null;
                 const pairOwned =
-                  isAct &&
+                  actDef !== null &&
                   hud.passive_skills.some(
-                    (p) => p.id === db.active_skills[ch.id].pair_passive,
+                    (p) => p.id === actDef.pair_passive,
                   );
+                const bestPairActive = !isAct
+                  ? hud.active_skills
+                      .filter(
+                        (s) =>
+                          s.level < 6 &&
+                          db.active_skills[s.id]?.pair_passive === ch.id,
+                      )
+                      .sort((a, b) => b.level - a.level)[0] ?? null
+                  : null;
                 return (
-                  <button
-                    key={ch.kind + ch.id}
-                    className={"draft-card tarot " + (isAct ? "is-act" : "is-pas")}
-                    style={{ "--element": tint } as React.CSSProperties}
-                    onClick={() => send({ PickUpgrade: idx })}
-                  >
-                    <div className="draft-emblem">
-                      {isAct
-                        ? elemIcon(db.active_skills[ch.id].kind, 24)
-                        : passiveIcon(db.passive_skills[ch.id].stat, 24)}
-                    </div>
-                    <div className="draft-body">
-                      <div className="draft-top">
-                        <span className="draft-badge">
-                          {t(isAct ? "ACTIVE" : "PASSIVE")}
-                        </span>
-                        <span className="draft-lv">
-                          {ch.next_level === 1
-                            ? t("NEW")
-                            : `Lv.${ch.next_level - 1}›${ch.next_level}`}
-                        </span>
+                  <div key={ch.kind + ch.id} className="draft-slot">
+                    <button
+                      className={"draft-card tarot " + (isAct ? "is-act" : "is-pas")}
+                      style={{ "--element": tint } as React.CSSProperties}
+                      onClick={() => send({ PickUpgrade: idx })}
+                    >
+                      <div className="draft-emblem">
+                        {isAct
+                          ? elemIcon(db.active_skills[ch.id].kind, 24)
+                          : passiveIcon(db.passive_skills[ch.id].stat, 24)}
                       </div>
-                      <strong>{t(def.name)}</strong>
-                      <p>{t(def.desc)}</p>
-                      {pairPassive && (
-                        <small className={"pair-hint" + (pairOwned ? " ready" : "")}>
-                          {t("Pair:")} {t(pairPassive.name)}
-                          {pairOwned ? ` · ${t("✓ Evo Ready")}` : ""}
-                        </small>
-                      )}
-                    </div>
-                    <kbd>{idx + 1}</kbd>
-                  </button>
+                      <div className="draft-body">
+                        <div className="draft-top">
+                          <span className="draft-badge">
+                            {t(isAct ? "ACTIVE" : "PASSIVE")}
+                          </span>
+                          <span className="draft-lv">
+                            {ch.next_level === 1
+                              ? t("NEW")
+                              : `Lv.${ch.next_level - 1}›${ch.next_level}`}
+                          </span>
+                        </div>
+                        <strong>{t(def.name)}</strong>
+                        {!isAct && bestPairActive && (
+                          <span className="pair-badge ready">
+                            {t("Evolves →")}{" "}
+                            {t(db.active_skills[bestPairActive.id].evolved_name)}{" "}
+                            (Lv.{bestPairActive.level}/5)
+                          </span>
+                        )}
+                        {isAct && actDef && pairOwned && (
+                          <span className="pair-badge ready">
+                            {t("Paired · Max →")} {t(actDef.evolved_name)}
+                          </span>
+                        )}
+                        <p>{t(def.desc)}</p>
+                        {isAct && pairPassive && !pairOwned && (
+                          <small className="pair-hint">
+                            {t("Pair Passive:")} {t(pairPassive.name)}
+                          </small>
+                        )}
+                      </div>
+                      <kbd>{idx + 1}</kbd>
+                    </button>
+                    {hud.banishes_left > 0 && (
+                      <button
+                        type="button"
+                        className="banish-btn"
+                        aria-label={`${t("Banish")} ${t(def.name)}`}
+                        onClick={() => send({ BanishUpgrade: idx })}
+                      >
+                        <PixelUiIcon name="close" size={11} /> {t("Banish")} ({hud.banishes_left})
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -2421,6 +2586,7 @@ function WildHud() {
                 const rSet = db.relic_sets[rel.tag];
                 const curCnt = hud.relic_tag_counts?.[rel.tag] ?? 0;
                 const targetCnt = curCnt >= 2 ? 4 : 2;
+                const activatesSet = curCnt === 1 || curCnt === 3;
                 return (
                   <button
                     key={"rel" + rid + "_" + idx}
@@ -2441,12 +2607,22 @@ function WildHud() {
                           {t(rel.rarity)}
                         </span>
                         {rSet && (
-                          <span className="set-mini">
+                          <span className={"set-mini" + (activatesSet ? " ready" : "")}>
                             <PixelSetIcon tag={rel.tag} size={11} /> {t(rSet.name)} {curCnt}/{targetCnt}
                           </span>
                         )}
                       </div>
                       <strong>{t(rel.name)}</strong>
+                      {rSet && curCnt === 1 && (
+                        <small className="set-activate-hint">
+                          ✦ {t("Activates 2pc Set:")} {t(rSet.name)}
+                        </small>
+                      )}
+                      {rSet && curCnt === 3 && (
+                        <small className="set-activate-hint t4">
+                          ★ {t("Activates 4pc Set:")} {t(rSet.name)}
+                        </small>
+                      )}
                       <p>{t(rel.desc)}</p>
                       {rel.curse && (
                         <small className="curse-line">⚠ {t(rel.curse)}</small>
@@ -2721,6 +2897,14 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (hud.status === "LevelUp" || hud.status === "RelicDraft") {
+    if (
+      hud.status === "LevelUp" &&
+      e.shiftKey &&
+      ["Digit1", "Digit2", "Digit3"].includes(e.code)
+    ) {
+      send({ BanishUpgrade: Number(e.code[5]) - 1 });
+      return;
+    }
     if (["1", "2", "3"].includes(k)) {
       send({ PickUpgrade: Number(k) - 1 });
     } else if (k === "r") {

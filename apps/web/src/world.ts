@@ -26,6 +26,18 @@ import {
 import { palette } from "./i18n";
 import db from "../../../content/data/vale.json";
 
+export interface PoiFrame {
+  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target";
+  x: number;
+  y: number;
+  progress: number;
+  hp: number;
+  max_hp: number;
+  species: number | null;
+  timer: number;
+  elem: number;
+}
+
 export interface FrameBuffers {
   player: Float32Array;
   enemies: Float32Array;
@@ -36,6 +48,7 @@ export interface FrameBuffers {
   paused?:boolean;
   phenomenon?: number;
   phenomenonT?: number;
+  poi?: PoiFrame | null;
   fx: Float32Array;
 }
 
@@ -76,12 +89,15 @@ export interface OverlayEnemy {
 }
 
 export interface OverlayWaypoint {
-  kind: "shrine" | "treasure";
+  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target";
   x: number;
   y: number;
   onScreen: boolean;
+  angle: number;
   progress: number;
   elem: number;
+  timer?: number;
+  species?: number;
 }
 
 export interface WorldOverlay {
@@ -438,6 +454,148 @@ export function world(
   shrineGroup.add(shrineShadow, shrineSprite, shrineHalo);
   shrineGroup.visible = false;
   scene.add(shrineGroup);
+
+  // Shard Cluster POI (synced with bufs.poi kind === "shard_cluster")
+  const shardClusterGroup = new T.Group();
+  const shardClusterSprite = new T.Mesh(plane, mat("shard_cluster"));
+  shardClusterSprite.scale.set(1.85, 2.05, 1);
+  shardClusterSprite.position.set(0, 0.98, 0);
+  shardClusterSprite.rotation.x = -0.28;
+  shardClusterSprite.castShadow = true;
+  shardClusterSprite.renderOrder = 5;
+  const shardClusterShadow = new T.Mesh(plane, contactShadowMat);
+  shardClusterShadow.rotation.x = -Math.PI / 2;
+  shardClusterShadow.scale.set(2.1, 1.2, 1);
+  shardClusterShadow.position.set(0, 0.025, 0.08);
+  shardClusterShadow.renderOrder = 1;
+  const shardClusterHaloMat = new T.SpriteMaterial({
+    map: glowTex,
+    color: 0x5cf2ff,
+    transparent: true,
+    opacity: 0.72,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const shardClusterHalo = new T.Sprite(shardClusterHaloMat);
+  shardClusterHalo.position.set(0, 1.15, 0.14);
+  shardClusterHalo.scale.set(2.4, 2.4, 1);
+  const shardClusterRingMat = new T.MeshBasicMaterial({
+    color: 0x5cf2ff,
+    transparent: true,
+    opacity: 0.68,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const shardClusterRing = new T.Mesh(new T.RingGeometry(1.05, 1.32, 32), shardClusterRingMat);
+  shardClusterRing.rotation.x = -Math.PI / 2;
+  shardClusterRing.position.set(0, 0.04, 0);
+  shardClusterRing.renderOrder = 2;
+  const shardHpBg = new T.Mesh(
+    new T.PlaneGeometry(1.5, 0.16),
+    new T.MeshBasicMaterial({ color: 0x101828, transparent: true, opacity: 0.85, depthTest: false }),
+  );
+  shardHpBg.position.set(0, 2.25, 0.05);
+  shardHpBg.renderOrder = 12;
+  const shardHpFill = new T.Mesh(
+    new T.PlaneGeometry(1.42, 0.1),
+    new T.MeshBasicMaterial({
+      color: 0x6ef7ff,
+      transparent: true,
+      opacity: 1,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  shardHpFill.position.set(0, 2.25, 0.06);
+  shardHpFill.renderOrder = 13;
+  shardClusterGroup.add(
+    shardClusterShadow,
+    shardClusterRing,
+    shardClusterSprite,
+    shardClusterHalo,
+    shardHpBg,
+    shardHpFill,
+  );
+  shardClusterGroup.visible = false;
+  scene.add(shardClusterGroup);
+
+  // Cursed Obelisk POI (synced with bufs.poi kind === "cursed_obelisk")
+  const obeliskGroup = new T.Group();
+  const obeliskSprite = new T.Mesh(plane, mat("obelisk"));
+  obeliskSprite.scale.set(1.9, 2.45, 1);
+  obeliskSprite.position.set(0, 1.18, 0);
+  obeliskSprite.rotation.x = -0.28;
+  obeliskSprite.castShadow = true;
+  obeliskSprite.renderOrder = 5;
+  const obeliskShadow = new T.Mesh(plane, contactShadowMat);
+  obeliskShadow.rotation.x = -Math.PI / 2;
+  obeliskShadow.scale.set(2.1, 1.18, 1);
+  obeliskShadow.position.set(0, 0.025, 0.08);
+  obeliskShadow.renderOrder = 1;
+  const obeliskHaloMat = new T.SpriteMaterial({
+    map: glowTex,
+    color: 0xd45cff,
+    transparent: true,
+    opacity: 0.72,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const obeliskHalo = new T.Sprite(obeliskHaloMat);
+  obeliskHalo.position.set(0, 1.4, 0.14);
+  obeliskHalo.scale.set(2.5, 2.5, 1);
+  const obeliskRingMat = new T.MeshBasicMaterial({
+    color: 0xe05cff,
+    transparent: true,
+    opacity: 0.75,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const obeliskRing = new T.Mesh(new T.RingGeometry(2.05, 2.35, 40), obeliskRingMat);
+  obeliskRing.rotation.x = -Math.PI / 2;
+  obeliskRing.position.set(0, 0.042, 0);
+  obeliskRing.renderOrder = 2;
+  const obeliskFillMat = new T.MeshBasicMaterial({
+    color: 0xff3d71,
+    transparent: true,
+    opacity: 0.24,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const obeliskFill = new T.Mesh(new T.CircleGeometry(2.05, 40), obeliskFillMat);
+  obeliskFill.rotation.x = -Math.PI / 2;
+  obeliskFill.position.set(0, 0.036, 0);
+  obeliskFill.renderOrder = 2;
+  obeliskGroup.add(
+    obeliskShadow,
+    obeliskFill,
+    obeliskRing,
+    obeliskSprite,
+    obeliskHalo,
+  );
+  obeliskGroup.visible = false;
+  scene.add(obeliskGroup);
+
+  // Bounty Target overhead crest + pulsing ring (tracks live enemy flag 2048 at 60fps)
+  const bountyMarkerGroup = new T.Group();
+  const bountyCrest = new T.Mesh(plane, mat("bounty_crest"));
+  bountyCrest.scale.set(0.95, 0.95, 1);
+  bountyCrest.position.set(0, 2.65, 0.1);
+  bountyCrest.rotation.x = -0.28;
+  bountyCrest.renderOrder = 11;
+  const bountyRingMat = new T.MeshBasicMaterial({
+    color: 0xff6b4a,
+    transparent: true,
+    opacity: 0.85,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const bountyRing = new T.Mesh(new T.RingGeometry(0.95, 1.28, 32), bountyRingMat);
+  bountyRing.rotation.x = -Math.PI / 2;
+  bountyRing.position.set(0, 0.044, 0);
+  bountyRing.renderOrder = 2;
+  bountyMarkerGroup.add(bountyRing, bountyCrest);
+  bountyMarkerGroup.visible = false;
+  scene.add(bountyMarkerGroup);
 
   let terrainUniforms: TerrainUniforms | null = null;
   let waterUniforms: WaterUniforms | null = null;
@@ -1338,6 +1496,56 @@ export function world(
       const onScreen = projVec.z <= 1 && sx >= 16 && sx <= vw - 16 && sy >= 16 && sy <= vh - 16;
       return { sx, sy, onScreen };
     };
+    const pxW = bufs.player[0];
+    const pzW = bufs.player[1];
+    const makeWaypoint = (
+      kind: OverlayWaypoint["kind"],
+      wx: number,
+      wy: number,
+      wz: number,
+      progress: number,
+      elem: number,
+      timer?: number,
+      species?: number,
+    ): OverlayWaypoint => {
+      const p = projectPt(wx, wy, wz);
+      const dx = wx - pxW;
+      const dz = wz - pzW;
+      const angle = Math.atan2(dz, dx);
+      if (p.onScreen) {
+        return {
+          kind,
+          x: Math.min(vw - 48, Math.max(48, p.sx)),
+          y: Math.min(vh - 76, Math.max(66, p.sy)),
+          onScreen: true,
+          angle,
+          progress,
+          elem,
+          timer,
+          species,
+        };
+      }
+      const cx = vw * 0.5;
+      const cy = vh * 0.5 + 4;
+      const rx = Math.max(40, cx - 54);
+      const ry = Math.max(40, Math.min(cy - 68, vh - 80 - cy));
+      const ca = Math.cos(angle);
+      const sa = Math.sin(angle);
+      const tx = Math.abs(ca) > 1e-4 ? rx / Math.abs(ca) : Infinity;
+      const ty = Math.abs(sa) > 1e-4 ? ry / Math.abs(sa) : Infinity;
+      const scale = Math.min(tx, ty);
+      return {
+        kind,
+        x: Math.min(vw - 52, Math.max(52, cx + ca * scale)),
+        y: Math.min(vh - 76, Math.max(66, cy + sa * scale)),
+        onScreen: false,
+        angle,
+        progress,
+        elem,
+        timer,
+        species,
+      };
+    };
 
     let echoCount = 0;
     let familiarCount = 0;
@@ -1350,6 +1558,11 @@ export function world(
     for (; familiarCount < familiars.length; familiarCount++) familiars[familiarCount].visible = false;
     const enemies = bufs.enemies;
     let ei = 0;
+    let hasBountyEnemy = false;
+    let bountyEx = 0;
+    let bountyEz = 0;
+    let bountySp = 0;
+    let bountyHpRatio = 1;
     for (let i = 0; i + 14 < enemies.length && ei < ENEMY_POOL; i += 15) {
       const uid = Math.floor(enemies[i]);
       const sp = Math.floor(enemies[i + 1]);
@@ -1374,6 +1587,7 @@ export function world(
       const shocked = (flags & 64) !== 0;
       const wet = (flags & 128) !== 0;
       const swarm = (flags & 1024) !== 0;
+      const bounty = (flags & 2048) !== 0;
       const sc = swarm ? 0.92 : (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
 
       const slot = enemyPool[ei++];
@@ -1523,6 +1737,17 @@ export function world(
         );
       }
 
+      if (bounty && hpRatio > 0) {
+        hasBountyEnemy = true;
+        bountyEx = ex;
+        bountyEz = ez;
+        bountySp = sp;
+        bountyHpRatio = hpRatio;
+        slot.ringMat.color.set(0xff6b4a);
+        slot.ringMat.opacity = 0.95;
+        if (emitStatus) fxDirector.emitAmbient(ex, ez, 0);
+      }
+
       if (onOverlay && hpRatio > 0) {
         if ((shield > 0 || broken) && !boss && overlayEnemies.length < 12) {
           const p = projectPt(ex, sc * 1.18 + 0.34, ez);
@@ -1539,15 +1764,21 @@ export function world(
           }
         }
         if (treasure) {
-          const p = projectPt(ex, 0.8, ez);
-          overlayWaypoints.push({
-            kind: "treasure",
-            x: Math.min(vw - 48, Math.max(48, p.sx)),
-            y: Math.min(vh - 76, Math.max(66, p.sy)),
-            onScreen: p.onScreen,
-            progress: 0,
-            elem: 7,
-          });
+          overlayWaypoints.push(makeWaypoint("treasure", ex, 0.8, ez, 0, 7));
+        }
+        if (bounty) {
+          overlayWaypoints.push(
+            makeWaypoint(
+              "bounty_target",
+              ex,
+              sc * 1.45 + 0.9,
+              ez,
+              hpRatio,
+              0,
+              bufs.poi?.kind === "bounty_target" ? bufs.poi.timer : undefined,
+              sp,
+            ),
+          );
         }
       }
     }
@@ -1561,15 +1792,34 @@ export function world(
       const haz = bufs.hazards;
       for (let i = 0; i + 6 < haz.length; i += 7) {
         if (Math.floor(haz[i]) === 9) {
-          const p = projectPt(haz[i + 2], 1.2, haz[i + 3]);
-          overlayWaypoints.push({
-            kind: "shrine",
-            x: Math.min(vw - 48, Math.max(48, p.sx)),
-            y: Math.min(vh - 76, Math.max(66, p.sy)),
-            onScreen: p.onScreen,
-            progress: haz[i + 5],
-            elem: Math.floor(haz[i + 1]),
-          });
+          overlayWaypoints.push(
+            makeWaypoint("shrine", haz[i + 2], 1.2, haz[i + 3], haz[i + 5], Math.floor(haz[i + 1])),
+          );
+        }
+      }
+      const poi = bufs.poi;
+      if (poi) {
+        if (poi.kind === "shard_cluster") {
+          overlayWaypoints.push(
+            makeWaypoint("shard_cluster", poi.x, 2.65, poi.y, poi.progress, poi.elem, poi.timer),
+          );
+        } else if (poi.kind === "cursed_obelisk") {
+          overlayWaypoints.push(
+            makeWaypoint("cursed_obelisk", poi.x, 2.0, poi.y, poi.progress, poi.elem, poi.timer),
+          );
+        } else if (poi.kind === "bounty_target" && !hasBountyEnemy) {
+          overlayWaypoints.push(
+            makeWaypoint(
+              "bounty_target",
+              poi.x,
+              1.9,
+              poi.y,
+              poi.progress,
+              poi.elem,
+              poi.timer,
+              poi.species ?? undefined,
+            ),
+          );
         }
       }
       onOverlay({ enemies: overlayEnemies, waypoints: overlayWaypoints });
@@ -1666,6 +1916,49 @@ export function world(
       }
     }
     if (!hasShrine) shrineGroup.visible = false;
+
+    // Sync Shard Cluster, Cursed Obelisk & Bounty Target 3D markers
+    const activePoi = bufs.poi;
+    if (wild && activePoi?.kind === "shard_cluster") {
+      const ratio = Math.min(1, Math.max(0.03, activePoi.progress));
+      shardClusterGroup.visible = true;
+      shardClusterGroup.position.set(activePoi.x, 0, activePoi.y);
+      shardClusterHaloMat.opacity = 0.48 + 0.2 * Math.sin(vt * 0.007);
+      const pulse = 1 + Math.sin(vt * 0.006) * 0.08;
+      shardClusterRing.scale.setScalar(pulse);
+      shardClusterRingMat.opacity = 0.52 + 0.22 * Math.sin(vt * 0.008);
+      shardHpFill.scale.set(ratio, 1, 1);
+      shardHpFill.position.x = -0.71 * (1 - ratio);
+    } else {
+      shardClusterGroup.visible = false;
+    }
+
+    if (wild && activePoi?.kind === "cursed_obelisk") {
+      const prog = Math.min(1, Math.max(0, activePoi.progress));
+      obeliskGroup.visible = true;
+      obeliskGroup.position.set(activePoi.x, 0, activePoi.y);
+      obeliskHaloMat.opacity = 0.48 + prog * 0.42 + 0.16 * Math.sin(vt * 0.008);
+      const hs = 2.2 + prog * 0.9 + Math.sin(vt * 0.006) * 0.16;
+      obeliskHalo.scale.set(hs, hs, 1);
+      obeliskRingMat.opacity = 0.62 + 0.28 * Math.sin(vt * 0.009);
+      obeliskFill.scale.setScalar(Math.max(0.08, prog));
+      obeliskFillMat.opacity = 0.18 + prog * 0.34;
+    } else {
+      obeliskGroup.visible = false;
+    }
+
+    if (wild && hasBountyEnemy) {
+      bountyMarkerGroup.visible = true;
+      bountyMarkerGroup.position.set(bountyEx, 0, bountyEz);
+      bountyCrest.position.y = 2.55 + Math.sin(vt * 0.008) * 0.18;
+      const bp = 1 + Math.sin(vt * 0.01) * 0.12;
+      bountyRing.scale.setScalar(bp);
+      bountyRingMat.opacity = 0.68 + 0.22 * Math.sin(vt * 0.009);
+      void bountySp;
+      void bountyHpRatio;
+    } else {
+      bountyMarkerGroup.visible = false;
+    }
 
     // Lighting & atmosphere (preserved Lumen Vale HD-2D palette + 3-phenomenon live sync)
     const day = Math.max(0, Math.sin(((minutes - 360) * Math.PI) / 720));

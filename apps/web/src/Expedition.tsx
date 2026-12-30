@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { HudSnapshot } from "./main";
 import db from "../../../content/data/vale.json";
-import { t } from "./i18n";
+import { palette, t } from "./i18n";
 import { tr, growth, readySpirits } from "./growth";
 import {
   CornerFiligree,
@@ -164,6 +164,89 @@ export function Expedition({
                   )}
                 </div>
               )}
+              {r.recap &&
+                (r.recap.entries.length > 0 ||
+                  r.recap.breaks > 0 ||
+                  r.recap.reactions > 0) && (() => {
+                  const recap = r.recap;
+                  const topEntries = recap.entries.slice(0, 5);
+                  const topDmg = Math.max(1, topEntries[0]?.damage ?? 1);
+                  const totalDmg = Math.max(1, recap.total);
+                  const fmtDmg = (n: number) =>
+                    n >= 1_000_000
+                      ? (n / 1_000_000).toFixed(2) + "M"
+                      : n >= 10_000
+                        ? (n / 1000).toFixed(1) + "k"
+                        : n >= 1000
+                          ? (n / 1000).toFixed(2) + "k"
+                          : String(n);
+                  const sourceName = (e: {
+                    kind: string;
+                    id: number;
+                  }): string => {
+                    if (e.kind === "spirit") {
+                      const sp = db.species[e.id];
+                      const evo = h.meta.roster[e.id]?.evo ?? 0;
+                      return sp ? t(sp.evolutions[evo] || sp.name) : `#${e.id}`;
+                    }
+                    if (e.kind === "skill") {
+                      const sk = db.active_skills[e.id];
+                      const owned = h.active_skills.find((x) => x.id === e.id);
+                      if (!sk) return `#${e.id}`;
+                      return owned && owned.level >= 6
+                        ? t(sk.evolved_name)
+                        : t(sk.name);
+                    }
+                    if (e.kind === "reaction") return t("Elemental reaction");
+                    return t("Relics & DoT");
+                  };
+                  return (
+                    <div className="damage-recap">
+                      <div className="recap-head">
+                        <span>{t("Damage Breakdown")}</span>
+                        <small>
+                          {t("Breaks")} {recap.breaks} · {t("Reactions")}{" "}
+                          {recap.reactions}
+                        </small>
+                      </div>
+                      <div className="recap-bars">
+                        {topEntries.map((e, i) => {
+                          const share = (e.damage / totalDmg) * 100;
+                          const pctLabel =
+                            share > 0 && share < 1
+                              ? "<1%"
+                              : `${Math.round(share)}%`;
+                          const width = Math.max(4, (e.damage / topDmg) * 100);
+                          return (
+                            <div
+                              key={`${e.kind}_${e.id}_${i}`}
+                              className="recap-row"
+                              style={
+                                {
+                                  "--bar-color": palette[e.elem] || "#ffe275",
+                                } as React.CSSProperties
+                              }
+                            >
+                              <span className="recap-name">
+                                <i className="recap-dot" />
+                                {sourceName(e)}
+                              </span>
+                              <span className="recap-track">
+                                <span
+                                  className="recap-fill"
+                                  style={{ width: `${width}%` }}
+                                />
+                              </span>
+                              <span className="recap-val">
+                                {fmtDmg(e.damage)} <em>{pctLabel}</em>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
               <details>
                 <summary>{tr("战斗详情", "Battle details")}</summary>
                 <p>

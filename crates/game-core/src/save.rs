@@ -367,3 +367,42 @@ fn old_report_does_not_infer_rewards() {
     assert_eq!(old.meta.roster[0].practice, 17);
     assert!(report.practice.is_none() && report.unlocked.is_none() && !report.first_crest);
 }
+
+#[test]
+fn v7_old_save_without_poi_banish_or_recap_loads_cleanly() {
+    let mut game = Game::default();
+    game.act(Command::Choose(0));
+    game.enter_wild();
+    let mut env: Envelope = serde_json::from_str(&game.save()).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
+    let run_obj = v["run"].as_object_mut().unwrap();
+    for key in [
+        "terrain",
+        "poi",
+        "obelisk_surge_t",
+        "banishes_left",
+        "banished_actives",
+        "banished_passives",
+        "damage_recap",
+    ] {
+        run_obj.remove(key);
+    }
+    if let Some(enemies) = v["run"]["enemies"].as_array_mut() {
+        for e in enemies {
+            e.as_object_mut().unwrap().remove("bounty");
+        }
+    }
+    env.schema_version = 7;
+    env.payload = v.to_string();
+    env.checksum = checksum(&env.payload);
+    let loaded = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert_eq!(loaded.run.banishes_left, 0);
+    assert_eq!(loaded.run.banished_actives, 0);
+    assert_eq!(loaded.run.banished_passives, 0);
+    assert!(loaded.run.poi.is_none());
+    assert_eq!(loaded.run.obelisk_surge_t, 0.0);
+    assert!(loaded.run.enemies.iter().all(|e| !e.bounty));
+    let h = loaded.hud();
+    assert!(h.poi.is_none());
+    assert!(!h.terrain_buff.shore && h.terrain_buff.ambush_t == 0.0 && !h.terrain_buff.lantern);
+}
