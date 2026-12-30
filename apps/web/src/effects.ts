@@ -12,6 +12,110 @@ export interface DamagePopup {
   reaction?: number;
 }
 
+export const MAX_TRAUMA = 0.92;
+export const BREAK_HITSTOP_S = 0.05;
+export const BOSS_KILL_HITSTOP_S = 0.062;
+export const HITSTOP_COOLDOWN_S = 0.25;
+
+export interface CameraFeelFrame {
+  visualDt: number;
+  frozen: boolean;
+  ox: number;
+  oy: number;
+  fovBoost: number;
+  trauma: number;
+}
+
+/**
+ * Pure presentation-layer camera feel controller: tiered trauma shake
+ * (light / medium / heavy with capped stacking) and brief hitstop freeze
+ * frames strictly for Break and Boss kill moments.
+ */
+export function createCameraFeel() {
+  let trauma = 0;
+  let decayRate = 2.8;
+  let hitstop = 0;
+  let hitstopCd = 0;
+  let lastHitstop = 0;
+
+  function addShake(amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    let cap: number;
+    let stackMult: number;
+    let tierDecay: number;
+    if (amount < 0.36) {
+      // Light (normal explosion / crit)
+      cap = 0.42;
+      stackMult = 0.25;
+      tierDecay = 2.8;
+    } else if (amount < 0.72) {
+      // Medium (ult / break / assist / player hit)
+      cap = 0.76;
+      stackMult = 0.22;
+      tierDecay = 2.1;
+    } else {
+      // Heavy (boss arrival shockwave / boss kill)
+      cap = MAX_TRAUMA;
+      stackMult = 0.18;
+      tierDecay = 1.55;
+    }
+    if (trauma < cap) {
+      trauma = Math.min(cap, Math.max(trauma, amount) + Math.min(trauma, amount) * stackMult);
+    }
+    decayRate = Math.min(decayRate, tierDecay);
+  }
+
+  function checkHitstop(fx: Float32Array | number[]): number {
+    let req = 0;
+    for (let i = 0; i + 7 < fx.length; i += 8) {
+      const kind = Math.floor(fx[i]);
+      const val = fx[i + 7];
+      if (kind === 14 && val >= 0.5) {
+        req = Math.max(req, BOSS_KILL_HITSTOP_S);
+      } else if (kind === 10 && Math.round(val) === 9) {
+        req = Math.max(req, BREAK_HITSTOP_S);
+      }
+    }
+    if (req > 0 && (hitstopCd <= 0 || req > lastHitstop)) {
+      hitstop = Math.max(hitstop, req);
+      lastHitstop = req;
+      hitstopCd = HITSTOP_COOLDOWN_S;
+      return req;
+    }
+    return 0;
+  }
+
+  function step(dt: number, shakeScale: number, timeMs: number): CameraFeelFrame {
+    const clampedDt = Math.min(Math.max(dt, 0), 0.1);
+    hitstopCd = Math.max(0, hitstopCd - clampedDt);
+    const frozen = hitstop > 0;
+    const visualDt = Math.max(0, clampedDt - hitstop);
+    hitstop = Math.max(0, hitstop - clampedDt);
+
+    trauma = Math.max(0, trauma - visualDt * decayRate);
+    if (trauma < 0.36) decayRate = Math.min(2.8, decayRate + visualDt * 2.0);
+    else if (trauma < 0.72) decayRate = Math.min(2.1, decayRate + visualDt * 1.4);
+
+    const scale = Math.max(0, shakeScale);
+    const sq = trauma * trauma;
+    const mag = sq * 0.44 * scale;
+    const ox = (mag * (Math.sin(timeMs * 0.13) * 0.72 + Math.sin(timeMs * 0.29) * 0.28)) || 0;
+    const oy = (mag * (Math.cos(timeMs * 0.17) * 0.52 + Math.cos(timeMs * 0.37) * 0.18)) || 0;
+    const fovBoost = (sq * 1.9 * scale) || 0;
+    return { visualDt, frozen, ox, oy, fovBoost, trauma };
+  }
+
+  function reset() {
+    trauma = 0;
+    decayRate = 2.8;
+    hitstop = 0;
+    hitstopCd = 0;
+    lastHitstop = 0;
+  }
+
+  return { addShake, checkHitstop, step, reset };
+}
+
 interface Particle {
   x: number;
   y: number;
@@ -1236,7 +1340,8 @@ export function effects(scene: T.Scene) {
     dt: number,
     onPopup?: (popup: DamagePopup) => void,
     onShake?: (amount: number) => void,
-    atlasActive=false,
+    atlasActive = false,
+    externalHitstop = false,
   ) {
     const step = Math.min(Math.max(dt, 0), 0.1);
     animClock += step;
@@ -1532,8 +1637,8 @@ export function effects(scene: T.Scene) {
       } else if (kind === 14) {
         priority = value === 1;
         if (priority) {
-          requestedHold = 0.09;
-          onShake?.(0.76);
+          if (!externalHitstop) requestedHold = 0.062;
+          onShake?.(0.88);
         }
         dissolve(x, z, tint, priority, priority ? 0 : (kills++ % 5) * 0.018);
         priority = false;
@@ -1544,11 +1649,13 @@ export function effects(scene: T.Scene) {
         burst(x, z, "#ff8745", 12, 3.8, 0.2, 0.3, 2.2, 1);
         addResidual(x, z, Math.max(0.8, radius * 0.72), 0, 0.52);
         flashLight(x, z, "#ff683b", 4.8, 0.22);
+        onShake?.(0.2);
       } else if (kind === 3) {
         ringBurst(x, z, radius, tint, 20, 2);
         burst(x, z, tint, 16, 4.2, 0.22, 0.36, 2.6, 0, 0, elemTile(elem));
         addResidual(x, z, Math.max(0.8, radius * 0.65), elem, 0.48);
         flashLight(x, z, tint, 5.8, 0.26);
+        onShake?.(Math.min(0.3, 0.18 + Math.max(0, radius) * 0.03));
       } else if (kind === 4) {
         ringBurst(x, z, radius, tint, 26, 2);
       } else if (kind === 5) {
@@ -1610,7 +1717,7 @@ export function effects(scene: T.Scene) {
           }
         } else if (rId === 9) {
           priority = true;
-          requestedHold = Math.max(requestedHold, 0.055);
+          if (!externalHitstop) requestedHold = Math.max(requestedHold, 0.055);
           ringBurst(x, z, 2.1, "#fffad2", 25);
           burst(x, z, "#ffb636", 20, 5.5, 0.26, 0.42, 4.5, 0, 0.05, 9);
           ringBurst(x, z, 4.2, "#ffe575", 42, 2);
@@ -1652,7 +1759,7 @@ export function effects(scene: T.Scene) {
           });
         }
         flashLight(x, z, tint, 8.0, 0.45);
-        if (onShake) onShake(0.75);
+        if (onShake) onShake(value >= 0.5 ? 0.64 : 0.82);
       }
     }
 

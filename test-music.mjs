@@ -293,3 +293,5 @@ if (process.env.CHROME) {
     await browser.close();
   }
 }
+
+await import("./test-sfx.mjs");
