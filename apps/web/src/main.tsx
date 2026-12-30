@@ -13,7 +13,7 @@ import init, { Engine, type Command } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
 import { world, type FrameBuffers, type WorldOverlay } from "./world";
 import type { DamagePopup } from "./effects";
-import { spirit, egg as eggArt, preloadSprites } from "./art";
+import { spirit, egg as eggArt, preloadSprites, preloadTiles } from "./art";
 import {
   PixelElementIcon,
   PixelShardIcon,
@@ -152,7 +152,7 @@ interface HudSnapshot {
 }
 
 const wasm = await init();
-await preloadSprites();
+await Promise.all([preloadSprites(), preloadTiles()]);
 const core = new Engine(Math.floor(Math.random() * 4294967296));
 const readHud = (): HudSnapshot => JSON.parse(core.hud());
 
