@@ -31,6 +31,8 @@ import { language, setLocale, t, palette } from "./i18n";
 import { CombatEffects, MoveGuide } from "./CombatEffects";
 import { vfxSettings } from "./vfxSettings";
 import "./style.css";
+import { Training, receipt } from "./Training";
+import { growth, readySpirits, tr } from "./growth";
 import { Expedition } from "./Expedition";
 
 interface TeamView {
@@ -416,8 +418,6 @@ const formatTime = (sec: number) => {
 };
 
 const totalEggs = (m: MetaSnapshot) => m.eggs.reduce((a, b) => a + b, 0);
-const evoCost = (evo: number): [number, number] | null =>
-  (db.progression.evolution[evo] as [number,number] | undefined) ?? null;
 const upgradeCost = (id: number, lv: number) =>
   db.meta_upgrades[id].base_cost + db.meta_upgrades[id].cost_step * lv;
 
@@ -429,10 +429,7 @@ const hasSanctuaryAlert = (m: MetaSnapshot) => {
     )
   )
     return true;
-  return m.roster.some((r) => {
-    const c = evoCost(r.evo);
-    return r.unlocked && c !== null && r.cores >= c[0] && m.shards >= c[1];
-  });
+  return readySpirits(m).length > 0;
 };
 
 function render() {
@@ -539,8 +536,9 @@ function send(c: Command) {
     panel = "";
     menuTab = "actions";
   }
-  if (events.length) {
-    toast(events.join(" "));
+  const change = receipt(c, before, hud);
+  if (change || events.length) {
+    toast(change || events.join(" "));
   } else {
     render();
   }
@@ -768,9 +766,6 @@ function spiritCard(m: TeamView) {
 function SanctuaryContent() {
   const meta = hud.meta;
   const eggsSum = totalEggs(meta);
-  const cn = language === "zh-CN";
-  const pathNames = cn ? ["震爆", "御风", "接力"] : ["Echo", "Guard", "Relay"];
-
   // Ensure valid selections
   const availEggs = db.species
     .map((sp, i) => ({ sp, i, cnt: meta.eggs[i] || 0 }))
@@ -916,12 +911,8 @@ function SanctuaryContent() {
                 const rec = meta.roster[i];
                 const inSquad = meta.squad.includes(i);
                 const isLead = meta.squad[0] === i;
-                const cost = evoCost(rec.evo);
-                const canEvo =
-                  rec.unlocked &&
-                  cost !== null &&
-                  rec.cores >= cost[0] &&
-                  meta.shards >= cost[1];
+                const option = growth(meta, i);
+                const canEvo = option.ready;
                 return (
                   <button
                     key={i}
@@ -945,7 +936,7 @@ function SanctuaryContent() {
                     />
                     {isLead && <span className="tile-crown">★</span>}
                     {inSquad && !isLead && <span className="tile-dep">●</span>}
-                    {rec.unlocked && <span className="tile-lv">E{rec.evo}</span>}
+                    {rec.unlocked && <span className="tile-lv">{option.label || "E" + rec.evo}</span>}
                   </button>
                 );
               })}
@@ -957,12 +948,9 @@ function SanctuaryContent() {
             const rec = meta.roster[selSpecies];
             const inSquad = meta.squad.includes(selSpecies);
             const isLead = meta.squad[0] === selSpecies;
-            const cost = evoCost(rec.evo);
-            const canEvo =
-              rec.unlocked &&
-              cost !== null &&
-              rec.cores >= cost[0] &&
-              meta.shards >= cost[1];
+            const option = growth(meta, selSpecies);
+            const cost = option.evolution?.cost;
+            const canEvo = option.evolve;
             const nextStar = db.progression.star_copies[rec.stars - 1];
             return (
               <div
@@ -1025,52 +1013,12 @@ function SanctuaryContent() {
                             />
                           </div>
                           <small className="core-lbl">
-                            <PixelShardIcon size={12} /> {cost[1]}
+                            <PixelShardIcon size={12} /> {meta.shards}/{cost[1]}
                           </small>
                         </div>
                       )}
                     </div>
-                    <div className="mastery-strip">
-                      <small className="m-pts">
-                        {cn ? "专精" : "Mastery"} · {rec.practice} {cn ? "修习点" : "PT"}
-                      </small>
-                      <div className="mastery-btns">
-                        {rec.paths.map((rank, path) => {
-                          const pCost = db.progression.training[rank];
-                          const active = !!rank && rec.equipped === path;
-                          const lvl = Math.min(rank + 1, 5);
-                          const tip = cn
-                            ? [
-                                `每3击${25 + 15 * lvl}%范围爆`,
-                                `闪避+${1 + lvl}盾(叠3)`,
-                                `切入+${3 * lvl}共鸣`,
-                              ][path]
-                            : [
-                                `3rd hit ${25 + 15 * lvl}% AoE`,
-                                `Dash +${1 + lvl} shield`,
-                                `Swap +${3 * lvl} res`,
-                              ][path];
-                          return (
-                            <button
-                              key={path}
-                              className={"m-btn" + (active ? " active" : "")}
-                              disabled={hud.map === 2}
-                              title={tip}
-                              onClick={() => {
-                                if (rank > 0 && !active) {
-                                  send({ EquipPath: { sp: selSpecies, path } });
-                                } else if (pCost && rec.practice >= pCost[0] && meta.shards >= pCost[1]) {
-                                  send({ Train: { sp: selSpecies, path } });
-                                }
-                              }}
-                            >
-                              <strong>{pathNames[path]} {rank}/5</strong>
-                              <small>{active ? (cn ? "生效中" : "On") : pCost ? `${pCost[0]}PT·${pCost[1]}` : (cn ? "启用" : "Use")}</small>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <Training h={hud} id={selSpecies} send={send} />
                     <div className="insp-actions">
                       <button
                         disabled={hud.map === 2 || isLead}
@@ -1089,7 +1037,7 @@ function SanctuaryContent() {
                         {t(inSquad ? "Bench" : "Deploy")}
                       </button>
                       <button
-                        className={canEvo ? "btn-gold" : ""}
+                        className={canEvo ? "btn-gold evolve-now" : ""}
                         disabled={!canEvo}
                         onClick={() => send({ EvolveSpirit: selSpecies })}
                       >
@@ -2469,7 +2417,12 @@ function App() {
   const hour = Math.floor(hud.minutes / 60);
   const inWild = hud.map === 2;
   const eggTotal = totalEggs(hud.meta);
-  const sanctAlert = hasSanctuaryAlert(hud.meta);
+  const sanctAlert = !inWild && hasSanctuaryAlert(hud.meta);
+  const ready = inWild ? [] : readySpirits(hud.meta);
+  const visit = () => {
+    if (ready.length) selSpecies = ready[0].id;
+    openSanctuary(eggTotal && !ready.length ? "incubator" : "squad");
+  };
 
   return (
     <>
@@ -2547,11 +2500,12 @@ function App() {
                 <>
                   <button
                     className={"sanct-cta" + (sanctAlert ? " has-badge" : "")}
-                    onClick={() => openSanctuary(eggTotal > 0 ? "incubator" : "squad")}
+                    onClick={visit}
                   >
                     <PixelUiIcon name="egg" size={15} />
                     {t("Sanctuary")}
-                    {eggTotal > 0 ? ` (${eggTotal})` : ""}
+                    {ready.length > 0 && ` ↑${ready.length}`}
+                    {eggTotal > 0 && ` · ${tr("蛋","Eggs")} ${eggTotal}`}
                   </button>
                   <div className="threat-picker">
                     {db.threat_tiers.map((tier) => (

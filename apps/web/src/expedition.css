@@ -165,3 +165,50 @@ button.run-spirit {
     flex-basis: 40%;
   }
 }
+.sanctuary-modal .m-btn {
+  display: flex;
+  gap: 4px;
+  text-align: center;
+  min-width: 0;
+  align-items: stretch;
+  justify-content: start;
+}
+.sanctuary-modal .m-btn small,
+.sanctuary-modal .m-btn strong {
+  font-size: 11px;
+}
+.mastery-strip {
+  font-size: 12px;
+  color: #d4dcf4;
+}
+.mastery-strip > strong,
+.mastery-strip summary {
+  color: var(--gold);
+  cursor: pointer;
+}
+.mastery-strip summary {
+  padding: 6px 0;
+}
+.mastery-strip button,
+.sanctuary-modal .insp-actions button {
+  min-height: 38px;
+}
+.mastery-strip button {
+  white-space: normal;
+  font-size: 11px;
+  padding: 3px;
+}
+.mastery-strip button:disabled {
+  opacity: 0.8;
+  background: #16192a;
+}
+.sanctuary-modal .roster-tile.ready-evo .tile-lv {
+  color: #ffeb97;
+  background: #242032;
+}
+.shade:has(.sanctuary-modal) ~ .toast {
+  z-index: 45;
+  bottom: auto;
+  top: 3%;
+  border: 1px solid var(--gold);
+}
