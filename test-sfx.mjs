@@ -232,6 +232,26 @@ try {
     advance(120);
     assert.equal(engine.playUi(kind), true, `UI SFX ${kind} should play`);
   }
+  // Extraction SFX: open, charge (rising pitch), complete, cooldown throttle & mute/suspend guard
+  advance(600);
+  assert.equal(engine.playExtraction("open"), true, "extraction open should play");
+  assert.equal(engine.playExtraction("open"), false, "extraction open should respect cooldown");
+  advance(500);
+  assert.equal(engine.playExtraction("charge", 0.25), true, "extraction charge 25% should play");
+  assert.equal(engine.playExtraction("charge", 0.5), false, "extraction charge should respect cooldown");
+  advance(300);
+  assert.equal(engine.playExtraction("charge", 0.85), true, "extraction charge 85% should play");
+  advance(600);
+  assert.equal(engine.playExtraction("complete"), true, "extraction complete should play");
+  engine.setEnabled(false);
+  advance(600);
+  assert.equal(engine.playExtraction("complete"), false, "muted extraction SFX must not play");
+  engine.setEnabled(true);
+  engine.setSuspended(true);
+  advance(600);
+  assert.equal(engine.playExtraction("open"), false, "suspended extraction SFX must not play");
+  engine.setSuspended(false);
+  await setImmediate();
   for (let elem = 0; elem < 8; elem++) {
     advance(300);
     assert.equal(engine.processFx([0, elem, 0, 0, 1, 0, 0.45, 0]), 1, `Hit elem ${elem}`);

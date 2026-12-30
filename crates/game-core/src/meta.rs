@@ -45,6 +45,18 @@ pub struct MetaState {
     pub selected_threat: u8,
     pub runs_completed: u32,
     pub best_wave: u32,
+    #[serde(default)]
+    pub claimed_milestones: u32,
+    #[serde(default)]
+    pub ever_evolved_skill: bool,
+    #[serde(default)]
+    pub ever_activated_relic_set: bool,
+    #[serde(default)]
+    pub extractions_completed: u32,
+    #[serde(default)]
+    pub best_extraction_mult: f32,
+    #[serde(default)]
+    pub tier_clears: u8,
 }
 
 impl Default for MetaState {
@@ -60,6 +72,12 @@ impl Default for MetaState {
             selected_threat: 0,
             runs_completed: 0,
             best_wave: 0,
+            claimed_milestones: 0,
+            ever_evolved_skill: false,
+            ever_activated_relic_set: false,
+            extractions_completed: 0,
+            best_extraction_mult: 0.0,
+            tier_clears: 0,
         }
     }
 }
@@ -77,6 +95,9 @@ pub struct MetaSnapshot {
     pub selected_threat: u8,
     pub runs_completed: u32,
     pub best_wave: u32,
+    pub extractions_completed: u32,
+    pub best_extraction_mult: f32,
+    pub milestones: Vec<MilestoneView>,
 }
 
 pub fn meta_upgrade_cost(id: usize, lv: u8) -> u32 {
@@ -131,6 +152,9 @@ impl Game {
             selected_threat: self.meta.selected_threat,
             runs_completed: self.meta.runs_completed,
             best_wave: self.meta.best_wave,
+            extractions_completed: self.meta.extractions_completed,
+            best_extraction_mult: self.meta.best_extraction_mult,
+            milestones: milestone_views(&self.meta),
         }
     }
 

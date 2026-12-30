@@ -29,32 +29,40 @@ export function Expedition({
   const [target, setTarget] = useState<number | null>(null);
   const r = h.report!,
     win = h.status === "Victory",
+    extracted = win && !!r.extracted,
     pending = h.won && !h.done;
   const ready = readySpirits(h.meta),
     eggs = h.meta.eggs.some(Boolean);
   const primary = win
     ? r.first_crest && pending
       ? "lab"
-      : "continue"
+      : extracted
+        ? ready.length || eggs
+          ? "train"
+          : "lab"
+        : "continue"
     : ready.length || eggs
       ? "train"
       : "retry";
-  const go = (id: number) => (win ? setTarget(id) : train(id));
+  const go = (id: number) => (win && !extracted ? setTarget(id) : train(id));
   const coreCount = r.cores.reduce((a, b) => a + b, 0);
   const ids = new Set([
     ...h.team.map((m) => m.id),
     ...r.cores.flatMap((n, i) => (n || r.practice?.[i] ? [i] : [])),
   ]);
-  const title = win
-    ? tr("远征胜利", "Victory")
-    : h.endless
-      ? tr("无尽结束", "Endless complete")
-      : tr("远征战败", "Defeat");
+  const title = extracted
+    ? tr("安全撤离", "Safe Extraction")
+    : win
+      ? tr("远征胜利", "Victory")
+      : h.endless
+        ? tr("无尽结束", "Endless complete")
+        : tr("远征战败", "Defeat");
+  const extractMult = (r.extraction_mult || 1).toFixed(2).replace(/\.?0+$/, "");
   const action = (id: string) => (primary === id ? "btn-gold" : "");
   return (
     <div className="shade">
       <section
-        className="ornate-panel expedition"
+        className={"ornate-panel expedition" + (extracted ? " extracted" : "")}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -64,6 +72,7 @@ export function Expedition({
           <span>
             <PixelUiIcon name={win ? "crown" : "home"} size={22} />
             {title}
+            {extracted && <em className="extract-badge">×{extractMult}</em>}
           </span>
           <small>
             {t(db.threat_tiers[h.threat_tier].name)} ·{" "}
@@ -88,6 +97,18 @@ export function Expedition({
         ) : (
           <>
             <div className="ledger">
+              {extracted && (
+                <div className="extract-summary">
+                  <strong>
+                    {tr("撤离倍率", "Extraction Multiplier")} ×{extractMult}
+                  </strong>
+                  <span>
+                    {tr("额外晶尘", "Bonus Shards")} +{r.extraction_bonus_shards}
+                    {" · "}
+                    {tr("出战小队", "Squad")} +1 {tr("灵核", "Core")}
+                  </span>
+                </div>
+              )}
               {(r.first_crest || r.unlocked !== null) && (
                 <div className="honor">
                   {win ? "✦ " : tr("已达成 · ", "Achieved · ")}
@@ -117,6 +138,9 @@ export function Expedition({
               <div className="kept">
                 {tr("收益已保留", "Rewards kept")}
                 {h.endless && tr(" · 含通关阶段", " · includes main run")}
+                {!win &&
+                  h.endless &&
+                  tr(" · 未获撤离倍率加成", " · no extraction bonus")}
               </div>
               <div className="loot">
                 <b>
@@ -273,7 +297,7 @@ export function Expedition({
                   ? tr("回村找博士", "Visit lab")
                   : tr("回村", "Village")}
               </button>
-              {win && (
+              {win && !extracted && (
                 <button
                   className={action("continue")}
                   onClick={() => act("ContinueEndless")}

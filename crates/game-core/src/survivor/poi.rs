@@ -73,6 +73,37 @@ pub struct PoiView {
     pub elem: usize,
 }
 
+pub const EXTRACTION_INTERVAL: f32 = 120.0;
+pub const EXTRACTION_WINDOW: f32 = 40.0;
+pub const EXTRACTION_RADIUS: f32 = 2.4;
+pub const EXTRACTION_CHARGE_TIME: f32 = 3.0;
+pub const EXTRACTION_MULT_START: f32 = 1.25;
+pub const EXTRACTION_MULT_STEP: f32 = 0.25;
+pub const EXTRACTION_MULT_MAX: f32 = 2.50;
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct ExtractionBeacon {
+    pub x: f32,
+    pub y: f32,
+    pub timer: f32,
+    pub max_timer: f32,
+    #[serde(default)]
+    pub progress: f32,
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct ExtractionView {
+    pub x: f32,
+    pub y: f32,
+    pub timer: f32,
+    pub max_timer: f32,
+    #[serde(default)]
+    pub progress: f32,
+    pub mult: f32,
+    #[serde(default)]
+    pub bonus_preview: u32,
+}
+
 const SHARD_HIT_SENTINEL: u32 = u32::MAX - 1;
 
 fn near_tile_within(map: &Map, x: f32, y: f32, target: char, max_r: f32) -> bool {
@@ -91,6 +122,135 @@ fn near_tile_within(map: &Map, x: f32, y: f32, target: char, max_r: f32) -> bool
 }
 
 impl Game {
+    pub(crate) fn activate_endless_extraction(&mut self) {
+        self.run.endless_start_shards = self.run.earned_shards;
+        self.run.extraction_mult = EXTRACTION_MULT_START;
+        self.run.extraction_cd = EXTRACTION_INTERVAL;
+        self.run.extraction = None;
+        self.run.extracted = false;
+        self.run.extraction_bonus_shards = 0;
+    }
+
+    pub(super) fn bump_extraction_mult(&mut self) {
+        let next = self.run.extraction_mult + EXTRACTION_MULT_STEP;
+        let snapped = (next * 4.0).round() / 4.0;
+        self.run.extraction_mult = snapped.clamp(EXTRACTION_MULT_START, EXTRACTION_MULT_MAX);
+    }
+
+    fn extraction_bonus_amount(&self) -> u32 {
+        let endless_shards = self
+            .run
+            .earned_shards
+            .saturating_sub(self.run.endless_start_shards);
+        ((endless_shards as f32) * (self.run.extraction_mult - 1.0).max(0.0)).round() as u32
+    }
+
+    pub fn spawn_extraction_beacon(&mut self, events: &mut Vec<String>) {
+        if !self.run.endless
+            || self.run.status != RunStatus::Fighting
+            || self.run.extraction.is_some()
+        {
+            return;
+        }
+        let (bx, by) = self
+            .open_point_range(14.0, 18.0)
+            .unwrap_or((self.x, self.y));
+        self.run.extraction = Some(ExtractionBeacon {
+            x: bx,
+            y: by,
+            timer: EXTRACTION_WINDOW,
+            max_timer: EXTRACTION_WINDOW,
+            progress: 0.0,
+        });
+        self.run.extraction_cd = EXTRACTION_INTERVAL;
+        self.run.fx.push(FxEvent {
+            kind: 4,
+            element: 7,
+            x: bx,
+            y: by,
+            radius: 3.4,
+            ..Default::default()
+        });
+        events.push("Extraction Beacon deployed!".into());
+    }
+
+    pub(super) fn on_endless_boss_killed(&mut self, events: &mut Vec<String>) {
+        self.bump_extraction_mult();
+        if self.run.extraction.is_none() {
+            self.spawn_extraction_beacon(events);
+        }
+    }
+
+    pub(super) fn tick_extraction(&mut self, dt: f32, events: &mut Vec<String>) {
+        if !self.run.endless || self.run.status != RunStatus::Fighting {
+            return;
+        }
+        let Some(mut beacon) = self.run.extraction.clone() else {
+            self.run.extraction_cd -= dt;
+            if self.run.extraction_cd <= 0.0 {
+                self.spawn_extraction_beacon(events);
+            }
+            return;
+        };
+        let d = (self.x - beacon.x).hypot(self.y - beacon.y);
+        if d <= EXTRACTION_RADIUS {
+            beacon.progress = (beacon.progress + dt / EXTRACTION_CHARGE_TIME).min(1.0);
+        } else {
+            beacon.timer -= dt;
+        }
+        if beacon.progress >= 1.0 {
+            self.run.extraction = None;
+            let mult = self.run.extraction_mult;
+            let bonus = self.extraction_bonus_amount();
+            self.run.extraction_bonus_shards = bonus;
+            self.run.earned_shards += bonus;
+            self.meta.shards += bonus;
+            self.meta.total_shards_earned += bonus;
+            for &sp in &self.meta.squad {
+                if sp < PARTNERS {
+                    self.meta.roster[sp].cores += 1;
+                    self.run.earned_cores[sp] += 1;
+                }
+            }
+            self.meta.extractions_completed += 1;
+            self.meta.best_extraction_mult = self.meta.best_extraction_mult.max(mult);
+            self.run.extracted = true;
+            self.run.status = RunStatus::Victory;
+            self.run.fx.push(FxEvent {
+                kind: 7,
+                element: 7,
+                x: beacon.x,
+                y: beacon.y,
+                radius: 4.8,
+                ..Default::default()
+            });
+            events.push(format!("Safe Extraction! ×{:.2} (+{} Shards)", mult, bonus));
+        } else if beacon.timer <= 0.0 {
+            self.run.extraction = None;
+            self.bump_extraction_mult();
+            self.run.extraction_cd = EXTRACTION_INTERVAL;
+            events.push(format!(
+                "Beacon closed · Extraction ×{:.2}",
+                self.run.extraction_mult
+            ));
+        } else {
+            self.run.extraction = Some(beacon);
+        }
+    }
+
+    pub(super) fn extraction_view(&self) -> Option<ExtractionView> {
+        let b = self.run.extraction.as_ref()?;
+        Some(ExtractionView {
+            x: b.x,
+            y: b.y,
+            timer: b.timer.max(0.0),
+            max_timer: b.max_timer,
+            progress: b.progress.clamp(0.0, 1.0),
+            mult: self.run.extraction_mult,
+            bonus_preview: self.extraction_bonus_amount(),
+        })
+    }
+
     pub(super) fn tick_terrain(&mut self, dt: f32) {
         let map = &data().maps[self.map];
         let (px, py) = (self.x, self.y);
@@ -159,7 +319,7 @@ impl Game {
         let map = &data().maps[2];
         let w = map.width() as f32;
         let h = map.height() as f32;
-        for _ in 0..32 {
+        for _ in 0..64 {
             let a = randf(&mut self.seed) * TAU;
             let r = min_dist + randf(&mut self.seed) * (max_dist - min_dist).max(0.0);
             let x = self.x + r * a.cos();
@@ -884,5 +1044,137 @@ mod tests {
         g3.tick_poi(36.0, &st3, &mut ev3);
         assert!(g3.run.poi.is_none());
         assert!(ev3.iter().any(|m| m.contains("escaped")));
+    }
+
+    fn enter_endless(g: &mut Game) {
+        g.act(Command::EnterWild);
+        g.run.enemies.clear();
+        g.run.event_cd = 999.0;
+        g.run.elite_cd = 999.0;
+        g.run.spawn_cd = 999.0;
+        g.run.earned_shards = 100;
+        g.meta.shards = 100;
+        g.meta.total_shards_earned = 100;
+        g.run.status = RunStatus::Victory;
+        let ev = g.act(Command::ContinueEndless);
+        assert_eq!(ev, vec!["Endless survival".to_string()]);
+    }
+
+    #[test]
+    fn extraction_beacon_lifecycle_mult_escalation_and_safe_extract() {
+        let mut g = Game::default();
+        g.act(Command::Choose(0));
+        enter_endless(&mut g);
+
+        assert_eq!(g.run.endless_start_shards, 100);
+        assert!((g.run.extraction_mult - 1.25).abs() < 1e-4);
+        assert!((g.run.extraction_cd - 120.0).abs() < 1e-4);
+        assert!(g.run.extraction.is_none());
+
+        // Coexists with active ordinary POI (ShardCluster)
+        let mut ev = vec![];
+        g.spawn_shard_cluster(&mut ev);
+        assert!(g.run.poi.is_some());
+
+        // Periodic spawn after 120s at 14-18 tiles
+        g.tick_extraction(120.05, &mut ev);
+        let b = g.run.extraction.clone().expect("beacon should spawn at 120s");
+        let dist = (b.x - g.x).hypot(b.y - g.y);
+        assert!((11.0..=18.5).contains(&dist), "unexpected beacon dist {dist}");
+        assert!(g.run.poi.is_some(), "ordinary POI must not be cleared by beacon");
+        let view = g.hud().extraction.expect("hud should expose extraction view");
+        assert!((view.mult - 1.25).abs() < 1e-4);
+
+        // Skipping 40s window closes beacon and bumps mult +0.25x
+        g.tick_extraction(40.1, &mut ev);
+        assert!(g.run.extraction.is_none());
+        assert!((g.run.extraction_mult - 1.50).abs() < 1e-4);
+        assert!((g.run.extraction_cd - 120.0).abs() < 1e-4);
+
+        // Endless boss kill bumps mult +0.25x and triggers beacon early
+        g.spawn_enemy_at(5, g.x + 2.0, g.y, false, false, true);
+        g.run.enemies[0].hp = 0.0;
+        g.cleanup_dead_enemies(&mut ev);
+        assert!(g.run.extraction.is_some());
+        assert!((g.run.extraction_mult - 1.75).abs() < 1e-4);
+        assert!(g.hud().extraction_mult > 1.7);
+
+        // Multiplier caps at 2.50x
+        for _ in 0..8 {
+            g.bump_extraction_mult();
+        }
+        assert!((g.run.extraction_mult - 2.50).abs() < 1e-4);
+
+        // Earn 80 additional shards during endless -> bonus at 2.50x is 80 * 1.50 = 120
+        g.run.earned_shards = 180;
+        g.meta.shards = 180;
+        g.meta.total_shards_earned = 180;
+        let cores_before = g.meta.roster[0].cores;
+
+        // Stand in circle for 1.5s, step out (progress kept), step back in for 1.6s -> Safe Extraction!
+        let b2 = g.run.extraction.clone().unwrap();
+        g.x = b2.x;
+        g.y = b2.y;
+        g.tick_extraction(1.5, &mut ev);
+        let mid = g.run.extraction.as_ref().unwrap();
+        assert!((mid.progress - 0.5).abs() < 0.02);
+
+        g.x = b2.x + 5.0;
+        g.tick_extraction(1.0, &mut ev);
+        let paused_prog = g.run.extraction.as_ref().unwrap();
+        assert!((paused_prog.progress - 0.5).abs() < 0.02);
+        assert!(paused_prog.timer < 39.5);
+
+        g.x = b2.x;
+        g.tick_extraction(1.6, &mut ev);
+        assert_eq!(g.run.status, RunStatus::Victory);
+        assert!(g.run.extracted);
+        assert!(g.run.extraction.is_none());
+        assert_eq!(g.run.extraction_bonus_shards, 120);
+        assert_eq!(g.run.earned_shards, 300);
+        assert_eq!(g.meta.shards, 300);
+        assert_eq!(g.meta.total_shards_earned, 300);
+        assert_eq!(g.meta.roster[0].cores, cores_before + 1);
+        assert_eq!(g.meta.extractions_completed, 1);
+        assert!((g.meta.best_extraction_mult - 2.50).abs() < 1e-4);
+
+        let report = g.hud().report.expect("Victory report expected");
+        assert!(report.extracted);
+        assert!((report.extraction_mult - 2.50).abs() < 1e-4);
+        assert_eq!(report.extraction_bonus_shards, 120);
+
+        // Cannot re-enter endless after safe extraction
+        assert!(g.act(Command::ContinueEndless).is_empty());
+        assert_eq!(g.run.status, RunStatus::Victory);
+    }
+
+    #[test]
+    fn endless_defeat_keeps_base_rewards_without_extraction_bonus() {
+        let mut g = Game::default();
+        g.act(Command::Choose(0));
+        enter_endless(&mut g);
+
+        // Earn extra shards & eggs, escalate mult, then die without extracting
+        g.run.earned_shards = 160;
+        g.meta.shards = 160;
+        g.meta.total_shards_earned = 160;
+        g.run.collected_eggs[1] = 2;
+        g.meta.eggs[1] = 2;
+        g.bump_extraction_mult();
+        g.bump_extraction_mult();
+        assert!((g.run.extraction_mult - 1.75).abs() < 1e-4);
+
+        g.run.invuln = 0.0;
+        g.run.revives_left = 0;
+        g.run.shield_hp = 0.0;
+        g.damage_player(99999.0);
+        assert_eq!(g.run.status, RunStatus::Defeat);
+        assert_eq!(g.meta.shards, 160);
+        assert_eq!(g.meta.eggs[1], 2);
+        assert_eq!(g.meta.extractions_completed, 0);
+
+        let report = g.hud().report.expect("Defeat report expected");
+        assert!(!report.extracted);
+        assert_eq!(report.extraction_bonus_shards, 0);
     }
 }

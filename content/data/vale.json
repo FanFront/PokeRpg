@@ -1695,32 +1695,6 @@
       "desc": "+15% all stats and begin runs with 1 random Relic"
     }
   ],
-  "items": [
-    [
-      "Dawn orb",
-      "Bind a wild spirit"
-    ],
-    [
-      "Prism orb",
-      "Higher catch rate"
-    ],
-    [
-      "Tonic",
-      "Restore 25 HP"
-    ],
-    [
-      "Remedy",
-      "Clear a condition"
-    ],
-    [
-      "Nectar",
-      "Restore all HP"
-    ],
-    [
-      "Star scroll",
-      "Teach Starfall to your leader"
-    ]
-  ],
   "quests": [
     "Enter Ember Lab to the north",
     "Choose a companion",
