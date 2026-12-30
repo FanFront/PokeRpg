@@ -1456,9 +1456,15 @@ function panelContent() {
     );
   }
   if (panel === "Journal") {
+    const completed = [
+      hud.map === 1 || hud.team.length > 0, hud.team.length > 0,
+      hud.eggs_hatched > 0 || totalEggs(hud.meta) > 0, hud.eggs_hatched > 0,
+      hud.meta.roster.some(r => r.evo > 0) || hud.meta.upgrades.some(Boolean),
+      hud.won, hud.done, hud.meta.threat_unlocked >= 2, false,
+    ];
     return db.quests.map((s, i) => (
       <p key={s} className={i === hud.quest ? "gold" : ""}>
-        {i < hud.quest ? "✓ " : i === hud.quest ? "◆ " : "◇ "}
+        {i === hud.quest ? "◆ " : completed[i] ? "✓ " : "◇ "}
         {t(s)}
       </p>
     ));

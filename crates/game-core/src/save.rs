@@ -344,3 +344,26 @@ fn v7_in_flight_attacks_without_sources_keep_side_and_hitbox() {
     assert_eq!((stream[2], stream[10]), (1., 0.21));
     assert_eq!((stream[18], stream[26]), (1., 0.26));
 }
+
+#[test]
+fn old_report_does_not_infer_rewards() {
+    let mut game = Game::default();
+    game.act(Command::Choose(0));
+    game.act(Command::EnterWild);
+    game.won = true;
+    game.run.status = RunStatus::Victory;
+    game.meta.roster[0].practice = 17;
+    game.meta.threat_unlocked = 1;
+    let mut env: Envelope = serde_json::from_str(&game.save()).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
+    for key in ["earned_practice", "new_threat", "first_crest"] {
+        v["run"].as_object_mut().unwrap().remove(key);
+    }
+    env.payload = v.to_string();
+    env.checksum = checksum(&env.payload);
+    let old = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    let report = old.hud().report.unwrap();
+    assert_eq!(old.quest(), 6);
+    assert_eq!(old.meta.roster[0].practice, 17);
+    assert!(report.practice.is_none() && report.unlocked.is_none() && !report.first_crest);
+}
