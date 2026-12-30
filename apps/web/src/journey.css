@@ -1,0 +1,171 @@
+.route,
+.journey-hint,
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--edge);
+  background: var(--velvet);
+  box-shadow: 0 2px 0 #131021;
+  border-radius: 4px;
+  color: #e6e6f8;
+}
+.route {
+  padding: 4px 9px 4px 4px;
+}
+.route .threat-picker {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+.route .threat-picker button {
+  width: 38px;
+  height: 38px;
+}
+.route .threat-picker .locked {
+  color: #a0a2b5;
+  border: 1px dashed #686076;
+}
+.tier-info {
+  font-size: 11px;
+  line-height: 1.55;
+}
+.tier-info strong,
+.timeline .next,
+.lab-target {
+  color: #ffdd8a;
+}
+.tier-info button {
+  display: block;
+  font-size: 11px;
+  min-height: 32px;
+  padding: 3px 8px;
+}
+.timeline {
+  font: 12px system-ui;
+  padding: 4px 10px;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.timeline .past {
+  color: #83d8c2;
+}
+.timeline b {
+  color: #fff0d2;
+}
+.journey-hint {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  top: 17%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  padding: 4px 5px 4px 12px;
+  font-size: 13px;
+}
+.journey-hint.field {
+  top: 29%;
+}
+.journey-hint button {
+  font-size: 11px;
+  min-height: 34px;
+  min-width: 34px;
+  padding: 4px 7px;
+  white-space: nowrap;
+}
+button.lab-target {
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 15px #ffb84066;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #8bffda;
+  outline-offset: -3px;
+}
+@media (max-width: 1150px) {
+  footer .keys {
+    display: none;
+  }
+}
+@media (max-width: 850px), (pointer: coarse) {
+  footer {
+    right: var(--gap);
+    top: 60px;
+  }
+  .footer-left {
+    gap: 4px;
+  }
+  .route {
+    order: 4;
+  }
+  .journey-hint {
+    top: auto;
+    bottom: 26%;
+  }
+  .journey-hint.field {
+    top: 30%;
+    bottom: auto;
+  }
+  .timeline span {
+    display: none;
+  }
+  .timeline {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 560px) {
+  .footer-left {
+    width: 100%;
+  }
+  .footer-left .quest,
+  .route {
+    width: 100%;
+    justify-content: center;
+  }
+  .footer-left .wild-cta,
+  .footer-left .sanct-cta {
+    flex: 1;
+    min-height: 40px;
+    padding: 5px;
+  }
+  .route .threat-picker button {
+    width: 32px;
+  }
+  .tier-info {
+    font-size: 10px;
+  }
+  .journey-hint {
+    font-size: 12px;
+    bottom: 30%;
+  }
+  .journey-hint.field {
+    top: 24%;
+  }
+}
+.journey-hint.fading {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.quest.lab-target small {
+  display: block;
+}
+@media (max-width: 560px) {
+  .survivor-top {
+    right: 190px;
+  }
+  .survivor-top .run-stats {
+    gap: 2px;
+  }
+  .survivor-top .xp-wrap {
+    padding-inline: 4px;
+  }
+  .survivor-top .xp-text {
+    font-size: 9px;
+  }
+  .journey-hint.field {
+    top: 26%;
+  }
+}

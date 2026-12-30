@@ -13,7 +13,7 @@ import init, { Engine, type Command } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
 import { world, type FrameBuffers, type WorldOverlay } from "./world";
 import type { DamagePopup } from "./effects";
-import { spirit, egg as eggArt, preloadSprites } from "./art";
+import { spirit, egg as eggArt, preloadSprites, preloadTiles } from "./art";
 import {
   PixelElementIcon,
   PixelShardIcon,
@@ -31,6 +31,10 @@ import { language, setLocale, t, palette } from "./i18n";
 import { CombatEffects, MoveGuide } from "./CombatEffects";
 import { vfxSettings } from "./vfxSettings";
 import "./style.css";
+import { Hint, Threat, Timeline, resumeTips, reviewTips, observe, padInput, showTip } from "./Journey";
+import { Training, receipt } from "./Training";
+import { growth, readySpirits, tr } from "./growth";
+import { Expedition } from "./Expedition";
 
 interface TeamView {
   id: number;
@@ -55,7 +59,7 @@ interface SpeciesRecord {
   kills: number;
 }
 
-interface MetaSnapshot {
+export interface MetaSnapshot {
   shards: number;
   total_shards_earned: number;
   eggs: number[];
@@ -98,7 +102,10 @@ interface BossView {
   mini_boss: boolean;
 }
 
-interface HudSnapshot {
+export interface HudSnapshot {
+  report: null | { cores: number[]; practice: number[] | null; first_crest: boolean; unlocked: number | null };
+  milestones: number[];
+  next_target: ["mini" | "region" | "endless", number] | null;
   map: number;
   minutes: number;
   quest: number;
@@ -152,7 +159,7 @@ interface HudSnapshot {
 }
 
 const wasm = await init();
-await preloadSprites();
+await Promise.all([preloadSprites(), preloadTiles()]);
 const core = new Engine(Math.floor(Math.random() * 4294967296));
 const readHud = (): HudSnapshot => JSON.parse(core.hud());
 
@@ -412,24 +419,8 @@ const formatTime = (sec: number) => {
 };
 
 const totalEggs = (m: MetaSnapshot) => m.eggs.reduce((a, b) => a + b, 0);
-const evoCost = (evo: number): [number, number] | null =>
-  (db.progression.evolution[evo] as [number,number] | undefined) ?? null;
 const upgradeCost = (id: number, lv: number) =>
   db.meta_upgrades[id].base_cost + db.meta_upgrades[id].cost_step * lv;
-
-const hasSanctuaryAlert = (m: MetaSnapshot) => {
-  if (totalEggs(m) > 0) return true;
-  if (
-    db.meta_upgrades.some(
-      (u) => m.upgrades[u.id] < u.max_lv && m.shards >= upgradeCost(u.id, m.upgrades[u.id]),
-    )
-  )
-    return true;
-  return m.roster.some((r) => {
-    const c = evoCost(r.evo);
-    return r.unlocked && c !== null && r.cores >= c[0] && m.shards >= c[1];
-  });
-};
 
 function render() {
   root.render(<App />);
@@ -459,6 +450,7 @@ function restore(s: string) {
   if (!core.load(s)) return toast("Invalid or incompatible save");
   syncAutoCastPref();
   hud = readHud();
+  resumeTips(hud);
   open("");
   save();
   toast("Journey restored");
@@ -474,9 +466,15 @@ async function load(i: number) {
   }
 }
 
-function open(s: string) {
+function clearControls() {
+  joyPointer = null;
+  dashQueued = false;
   heldKeys.clear();
   joyX = joyY = 0;
+}
+
+function open(s: string) {
+  clearControls();
   if (s !== "Menu") menuTab = "actions";
   panel = s;
   render();
@@ -507,6 +505,7 @@ const emptyFx = new Float32Array(0);
 
 function send(c: Command) {
   const before = hud;
+  if (before.report) clearControls();
   const events = core.send(c);
   const moves=new Float32Array(wasm.memory.buffer,core.moves_ptr(),core.moves_len());
   for(let i=0;i<moves.length;i+=16) if(moves[i+5]===2)commandMoves.push(...moves.subarray(i,i+16))
@@ -515,6 +514,7 @@ function send(c: Command) {
     for (const n of fx) commandFx.push(n);
   }
   hud = readHud();
+  observe(before, hud);
   if (events[0] === "Choose") {
     return open("Choose a companion");
   }
@@ -525,16 +525,20 @@ function send(c: Command) {
     c === "ContinueEndless" ||
     (typeof c === "object" && "Choose" in c)
   ) {
+    clearControls();
     panel = "";
     menuTab = "actions";
   }
-  if (events.length) {
-    toast(events.join(" "));
+  const change = receipt(c, before, hud);
+  if (change || events.length) {
+    toast(change || events.join(" "));
   } else {
     render();
   }
   if (
     (typeof c === "object" && ("Train" in c || "EquipPath" in c)) ||
+    before.status !== hud.status || before.report !== null ||
+    before.meta.selected_threat !== hud.meta.selected_threat ||
     before.map !== hud.map ||
     before.team.length !== hud.team.length ||
     before.meta.shards !== hud.meta.shards ||
@@ -674,7 +678,10 @@ const view = world(
         view?.hit();
         pal.vibrate();
       }
+      const previous = hud;
       hud = readHud();
+      if (!paused) observe(previous, hud, !!(mx || my));
+      if (beforeStatus !== hud.status) clearControls();
       if (hud.map === 2) updateRadar(bufs);
       // Trigger boss arrival banner
       const curBossSp = hud.boss ? hud.boss.species : -1;
@@ -755,9 +762,6 @@ function spiritCard(m: TeamView) {
 function SanctuaryContent() {
   const meta = hud.meta;
   const eggsSum = totalEggs(meta);
-  const cn = language === "zh-CN";
-  const pathNames = cn ? ["震爆", "御风", "接力"] : ["Echo", "Guard", "Relay"];
-
   // Ensure valid selections
   const availEggs = db.species
     .map((sp, i) => ({ sp, i, cnt: meta.eggs[i] || 0 }))
@@ -903,12 +907,8 @@ function SanctuaryContent() {
                 const rec = meta.roster[i];
                 const inSquad = meta.squad.includes(i);
                 const isLead = meta.squad[0] === i;
-                const cost = evoCost(rec.evo);
-                const canEvo =
-                  rec.unlocked &&
-                  cost !== null &&
-                  rec.cores >= cost[0] &&
-                  meta.shards >= cost[1];
+                const option = growth(meta, i);
+                const canEvo = option.ready;
                 return (
                   <button
                     key={i}
@@ -932,7 +932,7 @@ function SanctuaryContent() {
                     />
                     {isLead && <span className="tile-crown">★</span>}
                     {inSquad && !isLead && <span className="tile-dep">●</span>}
-                    {rec.unlocked && <span className="tile-lv">E{rec.evo}</span>}
+                    {rec.unlocked && <span className="tile-lv">{option.label || "E" + rec.evo}</span>}
                   </button>
                 );
               })}
@@ -944,12 +944,9 @@ function SanctuaryContent() {
             const rec = meta.roster[selSpecies];
             const inSquad = meta.squad.includes(selSpecies);
             const isLead = meta.squad[0] === selSpecies;
-            const cost = evoCost(rec.evo);
-            const canEvo =
-              rec.unlocked &&
-              cost !== null &&
-              rec.cores >= cost[0] &&
-              meta.shards >= cost[1];
+            const option = growth(meta, selSpecies);
+            const cost = option.evolution?.cost;
+            const canEvo = option.evolve;
             const nextStar = db.progression.star_copies[rec.stars - 1];
             return (
               <div
@@ -1012,52 +1009,12 @@ function SanctuaryContent() {
                             />
                           </div>
                           <small className="core-lbl">
-                            <PixelShardIcon size={12} /> {cost[1]}
+                            <PixelShardIcon size={12} /> {meta.shards}/{cost[1]}
                           </small>
                         </div>
                       )}
                     </div>
-                    <div className="mastery-strip">
-                      <small className="m-pts">
-                        {cn ? "专精" : "Mastery"} · {rec.practice} {cn ? "修习点" : "PT"}
-                      </small>
-                      <div className="mastery-btns">
-                        {rec.paths.map((rank, path) => {
-                          const pCost = db.progression.training[rank];
-                          const active = !!rank && rec.equipped === path;
-                          const lvl = Math.min(rank + 1, 5);
-                          const tip = cn
-                            ? [
-                                `每3击${25 + 15 * lvl}%范围爆`,
-                                `闪避+${1 + lvl}盾(叠3)`,
-                                `切入+${3 * lvl}共鸣`,
-                              ][path]
-                            : [
-                                `3rd hit ${25 + 15 * lvl}% AoE`,
-                                `Dash +${1 + lvl} shield`,
-                                `Swap +${3 * lvl} res`,
-                              ][path];
-                          return (
-                            <button
-                              key={path}
-                              className={"m-btn" + (active ? " active" : "")}
-                              disabled={hud.map === 2}
-                              title={tip}
-                              onClick={() => {
-                                if (rank > 0 && !active) {
-                                  send({ EquipPath: { sp: selSpecies, path } });
-                                } else if (pCost && rec.practice >= pCost[0] && meta.shards >= pCost[1]) {
-                                  send({ Train: { sp: selSpecies, path } });
-                                }
-                              }}
-                            >
-                              <strong>{pathNames[path]} {rank}/5</strong>
-                              <small>{active ? (cn ? "生效中" : "On") : pCost ? `${pCost[0]}PT·${pCost[1]}` : (cn ? "启用" : "Use")}</small>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <Training h={hud} id={selSpecies} send={send} />
                     <div className="insp-actions">
                       <button
                         disabled={hud.map === 2 || isLead}
@@ -1076,7 +1033,7 @@ function SanctuaryContent() {
                         {t(inSquad ? "Bench" : "Deploy")}
                       </button>
                       <button
-                        className={canEvo ? "btn-gold" : ""}
+                        className={canEvo ? "btn-gold evolve-now" : ""}
                         disabled={!canEvo}
                         onClick={() => send({ EvolveSpirit: selSpecies })}
                       >
@@ -1456,9 +1413,15 @@ function panelContent() {
     );
   }
   if (panel === "Journal") {
+    const completed = [
+      hud.map === 1 || hud.team.length > 0, hud.team.length > 0,
+      hud.eggs_hatched > 0 || totalEggs(hud.meta) > 0, hud.eggs_hatched > 0,
+      hud.meta.roster.some(r => r.evo > 0) || hud.meta.upgrades.some(Boolean),
+      hud.won, hud.done, hud.meta.threat_unlocked >= 2, false,
+    ];
     return db.quests.map((s, i) => (
       <p key={s} className={i === hud.quest ? "gold" : ""}>
-        {i < hud.quest ? "✓ " : i === hud.quest ? "◆ " : "◇ "}
+        {i === hud.quest ? "◆ " : completed[i] ? "✓ " : "◇ "}
         {t(s)}
       </p>
     ));
@@ -1495,6 +1458,9 @@ function panelContent() {
     return (
       <>
         <div className="row">
+          <button onClick={() => { reviewTips(); toast(tr("已重新开启教学", "Tutorial tips enabled")); }}>
+            {tr("重新查看教学", "Replay tutorial tips")}
+          </button>
           {(["zh-CN", "en"] as const).map((lang) => (
             <button
               key={lang}
@@ -1747,6 +1713,18 @@ function Joystick() {
 }
 
 function WildHud() {
+  if (hud.report) return panel ? null : (
+    <Expedition h={hud} portrait={portrait} time={formatTime(hud.elapsed)}
+      act={cmd => { if (hud.report) send(cmd); }}
+      preview={() => openSanctuary()}
+      train={id => {
+        if (!hud.report) return;
+        const tab = id < 0 ? "incubator" : "squad";
+        if (id >= 0) selSpecies = id;
+        send("ReturnVillage");
+        openSanctuary(tab);
+      }} />
+  );
   const xpPct = Math.min(100, (100 * hud.run_xp) / Math.max(1, hud.xp_next));
   const ultReady = hud.resonance >= 100;
   const activeMon = hud.team[hud.active];
@@ -1821,6 +1799,7 @@ function WildHud() {
             </span>
           )}
         </div>
+        {!bossBannerName && <Timeline h={hud} format={formatTime} />}
         {(hud.synergies.length > 0 || hud.relics.length > 0) && (
           <button
             className="build-strip"
@@ -2205,6 +2184,7 @@ function WildHud() {
                 </button>
               )}
             </h2>
+            {showTip("level") && <small className="gold">{tr("选择一项强化，仅本次远征生效", "Pick one upgrade for this run only")}</small>}
             <div className="draft-grid">
               {hud.level_choices.map((ch, idx) => {
                 if (ch.kind === "HealBonus") {
@@ -2380,89 +2360,6 @@ function WildHud() {
         </div>
       )}
 
-      {/* Victory / Defeat Summary Modal */}
-      {(hud.status === "Victory" || hud.status === "Defeat") && (
-        <div className="shade">
-          <section
-            className={
-              "summary-modal ornate-panel " +
-              (hud.status === "Victory" ? "victory" : "defeat")
-            }
-          >
-            <CornerFiligree />
-            <h2>
-              <span>
-                {hud.status === "Victory" ? (
-                  <PixelUiIcon name="crown" size={16} />
-                ) : (
-                  <PixelStatIcon stat="shield" size={16} />
-                )}
-                {hud.status === "Victory"
-                  ? hud.threat_tier === 0 && !hud.done
-                    ? t("Victory · Wind Crest Won!")
-                    : `${t("Victory")} · ${t(db.threat_tiers[hud.threat_tier]?.name ?? "Breeze Meadow")}`
-                  : t("Defeated · All Spirits Fainted")}
-              </span>
-            </h2>
-            {hud.status === "Victory" &&
-              hud.threat_tier + 1 === hud.meta.threat_unlocked &&
-              db.threat_tiers[hud.meta.threat_unlocked] && (
-                <p className="victory-unlock">
-                  ✦ {t("Unlocked Threat Tier")}: {t(db.threat_tiers[hud.meta.threat_unlocked].name)}
-                </p>
-              )}
-            <CrestDivider className="tight" />
-            <div className="summary-stats">
-              <div>
-                <small>{t("Survived")}</small>
-                <strong>{formatTime(hud.elapsed)}</strong>
-              </div>
-              <div>
-                <small>{t("Wave")}</small>
-                <strong>{hud.wave}</strong>
-              </div>
-              <div>
-                <small>{t("Kills")}</small>
-                <strong>{hud.kills}</strong>
-              </div>
-              <div>
-                <small>{t("Shards")}</small>
-                <strong>+{hud.earned_shards}</strong>
-              </div>
-              <div>
-                <small>{t("Eggs")}</small>
-                <strong>+{hud.collected_eggs_total}</strong>
-              </div>
-              <div>
-                <small>{t("Graze!")}</small>
-                <strong>{hud.graze_count}</strong>
-              </div>
-            </div>
-            <div className="row">
-              {hud.status === "Victory" && (
-                <button
-                  className="btn-gold"
-                  onClick={() => send("ContinueEndless")}
-                >
-                  <PixelUiIcon name="play" size={14} /> {t("Continue Endless")}
-                </button>
-              )}
-              <button
-                className="btn-gold"
-                onClick={() => openSanctuary("incubator")}
-              >
-                <PixelUiIcon name="sparkles" size={14} /> {t("Sanctuary")}
-              </button>
-              <button onClick={() => send("RestartRun")}>
-                <PixelUiIcon name="refresh" size={14} /> {t("Retry Wild")}
-              </button>
-              <button onClick={() => send("ReturnVillage")}>
-                <PixelUiIcon name="home" size={14} /> {t("Return to Village")}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
     </>
   );
 }
@@ -2521,7 +2418,14 @@ function App() {
   const hour = Math.floor(hud.minutes / 60);
   const inWild = hud.map === 2;
   const eggTotal = totalEggs(hud.meta);
-  const sanctAlert = hasSanctuaryAlert(hud.meta);
+  const ready = inWild ? [] : readySpirits(hud.meta);
+  const sanctAlert = !inWild && (eggTotal > 0 || ready.length > 0 || db.meta_upgrades.some(
+    u => hud.meta.upgrades[u.id] < u.max_lv && hud.meta.shards >= upgradeCost(u.id, hud.meta.upgrades[u.id]),
+  ));
+  const visit = () => {
+    if (ready.length) selSpecies = ready[0].id;
+    openSanctuary(eggTotal && !ready.length ? "incubator" : "squad");
+  };
 
   return (
     <>
@@ -2566,7 +2470,7 @@ function App() {
               title={t("Sanctuary")}
               aria-label={t("Sanctuary")}
               className={sanctAlert ? "has-badge" : ""}
-              onClick={() => openSanctuary("incubator")}
+              onClick={visit}
             >
               <PixelUiIcon name="sparkles" size={17} />
             </button>
@@ -2586,12 +2490,12 @@ function App() {
           </nav>
           <footer>
             <div className="footer-left">
-              <button className="quest" onClick={() => open("Journal")}>
+              <button className={hud.quest === 6 ? "quest lab-target" : "quest"} onClick={() => open("Journal")}>
                 <div className="diamond">
                   <Sparkles />
                 </div>
                 <div>
-                  <small>{t("FIRST LIGHT")}</small>
+                  <small>{hud.quest === 6 ? (hud.map === 1 ? tr("靠近博士互动", "Talk to Aster") : tr("↑ 北面红顶研究所", "↑ Red lab to the north")) : t("FIRST LIGHT")}</small>
                   <div>{t(db.quests[hud.quest])}</div>
                 </div>
               </button>
@@ -2599,25 +2503,14 @@ function App() {
                 <>
                   <button
                     className={"sanct-cta" + (sanctAlert ? " has-badge" : "")}
-                    onClick={() => openSanctuary(eggTotal > 0 ? "incubator" : "squad")}
+                    onClick={visit}
                   >
                     <PixelUiIcon name="egg" size={15} />
                     {t("Sanctuary")}
-                    {eggTotal > 0 ? ` (${eggTotal})` : ""}
+                    {ready.length > 0 && ` ↑${ready.length}`}
+                    {eggTotal > 0 && ` · ${tr("蛋","Eggs")} ${eggTotal}`}
                   </button>
-                  <div className="threat-picker">
-                    {db.threat_tiers.map((tier) => (
-                      <button
-                        key={tier.id}
-                        disabled={tier.id > hud.meta.threat_unlocked}
-                        className={hud.meta.selected_threat === tier.id ? "active" : ""}
-                        title={t(tier.name) + " · " + t(tier.desc)}
-                        onClick={() => send({ SetThreat: tier.id })}
-                      >
-                        {["I", "II", "III"][tier.id]}
-                      </button>
-                    ))}
-                  </div>
+                  <Threat h={hud} format={formatTime} choose={id => send({ SetThreat: id })} />
                   <button
                     className="wild-cta"
                     onClick={() => send("EnterWild")}
@@ -2649,6 +2542,8 @@ function App() {
         </>
       )}
 
+      {!onTitle && !panel && (!inWild || (hud.status === "Fighting" && !bossBannerName)) &&
+        <Hint h={hud} refresh={render} />}
       {panel && (
         <div className="shade" onClick={back}>
           <section
@@ -2691,11 +2586,15 @@ function App() {
 window.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   // Let native sliders, selects and buttons handle keyboard navigation.
-  if (panel && k !== "escape") {
+  if ((panel || (!onTitle && hud.report)) && k !== "escape") {
     const dialog = document.querySelector(".shade > section[aria-modal]");
+    if (e.repeat && (k === "enter" || k === " ")) {
+      e.preventDefault();
+      return;
+    }
     if (dialog && !dialog.contains(e.target as Node)) {
       e.preventDefault();
-      dialog.querySelector("button")?.focus();
+      (dialog.querySelector<HTMLButtonElement>(".run-actions .btn-gold") || dialog.querySelector("button"))?.focus();
     } else if (dialog && k === "tab") {
       const inputs = Array.from(dialog.querySelectorAll<HTMLElement>(
         "button:enabled, input:enabled, select, summary",
@@ -2707,6 +2606,8 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (!onTitle && hud.map !== 2 && k === "tab") return;
+  if (!onTitle && hud.map !== 2 && (k === "enter" || k === " ") && e.target instanceof HTMLButtonElement) return;
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab"].includes(k)) {
     e.preventDefault();
   }
@@ -2767,7 +2668,10 @@ setInterval(() => {
   if (document.hidden) return;
   const pad = navigator.getGamepads?.()[0];
   if (!pad) return;
-  const cur = pad.buttons[0]?.pressed
+  const modal = !!panel || !!hud.report || ["LevelUp", "RelicDraft"].includes(hud.status);
+  const cur = modal && (pad.buttons[12]?.pressed || pad.buttons[14]?.pressed) ? "prev"
+    : modal && (pad.buttons[13]?.pressed || pad.buttons[15]?.pressed) ? "next"
+    : pad.buttons[2]?.pressed ? "x" : pad.buttons[0]?.pressed
     ? "a"
     : pad.buttons[1]?.pressed || pad.buttons[9]?.pressed
       ? "b"
@@ -2778,6 +2682,27 @@ setInterval(() => {
           : "";
   if (cur !== padBtns) {
     padBtns = cur;
+    if (cur) padInput();
+    if (modal && ["prev", "next", "a"].includes(cur) && (!onTitle || panel)) {
+      const items = Array.from(document.querySelectorAll<HTMLElement>(
+        ".shade section button:enabled, .shade section summary, .shade section input:enabled"
+      )).filter(el => el.getClientRects().length);
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      const first = items.find(el => el.matches(".run-actions .btn-gold, .draft-card")) || items[0];
+      if (cur === "a") (items[current] || first)?.click();
+      else if (current < 0) first?.focus();
+      else items[(current + (cur === "prev" ? -1 : 1) + items.length) % items.length]?.focus();
+      return;
+    }
+    if (onTitle && !panel) {
+      if (cur === "a") enterGame();
+      return;
+    }
+    if (!modal && hud.map !== 2 && hud.team.length) {
+      if (cur === "x") return send("EnterWild");
+      if (cur === "y") return document.querySelector<HTMLButtonElement>(".sanct-cta")?.click();
+      if (cur === "q") return send({ SetThreat: (hud.meta.selected_threat + 1) % (hud.meta.threat_unlocked + 1) });
+    }
     if (cur === "a") {
       if (hud.map === 2 && !panel && hud.status === "Fighting") {
         dashQueued = true;
@@ -2786,9 +2711,9 @@ setInterval(() => {
       }
     } else if (cur === "b") {
       back();
-    } else if (cur === "q" && hud.map === 2 && !panel) {
+    } else if (cur === "q" && hud.status === "Fighting" && !panel) {
       send("CycleSpirit");
-    } else if (cur === "y" && hud.map === 2 && !panel) {
+    } else if (cur === "y" && hud.status === "Fighting" && !panel) {
       send("Ultimate");
     }
   }
@@ -2817,6 +2742,7 @@ try {
 } catch {
   toast("Storage unavailable");
 }
+resumeTips(hud);
 setInterval(() => {
   if (!document.hidden && panel !== "Move guide") save();
 }, 15000);

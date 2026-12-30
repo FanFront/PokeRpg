@@ -1045,7 +1045,9 @@
     "Hatch an egg inside the Sanctuary Incubator",
     "Evolve a spirit or buy a Sanctuary upgrade",
     "Defeat the Ridge Guardian boss",
-    "Conquer higher Threat Tiers"
+    "Return to Ember Lab for 60 Shards from Professor Aster",
+    "Challenge Twilight Rift",
+    "Challenge Starfall Abyss or continue Endless"
   ],
   "dialogue": {
     "M": "Mira · Eggs collected in Breeze Trail hatch inside the Sanctuary Incubator to unlock new spirits and evolution cores.",

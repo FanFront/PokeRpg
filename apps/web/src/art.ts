@@ -87,7 +87,44 @@ export function actor(id: string, face = 0, walk = 0) {
   return canvas;
 }
 const spriteCache = new Map<string, HTMLImageElement>();
+const tileCache = new Map<string, HTMLImageElement>();
 const SHINY_HUE_SHIFT = [195, 145, -85, 240, 160, -115, 85, 155];
+
+const TILE_KEYS = [
+  "grass",
+  "road",
+  "floor",
+  "brick",
+  "wall",
+  "roof",
+  "blue",
+  "tree",
+  "gold",
+  "bush",
+  "flowers",
+] as const;
+
+/** Preload HD-2D scene tile PNGs from /tiles/{key}.png. */
+export async function preloadTiles(): Promise<void> {
+  if (typeof Image === "undefined") return;
+  const tasks: Promise<void>[] = [];
+  for (const key of TILE_KEYS) {
+    if (tileCache.has(key)) continue;
+    tasks.push(
+      new Promise<void>((resolve) => {
+        const img = new Image();
+        img.decoding = "sync";
+        img.onload = () => {
+          tileCache.set(key, img);
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = `/tiles/${key}.png`;
+      }),
+    );
+  }
+  await Promise.all(tasks);
+}
 
 /** Preload all HD-2D 48×48 spirit PNGs from /sprites/s{sp}_e{evo}.png. */
 export async function preloadSprites(): Promise<void> {
@@ -299,6 +336,29 @@ export function texture(id: string) {
     roof = id === "roof" || id === "blue";
   const w = tree ? 80 : roof ? 96 : 48,
     h = tree ? 80 : 48;
+  const variantMatch = /^(grass|road)([0-3])$/.exec(id);
+  const baseKey = variantMatch ? variantMatch[1] : id;
+  const variant = variantMatch ? Number(variantMatch[2]) : 0;
+  const tileImg = tileCache.get(baseKey);
+  if (tileImg) {
+    const tw = tileImg.naturalWidth || w;
+    const th = tileImg.naturalHeight || h;
+    const { canvas } = paint(tw, th);
+    const ctx = canvas.getContext("2d")!;
+    ctx.imageSmoothingEnabled = false;
+    if (variant === 1) {
+      ctx.translate(tw, 0);
+      ctx.scale(-1, 1);
+    } else if (variant === 2) {
+      ctx.translate(tw, th);
+      ctx.scale(-1, -1);
+    } else if (variant === 3) {
+      ctx.translate(0, th);
+      ctx.scale(1, -1);
+    }
+    ctx.drawImage(tileImg, 0, 0, tw, th);
+    return canvas;
+  }
   const rand = noise(id.charCodeAt(0) + (Number(id.at(-1)) || 0) * 17);
   const { canvas, rect: r, oval: o } = paint(w, h);
   const n = (a: number) => Math.floor(rand() * a);

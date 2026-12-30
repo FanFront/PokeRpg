@@ -12,7 +12,7 @@ fn main() {
     assert_eq!(db.relic_sets.len(), 6);
     assert_eq!(db.relics.len(), 34);
     assert_eq!(db.synergies.len(), 6);
-    assert_eq!(db.quests.len(), 7);
+    assert_eq!(db.quests.len(), 9);
     assert_eq!(db.chart.len(), db.types.len());
     for row in &db.chart {
         assert_eq!(row.len(), db.types.len());

@@ -380,11 +380,8 @@ impl Game {
         if self.team.is_empty() {
             return (self.map == 1) as usize;
         }
-        if self.meta.threat_unlocked >= 2 && self.done {
-            return 6;
-        }
         if self.won {
-            return 6;
+            return if !self.done { 6 } else if self.meta.threat_unlocked >= 2 { 8 } else { 7 };
         }
         let has_evo_or_meta = self.meta.roster.iter().any(|r| r.evo > 0)
             || self.meta.upgrades.iter().any(|&u| u > 0);
@@ -994,6 +991,60 @@ mod tests {
         g.tick(0.05, 0.0, 0.0, false);
         assert_eq!(g.active, 2, "Auto assist should prefer bench spirit matching boss weakness");
         assert_eq!(g.run.assist_charge[2], 0.0);
+    }
+
+    #[test]
+    fn expedition_boundaries_and_delivery() {
+        let mut g = start_with_starter(0);
+        g.act(EnterWild);
+        assert_eq!(g.hud().next_target, Some(("mini", 150.0)));
+        g.run.elapsed = 39.0;
+        g.run.status = RunStatus::Defeat;
+        g.tick(0.05, 0.0, 0.0, false);
+        assert_eq!(g.run.elapsed, 39.0);
+        assert_eq!(g.hud().report.unwrap().practice.unwrap()[0], 0);
+        g.act(RestartRun);
+        for wave in 1..=12 {
+            g.run.elapsed = wave as f32 * 40.0 - 0.02;
+            g.tick(0.05, 0.0, 0.0, false);
+            assert_eq!(g.run.earned_practice.unwrap()[0], wave);
+        }
+        for (tier, unlock, first) in [(0, Some(1), true), (0, None, false),
+                                      (1, Some(2), false), (2, None, false)] {
+            if !first {
+                g.act(ReturnVillage);
+                g.act(SetThreat(tier));
+                g.act(EnterWild);
+                g.run.elapsed = 481.0;
+                g.tick(0.05, 0.0, 0.0, false);
+            }
+            g.run.enemies.iter_mut().find(|e| e.boss).unwrap().hp = 0.0;
+            g.cleanup_dead_enemies(&mut vec![]);
+            g = Game::load(&g.save()).unwrap();
+            let report = g.hud().report.unwrap();
+            assert_eq!(report.first_crest, first);
+            assert_eq!(report.unlocked, unlock);
+            assert_eq!(report.cores[0], 1);
+            if first {
+                assert_eq!(g.quest(), 6);
+                g.act(ContinueEndless);
+                assert_eq!(g.hud().next_target, Some(("endless", g.run.next_boss_time)));
+                g.run.elapsed = 520.0;
+                g.tick(0.05, 0.0, 0.0, false);
+                g.run.invuln = 0.0;
+                g.damage_player(99999.0);
+                assert_eq!(g.run.status, RunStatus::Defeat);
+                assert!(g.act(ContinueEndless).is_empty());
+                assert_eq!(g.hud().report.unwrap().practice.unwrap()[0], 12);
+                g.act(ReturnVillage);
+                let shards = g.meta.shards;
+                g.talk('P');
+                g.talk('P');
+                assert_eq!(g.meta.shards, shards + 60);
+                assert_eq!(g.quest(), 7);
+            }
+        }
+        assert_eq!(g.quest(), 8);
     }
 
     #[test]
