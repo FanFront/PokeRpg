@@ -36,6 +36,9 @@ export type SfxCategory =
   | "swap"
   | "levelup"
   | "hurt"
+  | "extract_open"
+  | "extract_charge"
+  | "extract_complete"
   | "ui";
 
 export const MAX_CONCURRENT_VOICES = 14;
@@ -67,6 +70,9 @@ export const SFX_COOLDOWNS_MS: Record<SfxCategory, number> = {
   swap: 110,
   levelup: 180,
   hurt: 120,
+  extract_open: 400,
+  extract_charge: 240,
+  extract_complete: 500,
   ui: 35,
 };
 
@@ -187,6 +193,7 @@ export interface SfxEngine {
   setSuspended(hidden: boolean): void;
   processFx(fx: Float32Array | number[]): number;
   playUi(kind: UiSfxKind): boolean;
+  playExtraction(phase: "open" | "charge" | "complete", progress?: number): boolean;
   getState(): SfxState;
 }
 
@@ -938,12 +945,42 @@ export function createSfx(options?: {
     }
   }
 
+  function playExtraction(phase: "open" | "charge" | "complete", progress = 0): boolean {
+    if (phase === "open") {
+      return withVoice("extract_open", 2, 0.56, (v) => {
+        // Gold-cyan resonant fifth chime + airy shimmer
+        v.osc("triangle", 523.25, 523.25, 0, 0.36, 0.16, 0.01);
+        v.osc("sine", 783.99, 783.99, 0.08, 0.4, 0.14, 0.01);
+        v.osc("sine", 1567.98, 1567.98, 0.16, 0.34, 0.09, 0.015);
+        v.noise("bandpass", 1800, 3600, 2.0, 0, 0.24, 0.06, 0.02);
+      });
+    }
+    if (phase === "charge") {
+      const p = Math.max(0, Math.min(1, progress));
+      const hz = 360 + p * 520;
+      return withVoice("extract_charge", 1, 0.22, (v) => {
+        v.osc("sine", hz, hz * 1.12, 0, 0.18, 0.1 + p * 0.05, 0.012);
+        v.osc("triangle", hz * 1.5, hz * 1.65, 0.01, 0.14, 0.05, 0.01);
+      });
+    }
+    return withVoice("extract_complete", 2, 0.85, (v) => {
+      // Triumphant ascending major 9th + octave chord
+      const chord = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+      chord.forEach((hz, i) => {
+        v.osc("triangle", hz, hz, i * 0.055, 0.56, 0.14 - i * 0.01, 0.01);
+        v.osc("sine", hz * 2, hz * 2, i * 0.055 + 0.01, 0.36, 0.04, 0.01);
+      });
+      v.noise("highpass", 3200, 1800, 1.4, 0.04, 0.26, 0.06, 0.015);
+    });
+  }
+
   return {
     unlock,
     setEnabled,
     setSuspended,
     processFx,
     playUi,
+    playExtraction,
     getState: () => {
       pruneVoices();
       return {

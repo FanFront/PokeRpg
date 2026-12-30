@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 7,
+            schema_version: 8,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,7 +81,7 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 | 5 | 6 | 7 => (),
+            4 | 5 | 6 | 7 | 8 => (),
             _ => return None,
         }
         if env.schema_version < 5 {
@@ -107,6 +107,26 @@ impl Game {
             }
         }
         let mut g: Game = serde_json::from_value(v).ok()?;
+        if !g.meta.best_extraction_mult.is_finite()
+            || g.meta.best_extraction_mult < 0.0
+            || !g.run.extraction_mult.is_finite()
+            || g.run.extraction_mult < 0.0
+        {
+            return None;
+        }
+        if env.schema_version < 8 {
+            if g.meta.threat_unlocked >= 1 || g.won {
+                g.meta.tier_clears |= 1 << 0;
+            }
+            if g.meta.threat_unlocked >= 2 {
+                g.meta.tier_clears |= 1 << 1;
+            }
+            if g.run.endless && g.run.extraction_mult < EXTRACTION_MULT_START {
+                g.run.extraction_mult = EXTRACTION_MULT_START;
+                g.run.extraction_cd = EXTRACTION_INTERVAL;
+                g.run.endless_start_shards = g.run.earned_shards;
+            }
+        }
         if g.run.enemies.iter().any(|e| e.species >= CREATURES || (e.boss && e.species >= PARTNERS))
             || g.run.drops.iter().any(|d| d.kind == 1 && d.value as usize >= PARTNERS) {
             return None;
@@ -406,3 +426,86 @@ fn v7_old_save_without_poi_banish_or_recap_loads_cleanly() {
     assert!(h.poi.is_none());
     assert!(!h.terrain_buff.shore && h.terrain_buff.ambush_t == 0.0 && !h.terrain_buff.lantern);
 }
+
+#[test]
+fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
+    // 1. Progressed village save (threat_unlocked = 2) backfills tier_clears 0 & 1
+    let mut village = Game::default();
+    village.act(Command::Choose(0));
+    village.won = true;
+    village.meta.threat_unlocked = 2;
+    village.meta.selected_threat = 1;
+    village.meta.shards = 640;
+    let mut env: Envelope = serde_json::from_str(&village.save()).unwrap();
+    assert_eq!(env.schema_version, 8);
+    let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
+    let meta_obj = v["meta"].as_object_mut().unwrap();
+    for key in [
+        "claimed_milestones",
+        "ever_evolved_skill",
+        "ever_activated_relic_set",
+        "extractions_completed",
+        "best_extraction_mult",
+        "tier_clears",
+    ] {
+        meta_obj.remove(key);
+    }
+    env.schema_version = 7;
+    env.payload = v.to_string();
+    env.checksum = checksum(&env.payload);
+    let loaded_village = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert_eq!(loaded_village.meta.shards, 640);
+    assert_eq!(loaded_village.meta.claimed_milestones, 0);
+    assert!(!loaded_village.meta.ever_evolved_skill);
+    assert!(!loaded_village.meta.ever_activated_relic_set);
+    assert_eq!(loaded_village.meta.extractions_completed, 0);
+    assert_eq!(loaded_village.meta.best_extraction_mult, 0.0);
+    assert_eq!(loaded_village.meta.tier_clears, (1 << 0) | (1 << 1));
+    // Re-save as v8 and round-trip cleanly
+    let resaved = loaded_village.save();
+    let resaved_env: Envelope = serde_json::from_str(&resaved).unwrap();
+    assert_eq!(resaved_env.schema_version, 8);
+    assert_eq!(Game::load(&resaved).unwrap(), loaded_village);
+
+    // 2. Active in-flight v7 endless run initializes extraction state cleanly
+    let mut endless = Game::default();
+    endless.act(Command::Choose(0));
+    endless.enter_wild();
+    endless.run.endless = true;
+    endless.run.earned_shards = 150;
+    let mut env2: Envelope = serde_json::from_str(&endless.save()).unwrap();
+    let mut v2: serde_json::Value = serde_json::from_str(&env2.payload).unwrap();
+    let run_obj = v2["run"].as_object_mut().unwrap();
+    for key in [
+        "extraction",
+        "endless_start_shards",
+        "extraction_mult",
+        "extraction_cd",
+        "extracted",
+        "extraction_bonus_shards",
+    ] {
+        run_obj.remove(key);
+    }
+    env2.schema_version = 7;
+    env2.payload = v2.to_string();
+    env2.checksum = checksum(&env2.payload);
+    let loaded_endless = Game::load(&serde_json::to_string(&env2).unwrap()).unwrap();
+    assert!(loaded_endless.run.endless);
+    assert_eq!(loaded_endless.run.extraction_mult, EXTRACTION_MULT_START);
+    assert_eq!(loaded_endless.run.extraction_cd, EXTRACTION_INTERVAL);
+    assert_eq!(loaded_endless.run.endless_start_shards, 150);
+    assert!(!loaded_endless.run.extracted);
+    assert_eq!(loaded_endless.run.extraction_bonus_shards, 0);
+    assert!(loaded_endless.run.extraction.is_none());
+    let resaved2 = loaded_endless.save();
+    assert_eq!(Game::load(&resaved2).unwrap(), loaded_endless);
+
+    // Invalid non-finite extraction_mult is rejected
+    let mut bad_env: Envelope = serde_json::from_str(&resaved2).unwrap();
+    let mut bad_v: serde_json::Value = serde_json::from_str(&bad_env.payload).unwrap();
+    bad_v["run"]["extraction_mult"] = (-1.0).into();
+    bad_env.payload = bad_v.to_string();
+    bad_env.checksum = checksum(&bad_env.payload);
+    assert!(Game::load(&serde_json::to_string(&bad_env).unwrap()).is_none());
+}
+

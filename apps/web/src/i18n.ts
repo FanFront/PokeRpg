@@ -772,6 +772,48 @@ Object.assign(zh, {
   "Breaks": "破盾",
   "Reactions": "元素反应",
   "Relics & DoT": "遗物与持续伤害",
+  // Endless Extraction Beacon
+  Extraction: "撤离",
+  "Extraction Beacon": "撤离信标",
+  "Extraction Beacon deployed!": "撤离信标已降临！",
+  "Safe Extraction": "安全撤离",
+  "Next Beacon": "信标",
+  "Charging": "充能",
+  // Long-term Milestones
+  Milestones: "里程碑",
+  Claim: "领取",
+  Claimed: "已领取",
+  "Claim All": "全部领取",
+  "In Progress": "进行中",
+  "Best Extraction": "最高撤离倍率",
+  collection: "图鉴",
+  growth: "养成",
+  combat: "构筑",
+  threat: "险度",
+  "Spirit Seeker": "微光初探",
+  "Unlock 4 spirits in the Sanctuary": "在微光工坊解锁 4 只伙伴",
+  "Vale Collector": "山谷收集家",
+  "Unlock 8 spirits in the Sanctuary": "在微光工坊解锁 8 只伙伴",
+  "Keeper of Forms": "万象守望者",
+  "Unlock 12 spirits in the Sanctuary": "在微光工坊解锁 12 只伙伴",
+  "Complete Bestiary": "全图鉴大师",
+  "Unlock all 16 spirits in the Sanctuary": "在微光工坊解锁全部 16 只伙伴",
+  "Apex Awakening": "三阶觉醒",
+  "Evolve any spirit to Stage 2": "任意伙伴完成三阶进化",
+  "Grandmaster Path": "专精宗师",
+  "Train any spirit mastery path to Lv.5": "任意伙伴单系专精达到 5 级",
+  "Five-Star Bond": "五星羁绊",
+  "Raise any spirit to 5 stars": "任意伙伴提升至 5 星",
+  "Super Evolution": "超武铸成",
+  "Forge any Lv.6 evolved active skill": "累计合成过任意 Lv.6 超武",
+  "Relic Resonance": "遗物共鸣",
+  "Activate any 2-piece Relic Set in a run": "单局激活任意 2 件套遗物",
+  "Safe Return": "满载而归",
+  "Complete an Endless Extraction via beacon": "在无尽模式完成首次安全撤离",
+  "Rift Conqueror": "裂隙征服者",
+  "Clear Twilight Rift": "通关暮光裂隙",
+  "Abyss Sovereign": "深渊主宰",
+  "Clear Starfall Abyss": "通关星陨深渊",
 });
 
 for (const s of db.species) {
@@ -815,6 +857,14 @@ export function t(s: string) {
   if (bountyClaim) return `悬赏达成：${zh[bountyClaim[1]] || bountyClaim[1]}！+1 精灵蛋 · +1 灵核`;
   const banished = s.match(/^Banished (.+)!$/);
   if (banished) return `已排除：${zh[banished[1]] || banished[1]}`;
+  const extracted = s.match(/^Safe Extraction! ×([0-9.]+) \(\+(\d+) Shards\)$/);
+  if (extracted) return `安全撤离！倍率 ×${extracted[1]}（+${extracted[2]} 晶尘）`;
+  const beaconClosed = s.match(/^Beacon closed · Extraction ×([0-9.]+)$/);
+  if (beaconClosed) return `撤离窗口已关闭 · 当前撤离倍率 ×${beaconClosed[1]}`;
+  const msOne = s.match(/^Milestone claimed: (.+) \(\+(\d+) Shards\)$/);
+  if (msOne) return `里程碑已领取：${zh[msOne[1]] || msOne[1]}（+${msOne[2]} 晶尘）`;
+  const msAll = s.match(/^Claimed (\d+) milestones \(\+(\d+) Shards\)$/);
+  if (msAll) return `已领取 ${msAll[1]} 项里程碑（+${msAll[2]} 晶尘）`;
   const batch = s.match(/^Hatched (\d+) new · (\d+) bonus \(\+(\d+) Shards\)$/);
   if (batch) return `全部孵化完成：新解锁 ${batch[1]} 只，重复转化 ${batch[2]} 枚（+${batch[3]} 晶尘）`;
   const refund = s.match(/^Refunded (\d+) Shards$/);

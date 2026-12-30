@@ -3,6 +3,10 @@ use super::*;
 const MINI_TIMES: [f32; 2] = [150.0, 330.0];
 const REGION_TIME: f32 = 480.0;
 
+pub(crate) fn default_one_f32() -> f32 {
+    1.0
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct RunReport {
     pub cores: [u32; PARTNERS],
@@ -11,6 +15,12 @@ pub struct RunReport {
     pub unlocked: Option<u8>,
     #[serde(default)]
     pub recap: Option<DamageRecap>,
+    #[serde(default)]
+    pub extracted: bool,
+    #[serde(default = "default_one_f32")]
+    pub extraction_mult: f32,
+    #[serde(default)]
+    pub extraction_bonus_shards: u32,
 }
 mod roster;
 mod moves;
@@ -341,6 +351,18 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub endless: bool,
     #[serde(default)]
+    pub extraction: Option<ExtractionBeacon>,
+    #[serde(default)]
+    pub endless_start_shards: u32,
+    #[serde(default = "default_one_f32")]
+    pub extraction_mult: f32,
+    #[serde(default)]
+    pub extraction_cd: f32,
+    #[serde(default)]
+    pub extracted: bool,
+    #[serde(default)]
+    pub extraction_bonus_shards: u32,
+    #[serde(default)]
     pub auto_assist_cd: f32,
     #[serde(default)]
     pub terrain: TerrainState,
@@ -429,6 +451,12 @@ impl Default for SurvivorRun {
             bench_regen_acc: [0.0; 6],
             assist_charge: [0.0; 6],
             endless: false,
+            extraction: None,
+            endless_start_shards: 0,
+            extraction_mult: 1.0,
+            extraction_cd: 0.0,
+            extracted: false,
+            extraction_bonus_shards: 0,
             auto_assist_cd: 0.0,
             terrain: TerrainState::default(),
             poi: None,
@@ -597,6 +625,12 @@ pub struct HudSnapshot {
     pub treasure_pos: Option<[f32; 2]>,
     #[serde(default)]
     pub poi: Option<PoiView>,
+    #[serde(default)]
+    pub extraction: Option<ExtractionView>,
+    #[serde(default = "default_one_f32")]
+    pub extraction_mult: f32,
+    #[serde(default)]
+    pub extraction_next_cd: f32,
     #[serde(default)]
     pub terrain_buff: TerrainBuffView,
     #[serde(default)]
@@ -1449,6 +1483,9 @@ impl Game {
                 return vec![];
             };
             self.run.relics.push(rid);
+            if self.relic_tag_counts().iter().any(|&c| c >= 2) {
+                self.meta.ever_activated_relic_set = true;
+            }
             self.run.relic_choices.clear();
             self.run.status = RunStatus::Fighting;
             self.run.invuln = self.run.invuln.max(0.9);
@@ -1467,6 +1504,7 @@ impl Game {
                 if let Some(slot) = self.run.active_skills.iter_mut().find(|s| s.id == choice.id) {
                     slot.level = 6;
                 }
+                self.meta.ever_evolved_skill = true;
                 format!("★ {}!", db.active_skills[choice.id].evolved_name)
             }
             UpgradeKind::Active => {
@@ -2425,8 +2463,13 @@ curve: 0.0,
         self.tick_bullets(dt, &stats);
         self.tick_hazards(dt, &stats);
         self.tick_poi(dt, &stats, &mut events);
-        self.tick_enemies(dt, &stats);
-        self.cleanup_dead_enemies(&mut events);
+        if self.run.status == RunStatus::Fighting {
+            self.tick_extraction(dt, &mut events);
+        }
+        if self.run.status != RunStatus::Victory {
+            self.tick_enemies(dt, &stats);
+            self.cleanup_dead_enemies(&mut events);
+        }
         if self.run.status == RunStatus::Fighting {
             self.tick_drops(dt, &stats, &mut events);
         }
@@ -6084,6 +6127,9 @@ curve: 0.0,
                 }
             }
             // Unlock next Threat Tier based on the tier just cleared
+            if self.run.threat_tier < 8 {
+                self.meta.tier_clears |= 1u8 << self.run.threat_tier;
+            }
             let max_tier = (data().threat_tiers.len() - 1) as u8;
             let next_tier = (self.run.threat_tier + 1).min(max_tier);
             if next_tier > self.meta.threat_unlocked {
@@ -6102,6 +6148,7 @@ curve: 0.0,
                 }
             } else {
                 events.push("Boss defeated!".into());
+                self.on_endless_boss_killed(events);
             }
         }
     }
@@ -6463,6 +6510,13 @@ curve: 0.0,
                     first_crest: self.run.first_crest,
                     unlocked: self.run.new_threat,
                     recap: self.run.damage_recap.build_recap(),
+                    extracted: self.run.extracted,
+                    extraction_mult: if self.run.endless {
+                        self.run.extraction_mult
+                    } else {
+                        1.0
+                    },
+                    extraction_bonus_shards: self.run.extraction_bonus_shards,
                 }),
             milestones: [MINI_TIMES[0], MINI_TIMES[1], REGION_TIME],
             next_target: if self.map != 2 || boss.as_ref().is_some_and(|b| !b.mini_boss) {
@@ -6523,6 +6577,17 @@ curve: 0.0,
             shrine,
             treasure_pos,
             poi: self.poi_view(),
+            extraction: self.extraction_view(),
+            extraction_mult: if self.run.endless {
+                self.run.extraction_mult
+            } else {
+                1.0
+            },
+            extraction_next_cd: if self.run.endless && self.run.extraction.is_none() {
+                self.run.extraction_cd.max(0.0)
+            } else {
+                0.0
+            },
             terrain_buff: self.terrain_buff_view(),
             banishes_left: self.run.banishes_left,
             boss,

@@ -246,6 +246,9 @@ button.run-spirit {
   .sanctuary-modal .tabs.jrpg-tabs {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .sanctuary-modal .tabs.jrpg-tabs.four-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .sanctuary-modal .jrpg-tabs button {
     white-space: normal;
     min-width: 0;
@@ -263,6 +266,43 @@ button.run-spirit {
     font-size: 9px;
     white-space: normal;
   }
+}
+
+/* === Endless Safe Extraction Summary === */
+section.expedition.extracted {
+  border-color: #6df2e2;
+  box-shadow: 0 0 28px rgba(77, 246, 232, 0.2), inset 0 0 0 1px rgba(255, 228, 122, 0.28);
+}
+.extract-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 800;
+  color: #092426;
+  background: linear-gradient(90deg, #5cf2e8, #ffe47a);
+  vertical-align: middle;
+}
+.extract-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(92, 242, 232, 0.58);
+  background: linear-gradient(90deg, rgba(16, 62, 68, 0.8), rgba(66, 54, 18, 0.72));
+  color: #e6fffc;
+}
+.extract-summary strong {
+  color: #ffe88a;
+  font-size: 14px;
+}
+.extract-summary span {
+  font-size: 12px;
+  color: #b7fff5;
 }
 
 /* === Post-run Damage Breakdown Recap === */

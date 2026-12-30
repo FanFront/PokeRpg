@@ -171,7 +171,6 @@ pub struct Registry {
     pub maps: Vec<Map>,
     pub chart: Vec<Vec<f32>>,
     pub types: Vec<String>,
-    pub items: Vec<[String; 2]>,
     pub dialogue: BTreeMap<char, String>,
     pub quests: Vec<String>,
 }
@@ -363,6 +362,8 @@ pub enum Command {
     SetLead(usize),
     SetThreat(u8),
     SetAutoCast(bool),
+    ClaimMilestone(usize),
+    ClaimAllMilestones,
 }
 
 impl Default for Game {
@@ -510,6 +511,8 @@ impl Game {
             ToggleSquad(sp) => return self.toggle_squad(sp),
             SetLead(sp) => return self.set_lead(sp),
             SetThreat(tier) => return self.set_threat(tier),
+            ClaimMilestone(id) => return self.claim_milestone(id),
+            ClaimAllMilestones => return self.claim_all_milestones(),
             SetAutoCast(on) => {
                 self.auto_cast = on;
                 return vec![if on {
@@ -538,10 +541,11 @@ impl Game {
                 return vec![db.maps[2].name.clone()];
             }
             ContinueEndless => {
-                if self.map == 2 && self.run.status == RunStatus::Victory {
+                if self.map == 2 && self.run.status == RunStatus::Victory && !self.run.extracted {
                     self.run.status = RunStatus::Fighting;
                     self.run.endless = true;
                     self.run.invuln = self.run.invuln.max(1.2);
+                    self.activate_endless_extraction();
                     return vec!["Endless survival".into()];
                 }
                 return vec![];
@@ -577,9 +581,11 @@ impl Game {
 }
 
 mod meta;
+mod milestones;
 mod save;
 mod survivor;
 pub use meta::*;
+pub use milestones::*;
 pub use survivor::*;
 
 #[cfg(test)]

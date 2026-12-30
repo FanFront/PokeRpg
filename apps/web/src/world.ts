@@ -38,6 +38,16 @@ export interface PoiFrame {
   elem: number;
 }
 
+export interface ExtractionFrame {
+  x: number;
+  y: number;
+  timer: number;
+  max_timer: number;
+  progress: number;
+  mult: number;
+  bonus_preview: number;
+}
+
 export interface FrameBuffers {
   player: Float32Array;
   enemies: Float32Array;
@@ -49,6 +59,7 @@ export interface FrameBuffers {
   phenomenon?: number;
   phenomenonT?: number;
   poi?: PoiFrame | null;
+  extraction?: ExtractionFrame | null;
   fx: Float32Array;
 }
 
@@ -89,7 +100,7 @@ export interface OverlayEnemy {
 }
 
 export interface OverlayWaypoint {
-  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target";
+  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target" | "extraction";
   x: number;
   y: number;
   onScreen: boolean;
@@ -98,6 +109,7 @@ export interface OverlayWaypoint {
   elem: number;
   timer?: number;
   species?: number;
+  mult?: number;
 }
 
 export interface WorldOverlay {
@@ -596,6 +608,99 @@ export function world(
   bountyMarkerGroup.add(bountyRing, bountyCrest);
   bountyMarkerGroup.visible = false;
   scene.add(bountyMarkerGroup);
+
+  // Endless Extraction Beacon (independent gold-cyan pillar + ground charge ring)
+  const extractionGroup = new T.Group();
+  const extractShadow = new T.Mesh(plane, contactShadowMat);
+  extractShadow.rotation.x = -Math.PI / 2;
+  extractShadow.scale.set(3.2, 3.2, 1);
+  extractShadow.position.set(0, 0.024, 0);
+  extractShadow.renderOrder = 1;
+  const extractOuterRingMat = new T.MeshBasicMaterial({
+    color: 0x3ae6db,
+    transparent: true,
+    opacity: 0.82,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const extractOuterRing = new T.Mesh(new T.RingGeometry(2.26, 2.46, 48), extractOuterRingMat);
+  extractOuterRing.rotation.x = -Math.PI / 2;
+  extractOuterRing.position.set(0, 0.046, 0);
+  extractOuterRing.renderOrder = 3;
+  const extractInnerRingMat = new T.MeshBasicMaterial({
+    color: 0xf5cf62,
+    transparent: true,
+    opacity: 0.78,
+    side: T.DoubleSide,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  const extractInnerRing = new T.Mesh(new T.RingGeometry(1.15, 1.38, 6), extractInnerRingMat);
+  extractInnerRing.rotation.x = -Math.PI / 2;
+  extractInnerRing.position.set(0, 0.052, 0);
+  extractInnerRing.renderOrder = 3;
+  const extractFillMat = new T.MeshBasicMaterial({
+    color: 0x2fd8cf,
+    transparent: true,
+    opacity: 0.14,
+    side: T.DoubleSide,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  const extractFill = new T.Mesh(new T.CircleGeometry(2.26, 48), extractFillMat);
+  extractFill.rotation.x = -Math.PI / 2;
+  extractFill.position.set(0, 0.04, 0);
+  extractFill.renderOrder = 2;
+  const extractPillarOuterMat = new T.MeshBasicMaterial({
+    color: 0x22d6cc,
+    transparent: true,
+    opacity: 0.11,
+    side: T.FrontSide,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  const extractPillarOuter = new T.Mesh(
+    new T.CylinderGeometry(0.68, 0.96, 11.0, 20, 1, true),
+    extractPillarOuterMat,
+  );
+  extractPillarOuter.position.set(0, 5.5, 0);
+  extractPillarOuter.renderOrder = 6;
+  const extractPillarCoreMat = new T.MeshBasicMaterial({
+    color: 0xf5cf5b,
+    transparent: true,
+    opacity: 0.18,
+    side: T.FrontSide,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  const extractPillarCore = new T.Mesh(
+    new T.CylinderGeometry(0.18, 0.3, 11.0, 16, 1, true),
+    extractPillarCoreMat,
+  );
+  extractPillarCore.position.set(0, 5.5, 0);
+  extractPillarCore.renderOrder = 7;
+  const extractHaloMat = new T.SpriteMaterial({
+    map: glowTex,
+    color: 0x56e8dc,
+    transparent: true,
+    opacity: 0.36,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const extractHalo = new T.Sprite(extractHaloMat);
+  extractHalo.position.set(0, 1.35, 0.12);
+  extractHalo.scale.set(2.9, 2.9, 1);
+  extractionGroup.add(
+    extractShadow,
+    extractFill,
+    extractOuterRing,
+    extractInnerRing,
+    extractPillarOuter,
+    extractPillarCore,
+    extractHalo,
+  );
+  extractionGroup.visible = false;
+  scene.add(extractionGroup);
 
   let terrainUniforms: TerrainUniforms | null = null;
   let waterUniforms: WaterUniforms | null = null;
@@ -1507,6 +1612,7 @@ export function world(
       elem: number,
       timer?: number,
       species?: number,
+      mult?: number,
     ): OverlayWaypoint => {
       const p = projectPt(wx, wy, wz);
       const dx = wx - pxW;
@@ -1523,6 +1629,7 @@ export function world(
           elem,
           timer,
           species,
+          mult,
         };
       }
       const cx = vw * 0.5;
@@ -1544,6 +1651,7 @@ export function world(
         elem,
         timer,
         species,
+        mult,
       };
     };
 
@@ -1822,6 +1930,22 @@ export function world(
           );
         }
       }
+      const ext = bufs.extraction;
+      if (ext) {
+        overlayWaypoints.unshift(
+          makeWaypoint(
+            "extraction",
+            ext.x,
+            3.2,
+            ext.y,
+            ext.progress,
+            7,
+            ext.timer,
+            undefined,
+            ext.mult,
+          ),
+        );
+      }
       onOverlay({ enemies: overlayEnemies, waypoints: overlayWaypoints });
     }
 
@@ -1958,6 +2082,38 @@ export function world(
       void bountyHpRatio;
     } else {
       bountyMarkerGroup.visible = false;
+    }
+
+    const activeExt = bufs.extraction;
+    if (wild && activeExt) {
+      const prog = Math.min(1, Math.max(0, activeExt.progress));
+      extractionGroup.visible = true;
+      extractionGroup.position.set(activeExt.x, 0, activeExt.y);
+      const pulse = 1 + Math.sin(vt * 0.008) * 0.045;
+      extractOuterRing.scale.setScalar(pulse);
+      extractOuterRingMat.color.set(0x3ae6db).lerp(new T.Color(0xf5cf62), prog);
+      extractOuterRingMat.opacity = 0.72 + 0.16 * Math.sin(vt * 0.01);
+      extractInnerRing.rotation.z = vt * 0.0018 * (1 + prog * 2.5);
+      extractInnerRing.scale.setScalar(0.85 + prog * 0.45);
+      extractInnerRingMat.opacity = 0.55 + prog * 0.25;
+      extractFill.scale.setScalar(Math.max(0.08, prog));
+      extractFillMat.color.set(0x2fd8cf).lerp(new T.Color(0xf5cf62), prog);
+      extractFillMat.opacity = 0.11 + prog * 0.22;
+      const pPulse = 0.94 + Math.sin(vt * 0.011) * 0.07 + prog * 0.14;
+      extractPillarOuter.scale.set(pPulse, 1, pPulse);
+      extractPillarOuterMat.color.set(0x22d6cc).lerp(new T.Color(0xdcb94a), prog * 0.55);
+      extractPillarOuterMat.opacity = 0.09 + prog * 0.1 + 0.03 * Math.sin(vt * 0.009);
+      extractPillarCore.scale.set(0.9 + prog * 0.35, 1, 0.9 + prog * 0.35);
+      extractPillarCoreMat.opacity = 0.14 + prog * 0.16;
+      const hs = 2.6 + prog * 0.9 + Math.sin(vt * 0.007) * 0.2;
+      extractHalo.scale.set(hs, hs, 1);
+      extractHaloMat.color.set(0x56e8dc).lerp(new T.Color(0xf5d46e), prog);
+      extractHaloMat.opacity = 0.26 + prog * 0.18;
+      if (emitStatus && !bufs.paused) {
+        fxDirector.emitAmbient(activeExt.x, activeExt.y, 7);
+      }
+    } else {
+      extractionGroup.visible = false;
     }
 
     // Lighting & atmosphere (preserved Lumen Vale HD-2D palette + 3-phenomenon live sync)

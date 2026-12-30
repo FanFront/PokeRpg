@@ -61,6 +61,19 @@ interface SpeciesRecord {
   kills: number;
 }
 
+export interface MilestoneView {
+  id: number;
+  key: string;
+  category: string;
+  title: string;
+  desc: string;
+  progress: number;
+  target: number;
+  reward_shards: number;
+  done: boolean;
+  claimed: boolean;
+}
+
 export interface MetaSnapshot {
   shards: number;
   total_shards_earned: number;
@@ -73,6 +86,9 @@ export interface MetaSnapshot {
   selected_threat: number;
   runs_completed: number;
   best_wave: number;
+  extractions_completed: number;
+  best_extraction_mult: number;
+  milestones: MilestoneView[];
 }
 
 interface ActiveSkillView {
@@ -136,6 +152,16 @@ export interface PoiView {
   elem: number;
 }
 
+export interface ExtractionView {
+  x: number;
+  y: number;
+  timer: number;
+  max_timer: number;
+  progress: number;
+  mult: number;
+  bonus_preview: number;
+}
+
 export interface HudSnapshot {
   report: null | {
     cores: number[];
@@ -143,6 +169,9 @@ export interface HudSnapshot {
     first_crest: boolean;
     unlocked: number | null;
     recap: DamageRecap | null;
+    extracted: boolean;
+    extraction_mult: number;
+    extraction_bonus_shards: number;
   };
   milestones: number[];
   next_target: ["mini" | "region" | "endless", number] | null;
@@ -196,6 +225,9 @@ export interface HudSnapshot {
   shrine: [number, number, number] | null;
   treasure_pos: [number, number] | null;
   poi: PoiView | null;
+  extraction: ExtractionView | null;
+  extraction_mult: number;
+  extraction_next_cd: number;
   terrain_buff: TerrainBuffView;
   boss: BossView | null;
   meta: MetaSnapshot;
@@ -208,7 +240,10 @@ const readHud = (): HudSnapshot => JSON.parse(core.hud());
 
 let hud = readHud();
 let panel = "";
-let sanctTab: "incubator" | "squad" | "upgrades" = "incubator";
+let sanctTab: "incubator" | "squad" | "upgrades" | "milestones" = "incubator";
+let prevExtActive = false;
+let prevExtProgress = 0;
+let prevExtracted = false;
 let selUpgrade = 0;
 let selSpecies = 0;
 let selEgg = -1;
@@ -473,6 +508,26 @@ function updateRadar({ player, enemies }: FrameBuffers) {
       ctx.fillRect(px - 1, py - 1, 2, 2);
     }
   }
+  if (hud.extraction) {
+    const ex = Math.round(hud.extraction.x * 2 + 1);
+    const ey = Math.round(hud.extraction.y * 2 + 1);
+    const pulseR = 7.5 + Math.sin(performance.now() * 0.01) * 1.5;
+    ctx.beginPath();
+    ctx.arc(ex, ey, pulseR, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(92, 242, 232, 0.9)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#092426";
+    ctx.fillRect(-5.5, -5.5, 11, 11);
+    ctx.fillStyle = "#5cf2e8";
+    ctx.fillRect(-4.5, -4.5, 9, 9);
+    ctx.fillStyle = "#ffe47a";
+    ctx.fillRect(-2.5, -2.5, 5, 5);
+    ctx.restore();
+  }
   mark(player[0], player[1], 11, "#102332");
   mark(player[0], player[1], 7, "#ffffff");
 }
@@ -597,7 +652,7 @@ function open(s: string) {
   render();
 }
 
-function openSanctuary(tab: "incubator" | "squad" | "upgrades" = "incubator") {
+function openSanctuary(tab: "incubator" | "squad" | "upgrades" | "milestones" = "incubator") {
   sanctTab = tab;
   if (tab === "squad" && hud.meta.squad.length > 0 && !hud.meta.roster[selSpecies]?.unlocked) {
     selSpecies = hud.meta.squad[0];
@@ -642,9 +697,13 @@ function send(c: Command) {
     sfx.playUi("click");
   } else if (c === "HatchAllEggs") {
     sfx.playUi("card");
+  } else if (c === "ClaimAllMilestones") {
+    sfx.playUi("relic");
   } else if (typeof c === "object") {
     if ("PickUpgrade" in c) {
       sfx.playUi(before.status === "RelicDraft" ? "relic" : "card");
+    } else if ("ClaimMilestone" in c) {
+      sfx.playUi("relic");
     } else if (
       "Choose" in c ||
       "HatchEgg" in c ||
@@ -779,7 +838,16 @@ function updateOverlay(data: WorldOverlay) {
       el.style.transform = `translate3d(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
       el.className = `event-waypoint ${w.kind}` + (w.onScreen ? " on" : " off");
       let label = "";
-      if (w.kind === "shrine") {
+      if (w.kind === "extraction") {
+        const multTxt = (w.mult ?? 1.25).toFixed(2).replace(/\.?0+$/, "");
+        el.style.setProperty("--element", "#5cf2e8");
+        if (w.progress > 0.01) {
+          label = `◈ ${t("Extraction")} ${Math.round(w.progress * 100)}%`;
+        } else {
+          const timerTxt = w.timer !== undefined && w.timer > 0 ? ` · ${Math.ceil(w.timer)}s` : "";
+          label = `◈ ${t("Extraction")} ×${multTxt}${timerTxt}`;
+        }
+      } else if (w.kind === "shrine") {
         const pct = Math.round(w.progress * 100);
         el.style.setProperty("--element", palette[w.elem] || "#ffe275");
         label = pct > 0 ? `${t("Shrine")} ${pct}%` : t("Shrine");
@@ -833,6 +901,7 @@ const view = world(
     bufs.phenomenon = hud.phenomenon;
     bufs.phenomenonT = hud.phenomenon_t;
     bufs.poi = hud.poi;
+    bufs.extraction = hud.extraction;
     if(paused){
       bufs.fx=emptyFx;
       let end=bufs.moves.length;
@@ -876,6 +945,22 @@ const view = world(
       const previous = hud;
       hud = readHud();
       bufs.poi = hud.poi;
+      bufs.extraction = hud.extraction;
+      const extActive = !!hud.extraction;
+      const extProg = hud.extraction?.progress ?? 0;
+      const extDone = !!hud.report?.extracted;
+      if (!paused && hud.map === 2) {
+        if (extDone && !prevExtracted) {
+          sfx.playExtraction("complete");
+        } else if (extActive && !prevExtActive) {
+          sfx.playExtraction("open");
+        } else if (extActive && extProg > prevExtProgress + 0.005) {
+          sfx.playExtraction("charge", extProg);
+        }
+      }
+      prevExtActive = extActive;
+      prevExtProgress = extProg;
+      prevExtracted = extDone;
       if (!paused) observe(previous, hud, !!(mx || my));
       if (beforeStatus !== hud.status) clearControls();
       syncMusicIntensity();
@@ -964,6 +1049,9 @@ function spiritCard(m: TeamView) {
 function SanctuaryContent() {
   const meta = hud.meta;
   const eggsSum = totalEggs(meta);
+  const milestones = meta.milestones ?? [];
+  const claimableCount = milestones.filter((m) => m.done && !m.claimed).length;
+  const claimedCount = milestones.filter((m) => m.claimed).length;
   // Ensure valid selections
   const availEggs = db.species
     .map((sp, i) => ({ sp, i, cnt: meta.eggs[i] || 0 }))
@@ -990,7 +1078,7 @@ function SanctuaryContent() {
           <PixelUiIcon name="users" size={14} /> {meta.squad.length}/{meta.max_squad}
         </span>
       </div>
-      <div className="tabs jrpg-tabs">
+      <div className="tabs jrpg-tabs four-tabs">
         <button
           className={sanctTab === "incubator" ? "active" : ""}
           onClick={() => {
@@ -1023,6 +1111,20 @@ function SanctuaryContent() {
         >
           <PixelUiIcon name="sword" size={14} />
           <span>{t("Permanent Upgrades")}</span>
+        </button>
+        <button
+          className={
+            (sanctTab === "milestones" ? "active" : "") +
+            (claimableCount > 0 ? " has-badge tab-claimable" : "")
+          }
+          onClick={() => {
+            sanctTab = "milestones";
+            sfx.playUi("click");
+            render();
+          }}
+        >
+          <PixelUiIcon name="flag" size={14} />
+          <span>{t("Milestones")}{claimableCount > 0 ? ` (${claimableCount})` : ""}</span>
         </button>
       </div>
 
@@ -1338,6 +1440,83 @@ function SanctuaryContent() {
               </div>
             );
           })()}
+        </div>
+      )}
+
+      {sanctTab === "milestones" && (
+        <div className="ms-pane">
+          <div className="ms-toolbar">
+            <div className="ms-summary">
+              <strong>
+                {t("Milestones")} {claimedCount}/{milestones.length}
+              </strong>
+              {meta.best_extraction_mult >= 1.25 && (
+                <small>
+                  {t("Best Extraction")} ×
+                  {meta.best_extraction_mult.toFixed(2).replace(/\.?0+$/, "")}
+                </small>
+              )}
+            </div>
+            <button
+              className={"ms-claim-all" + (claimableCount > 0 ? " btn-gold" : "")}
+              disabled={claimableCount === 0}
+              onClick={() => send("ClaimAllMilestones")}
+            >
+              <PixelUiIcon name="sparkles" size={13} /> {t("Claim All")}
+              {claimableCount > 0 ? ` (${claimableCount})` : ""}
+            </button>
+          </div>
+          <div className="ms-list">
+            {[...milestones]
+              .sort((a, b) => {
+                const rank = (m: MilestoneView) => (m.done && !m.claimed ? 0 : !m.claimed ? 1 : 2);
+                return rank(a) - rank(b) || a.id - b.id;
+              })
+              .map((m) => {
+                const pct = Math.min(100, Math.round((100 * m.progress) / Math.max(1, m.target)));
+                const canClaim = m.done && !m.claimed;
+                return (
+                  <div
+                    key={m.key}
+                    className={
+                      "ms-card" + (canClaim ? " ready" : m.claimed ? " claimed" : "")
+                    }
+                  >
+                    <div className="ms-main">
+                      <div className="ms-title-row">
+                        <span className={`ms-cat cat-${m.category}`}>{t(m.category)}</span>
+                        <strong>{t(m.title)}</strong>
+                      </div>
+                      <span className="ms-desc">{t(m.desc)}</span>
+                      <div className="ms-prog-row">
+                        <div className="ms-prog-bar" aria-hidden="true">
+                          <div style={{ width: pct + "%" }} />
+                        </div>
+                        <span className="ms-prog-txt">
+                          {m.progress}/{m.target}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="ms-side">
+                      <span className="ms-reward">
+                        <PixelShardIcon size={13} /> +{m.reward_shards}
+                      </span>
+                      <button
+                        className={"ms-claim-btn" + (canClaim ? " btn-gold" : "")}
+                        disabled={!canClaim}
+                        onClick={() => send({ ClaimMilestone: m.id })}
+                      >
+                        {m.claimed
+                          ? t("Claimed")
+                          : canClaim
+                            ? t("Claim")
+                            : t("In Progress")}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
         </div>
       )}
     </>
@@ -1994,6 +2173,23 @@ function WildHud() {
               <PixelUiIcon name="crown" size={12} /> {t("Endless")} ×{hud.enemy_scale.toFixed(1)}
             </span>
           )}
+          {hud.endless && (() => {
+            const multTxt = (hud.extraction_mult || 1.25).toFixed(2).replace(/\.?0+$/, "");
+            const ext = hud.extraction;
+            return (
+              <span className={"pill extract-pill" + (ext ? " active" : "")}>
+                <PixelUiIcon name="compass" size={12} />{" "}
+                {t("Extraction")} {multTxt}x
+                {ext
+                  ? ext.progress > 0.01
+                    ? ` · ${Math.round(ext.progress * 100)}%`
+                    : ` · ${Math.ceil(ext.timer)}s`
+                  : hud.extraction_next_cd > 0
+                    ? ` · ${Math.ceil(hud.extraction_next_cd)}s`
+                    : ""}
+              </span>
+            );
+          })()}
           {hud.phenomenon > 0 && (
             <span className={"pill phen-pill phen-" + hud.phenomenon}>
               <PixelUiIcon name="sparkles" size={12} />{" "}
@@ -2696,12 +2892,28 @@ function App() {
   const inWild = hud.map === 2;
   const eggTotal = totalEggs(hud.meta);
   const ready = inWild ? [] : readySpirits(hud.meta);
-  const sanctAlert = !inWild && (eggTotal > 0 || ready.length > 0 || db.meta_upgrades.some(
-    u => hud.meta.upgrades[u.id] < u.max_lv && hud.meta.shards >= upgradeCost(u.id, hud.meta.upgrades[u.id]),
-  ));
+  const claimableMs = inWild
+    ? 0
+    : (hud.meta.milestones ?? []).filter((m) => m.done && !m.claimed).length;
+  const sanctAlert =
+    !inWild &&
+    (eggTotal > 0 ||
+      ready.length > 0 ||
+      claimableMs > 0 ||
+      db.meta_upgrades.some(
+        (u) =>
+          hud.meta.upgrades[u.id] < u.max_lv &&
+          hud.meta.shards >= upgradeCost(u.id, hud.meta.upgrades[u.id]),
+      ));
   const visit = () => {
     if (ready.length) selSpecies = ready[0].id;
-    openSanctuary(eggTotal && !ready.length ? "incubator" : "squad");
+    openSanctuary(
+      eggTotal && !ready.length
+        ? "incubator"
+        : !ready.length && claimableMs > 0
+          ? "milestones"
+          : "squad",
+    );
   };
 
   return (
