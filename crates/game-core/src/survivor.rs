@@ -1,4 +1,15 @@
 use super::*;
+
+const MINI_TIMES: [f32; 2] = [150.0, 330.0];
+const REGION_TIME: f32 = 480.0;
+
+#[derive(Serialize, Debug)]
+pub struct RunReport {
+    pub cores: [u32; PARTNERS],
+    pub practice: Option<[u32; PARTNERS]>,
+    pub first_crest: bool,
+    pub unlocked: Option<u8>,
+}
 mod roster;
 mod moves;
 mod preview;
@@ -243,6 +254,12 @@ pub struct SurvivorRun {
     pub shard_fraction: f32,
     pub collected_eggs: [u32; PARTNERS],
     pub earned_cores: [u32; PARTNERS],
+    #[serde(default)]
+    pub earned_practice: Option<[u32; PARTNERS]>,
+    #[serde(default)]
+    pub first_crest: bool,
+    #[serde(default)]
+    pub new_threat: Option<u8>,
     pub threat_tier: u8,
     pub dmg_acc: f32,
     pub regen_acc: f32,
@@ -351,7 +368,7 @@ impl Default for SurvivorRun {
             moving: false,
             spawn_cd: 0.6,
             elite_cd: 38.0,
-            next_boss_time: 480.0,
+            next_boss_time: REGION_TIME,
             boss_kills: 0,
             mini_boss_spawned: false,
             resonance: 0.0,
@@ -368,6 +385,9 @@ impl Default for SurvivorRun {
             shard_fraction: 0.0,
             collected_eggs: [0; PARTNERS],
             earned_cores: [0; PARTNERS],
+            earned_practice: Some([0; PARTNERS]),
+            first_crest: false,
+            new_threat: None,
             threat_tier: 0,
             dmg_acc: 0.0,
             regen_acc: 0.0,
@@ -482,6 +502,9 @@ pub struct BossView {
 
 #[derive(Serialize, Debug)]
 pub struct HudSnapshot {
+    pub report: Option<RunReport>,
+    pub milestones: [f32; 3],
+    pub next_target: Option<(&'static str, f32)>,
     pub map: usize,
     pub minutes: u32,
     pub quest: usize,
@@ -2133,6 +2156,9 @@ curve: 0.0,
         if self.run.wave > prev_wave && self.run.wave <= 13 {
             for m in &self.team {
                 self.meta.roster[m.id].practice += 1;
+                if let Some(points) = &mut self.run.earned_practice {
+                    points[m.id] += 1;
+                }
             }
         }
         if self.run.wave > prev_wave {
@@ -2445,7 +2471,7 @@ curve: 0.0,
             }
         }
         // 8-minute Multi-Boss pacing: Mini-Boss I @ 150s, Mini-Boss II @ 330s, Boss @ 480s
-        if self.run.mini_boss_count == 0 && self.run.elapsed >= 150.0 {
+        if self.run.mini_boss_count == 0 && self.run.elapsed >= MINI_TIMES[0] {
             self.run.mini_boss_count = 1;
             self.run.mini_boss_spawned = true;
             let sp = 6; // Frostel
@@ -2462,7 +2488,7 @@ curve: 0.0,
                 ..Default::default()
             });
             events.push(format!("Boss {} appeared!", data().species[sp].name));
-        } else if self.run.mini_boss_count == 1 && self.run.elapsed >= 330.0 {
+        } else if self.run.mini_boss_count == 1 && self.run.elapsed >= MINI_TIMES[1] {
             self.run.mini_boss_count = 2;
             let sp = 4; // Craglet
             let (sx, sy) = self
@@ -6053,11 +6079,13 @@ curve: 0.0,
             let next_tier = (self.run.threat_tier + 1).min(max_tier);
             if next_tier > self.meta.threat_unlocked {
                 self.meta.threat_unlocked = next_tier;
+                self.run.new_threat = Some(next_tier);
             }
             if !self.run.endless {
                 self.run.status = RunStatus::Victory;
                 if !self.won {
                     self.won = true;
+                    self.run.first_crest = true;
                     events.push("Wind crest won! Return to the lab.".into());
                 } else {
                     let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
@@ -6413,6 +6441,23 @@ curve: 0.0,
             .find(|e| e.treasure && e.hp > 0.0)
             .map(|e| [e.x, e.y]);
         HudSnapshot {
+            report: matches!(self.run.status, RunStatus::Victory | RunStatus::Defeat)
+                .then(|| RunReport {
+                    cores: self.run.earned_cores,
+                    practice: self.run.earned_practice,
+                    first_crest: self.run.first_crest,
+                    unlocked: self.run.new_threat,
+                }),
+            milestones: [MINI_TIMES[0], MINI_TIMES[1], REGION_TIME],
+            next_target: if self.map != 2 || boss.as_ref().is_some_and(|b| !b.mini_boss) {
+                None
+            } else if self.run.endless {
+                Some(("endless", self.run.next_boss_time))
+            } else if let Some(&time) = MINI_TIMES.get(self.run.mini_boss_count as usize) {
+                Some(("mini", time))
+            } else {
+                Some(("region", self.run.next_boss_time))
+            },
             map: self.map,
             minutes: (self.minutes as u32) % 1440,
             quest: self.quest(),
