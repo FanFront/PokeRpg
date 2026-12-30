@@ -747,6 +747,31 @@ Object.assign(zh, {
   "Auto Burst & Assist": "自动爆发与连携",
   "Auto Burst & Assist ON": "已开启自动爆发与连携",
   "Auto Burst & Assist OFF": "已关闭自动爆发与连携",
+  // Terrain synergies & POIs
+  "Shore Mist": "水岸潮湿",
+  "Grass Ambush": "草丛伏击",
+  "Lantern Ward": "路灯庇护",
+  "Shard Cluster": "晶矿簇",
+  "Shard Cluster!": "晶矿簇出现！",
+  "Cursed Obelisk": "诅咒祭碑",
+  "Cursed Obelisk!": "诅咒祭碑降临！",
+  "Cursed Obelisk awakened!": "诅咒祭碑已唤醒！狂潮来袭！",
+  "Bounty": "悬赏",
+  "Bounty Target": "悬赏精英",
+  "Bounty Target escaped!": "悬赏目标已逃脱",
+  // Build guidance & Banish
+  "Banish": "排除",
+  "Banishes left": "剩余排除",
+  "Evolves →": "可进化 →",
+  "Paired · Max →": "已配对 · 满级进化",
+  "Pair Passive:": "配对被动：",
+  "Activates 2pc Set:": "拿取即激活 2件套：",
+  "Activates 4pc Set:": "拿取即激活 4件套：",
+  // Damage Recap
+  "Damage Breakdown": "伤害构成",
+  "Breaks": "破盾",
+  "Reactions": "元素反应",
+  "Relics & DoT": "遗物与持续伤害",
 });
 
 for (const s of db.species) {
@@ -782,6 +807,14 @@ export function t(s: string) {
   if (lv) return `${zh[lv[1]] || lv[1]} Lv.${lv[2]}`;
   const star = s.match(/^★ (.+)!$/);
   if (star) return `★ 超武进化：${zh[star[1]] || star[1]}！`;
+  const shardHit = s.match(/^Shard Cluster shattered! \+(\d+) Shards$/);
+  if (shardHit) return `晶矿簇已击碎！+${shardHit[1]} 晶尘`;
+  const bountySpawn = s.match(/^Bounty Target: (.+)!$/);
+  if (bountySpawn) return `悬赏精英：${zh[bountySpawn[1]] || bountySpawn[1]}！`;
+  const bountyClaim = s.match(/^Bounty Claimed: (.+)! \+1 Egg · \+1 Core$/);
+  if (bountyClaim) return `悬赏达成：${zh[bountyClaim[1]] || bountyClaim[1]}！+1 精灵蛋 · +1 灵核`;
+  const banished = s.match(/^Banished (.+)!$/);
+  if (banished) return `已排除：${zh[banished[1]] || banished[1]}`;
   const batch = s.match(/^Hatched (\d+) new · (\d+) bonus \(\+(\d+) Shards\)$/);
   if (batch) return `全部孵化完成：新解锁 ${batch[1]} 只，重复转化 ${batch[2]} 枚（+${batch[3]} 晶尘）`;
   const refund = s.match(/^Refunded (\d+) Shards$/);

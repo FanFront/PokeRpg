@@ -56,6 +56,20 @@ impl MoveSource {
         (66..=94).contains(&self.id)
     }
 
+    pub(super) fn damage_source(self, active_species: usize) -> DamageSource {
+        if (self.id as usize) < ACTIVE_SKILLS && self.owner == 0 && self.level > 0 {
+            DamageSource::ActiveSkill(self.id as usize)
+        } else if (18..66).contains(&self.id) {
+            DamageSource::Spirit(((self.id - 18) / 3) as usize)
+        } else if self.id == 95 {
+            DamageSource::Reaction
+        } else if self.id == 96 {
+            DamageSource::Other
+        } else {
+            DamageSource::Spirit(active_species.min(PARTNERS - 1))
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn row(
         self,

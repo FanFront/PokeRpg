@@ -3305,3 +3305,153 @@ nav button,
   .move-guide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
   .vfx-option { font-size: 12px; grid-template-columns: minmax(96px, 40%) minmax(0, 1fr) 34px; }
 }
+
+/* === Terrain Micro-Buffs & Waypoint Arrows === */
+.terrain-pill {
+  font-size: 10.5px;
+  padding: 2px 6px;
+}
+.terrain-pill.t-shore {
+  border-color: rgba(71, 207, 255, 0.72) !important;
+  background: rgba(14, 42, 58, 0.9) !important;
+  color: #a8ecff !important;
+}
+.terrain-pill.t-ambush {
+  border-color: rgba(149, 237, 102, 0.76) !important;
+  background: rgba(20, 48, 26, 0.9) !important;
+  color: #c8ff9e !important;
+}
+.terrain-pill.t-lantern {
+  border-color: rgba(255, 214, 107, 0.76) !important;
+  background: rgba(54, 40, 14, 0.9) !important;
+  color: #ffea9c !important;
+}
+.wp-arrow {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 11px;
+  line-height: 1;
+}
+.event-waypoint.shard_cluster {
+  border-color: #5cf2ff;
+  color: #d6fbff;
+}
+.event-waypoint.cursed_obelisk {
+  border-color: #e05cff;
+  color: #f4d6ff;
+}
+.event-waypoint.bounty_target {
+  border-color: #ff6b4a;
+  color: #ffe0d6;
+}
+
+/* === Level-Up Draft Slot, Banish & Evolution/Set Guidance === */
+.draft-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.draft-slot > .draft-card {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+.banish-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffb8c0;
+  background: rgba(74, 24, 34, 0.8);
+  border: 1px solid rgba(255, 118, 134, 0.45);
+  border-radius: 4px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.banish-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd3d8;
+  background: rgba(58, 22, 32, 0.9);
+  border: 1px solid rgba(255, 110, 130, 0.45);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.banish-btn:hover:enabled,
+.banish-btn:focus-visible {
+  background: rgba(112, 32, 48, 0.96);
+  border-color: #ff8e9c;
+  color: #fff;
+}
+.pair-badge {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pair-badge.ready {
+  color: #0b241d;
+  background: linear-gradient(90deg, #82ffcf, #ffe682);
+  box-shadow: 0 0 8px rgba(130, 255, 207, 0.35);
+}
+.set-mini.ready {
+  color: #ffe88a;
+  border-color: #ffd659;
+  background: rgba(102, 72, 16, 0.65);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.set-activate-hint {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #1f1404;
+  background: linear-gradient(90deg, #ffd966, #fff0a8);
+  max-width: 100%;
+}
+.set-activate-hint.t4 {
+  background: linear-gradient(90deg, #ff99d6, #ffe37d);
+}
+@media (max-width: 680px) and (min-height: 501px) {
+  .draft-slot {
+    gap: 3px;
+  }
+  .banish-btn {
+    min-height: 26px;
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+}
+@media (max-height: 500px) {
+  .draft-slot {
+    gap: 3px;
+  }
+  .banish-btn {
+    min-height: 24px;
+    font-size: 10px;
+    padding: 2px 4px;
+  }
+  .pair-badge,
+  .set-activate-hint {
+    font-size: 9.5px;
+    padding: 1px 4px;
+  }
+  .banish-count {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+}

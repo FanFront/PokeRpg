@@ -264,3 +264,114 @@ button.run-spirit {
     white-space: normal;
   }
 }
+
+/* === Post-run Damage Breakdown Recap === */
+.damage-recap {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #1d2238;
+  border: 1px solid #4e587a;
+  border-radius: 6px;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+}
+.recap-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--gold);
+  font-weight: 700;
+  flex-wrap: wrap;
+}
+.recap-head small {
+  color: #b7c8eb;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.recap-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.recap-row {
+  display: grid;
+  grid-template-columns: minmax(86px, 1.35fr) minmax(60px, 2fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #e4ebff;
+  min-width: 0;
+}
+.recap-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recap-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--bar-color, #ffe275);
+  flex: 0 0 auto;
+}
+.recap-track {
+  height: 8px;
+  border-radius: 4px;
+  background: #101423;
+  overflow: hidden;
+  min-width: 0;
+}
+.recap-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bar-color, #ffe275) 75%, #fff), var(--bar-color, #ffe275));
+}
+.recap-val {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #fff2c2;
+  font-weight: 700;
+  font-size: 11px;
+}
+.recap-val em {
+  font-style: normal;
+  color: #9db2db;
+  font-weight: 600;
+}
+@media (max-height: 500px) {
+  .damage-recap {
+    margin-top: 4px;
+    padding: 5px 8px;
+  }
+  .recap-head {
+    margin-bottom: 3px;
+    font-size: 11px;
+  }
+  .recap-bars {
+    gap: 2px;
+  }
+  .recap-row {
+    font-size: 10.5px;
+    gap: 6px;
+  }
+  .recap-track {
+    height: 6px;
+  }
+}
+@media (max-width: 540px) {
+  .recap-row {
+    grid-template-columns: minmax(72px, 1.2fr) minmax(44px, 1.6fr) auto;
+    font-size: 10.5px;
+    gap: 5px;
+  }
+}
