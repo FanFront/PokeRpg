@@ -31,6 +31,7 @@ import { language, setLocale, t, palette } from "./i18n";
 import { CombatEffects, MoveGuide } from "./CombatEffects";
 import { vfxSettings } from "./vfxSettings";
 import "./style.css";
+import { Expedition } from "./Expedition";
 
 interface TeamView {
   id: number;
@@ -55,7 +56,7 @@ interface SpeciesRecord {
   kills: number;
 }
 
-interface MetaSnapshot {
+export interface MetaSnapshot {
   shards: number;
   total_shards_earned: number;
   eggs: number[];
@@ -98,7 +99,10 @@ interface BossView {
   mini_boss: boolean;
 }
 
-interface HudSnapshot {
+export interface HudSnapshot {
+  report: null | { cores: number[]; practice: number[] | null; first_crest: boolean; unlocked: number | null };
+  milestones: number[];
+  next_target: ["mini" | "region" | "endless", number] | null;
   map: number;
   minutes: number;
   quest: number;
@@ -474,9 +478,15 @@ async function load(i: number) {
   }
 }
 
-function open(s: string) {
+function clearControls() {
+  joyPointer = null;
+  dashQueued = false;
   heldKeys.clear();
   joyX = joyY = 0;
+}
+
+function open(s: string) {
+  clearControls();
   if (s !== "Menu") menuTab = "actions";
   panel = s;
   render();
@@ -507,6 +517,7 @@ const emptyFx = new Float32Array(0);
 
 function send(c: Command) {
   const before = hud;
+  if (before.report) clearControls();
   const events = core.send(c);
   const moves=new Float32Array(wasm.memory.buffer,core.moves_ptr(),core.moves_len());
   for(let i=0;i<moves.length;i+=16) if(moves[i+5]===2)commandMoves.push(...moves.subarray(i,i+16))
@@ -535,6 +546,7 @@ function send(c: Command) {
   }
   if (
     (typeof c === "object" && ("Train" in c || "EquipPath" in c)) ||
+    before.status !== hud.status || before.report !== null ||
     before.map !== hud.map ||
     before.team.length !== hud.team.length ||
     before.meta.shards !== hud.meta.shards ||
@@ -675,6 +687,7 @@ const view = world(
         pal.vibrate();
       }
       hud = readHud();
+      if (beforeStatus !== hud.status) clearControls();
       if (hud.map === 2) updateRadar(bufs);
       // Trigger boss arrival banner
       const curBossSp = hud.boss ? hud.boss.species : -1;
@@ -1753,6 +1766,18 @@ function Joystick() {
 }
 
 function WildHud() {
+  if (hud.report) return panel ? null : (
+    <Expedition h={hud} portrait={portrait} time={formatTime(hud.elapsed)}
+      act={cmd => { if (hud.report) send(cmd); }}
+      preview={() => openSanctuary()}
+      train={id => {
+        if (!hud.report) return;
+        const tab = id < 0 ? "incubator" : "squad";
+        if (id >= 0) selSpecies = id;
+        send("ReturnVillage");
+        openSanctuary(tab);
+      }} />
+  );
   const xpPct = Math.min(100, (100 * hud.run_xp) / Math.max(1, hud.xp_next));
   const ultReady = hud.resonance >= 100;
   const activeMon = hud.team[hud.active];
@@ -2386,89 +2411,6 @@ function WildHud() {
         </div>
       )}
 
-      {/* Victory / Defeat Summary Modal */}
-      {(hud.status === "Victory" || hud.status === "Defeat") && (
-        <div className="shade">
-          <section
-            className={
-              "summary-modal ornate-panel " +
-              (hud.status === "Victory" ? "victory" : "defeat")
-            }
-          >
-            <CornerFiligree />
-            <h2>
-              <span>
-                {hud.status === "Victory" ? (
-                  <PixelUiIcon name="crown" size={16} />
-                ) : (
-                  <PixelStatIcon stat="shield" size={16} />
-                )}
-                {hud.status === "Victory"
-                  ? hud.threat_tier === 0 && !hud.done
-                    ? t("Victory · Wind Crest Won!")
-                    : `${t("Victory")} · ${t(db.threat_tiers[hud.threat_tier]?.name ?? "Breeze Meadow")}`
-                  : t("Defeated · All Spirits Fainted")}
-              </span>
-            </h2>
-            {hud.status === "Victory" &&
-              hud.threat_tier + 1 === hud.meta.threat_unlocked &&
-              db.threat_tiers[hud.meta.threat_unlocked] && (
-                <p className="victory-unlock">
-                  ✦ {t("Unlocked Threat Tier")}: {t(db.threat_tiers[hud.meta.threat_unlocked].name)}
-                </p>
-              )}
-            <CrestDivider className="tight" />
-            <div className="summary-stats">
-              <div>
-                <small>{t("Survived")}</small>
-                <strong>{formatTime(hud.elapsed)}</strong>
-              </div>
-              <div>
-                <small>{t("Wave")}</small>
-                <strong>{hud.wave}</strong>
-              </div>
-              <div>
-                <small>{t("Kills")}</small>
-                <strong>{hud.kills}</strong>
-              </div>
-              <div>
-                <small>{t("Shards")}</small>
-                <strong>+{hud.earned_shards}</strong>
-              </div>
-              <div>
-                <small>{t("Eggs")}</small>
-                <strong>+{hud.collected_eggs_total}</strong>
-              </div>
-              <div>
-                <small>{t("Graze!")}</small>
-                <strong>{hud.graze_count}</strong>
-              </div>
-            </div>
-            <div className="row">
-              {hud.status === "Victory" && (
-                <button
-                  className="btn-gold"
-                  onClick={() => send("ContinueEndless")}
-                >
-                  <PixelUiIcon name="play" size={14} /> {t("Continue Endless")}
-                </button>
-              )}
-              <button
-                className="btn-gold"
-                onClick={() => openSanctuary("incubator")}
-              >
-                <PixelUiIcon name="sparkles" size={14} /> {t("Sanctuary")}
-              </button>
-              <button onClick={() => send("RestartRun")}>
-                <PixelUiIcon name="refresh" size={14} /> {t("Retry Wild")}
-              </button>
-              <button onClick={() => send("ReturnVillage")}>
-                <PixelUiIcon name="home" size={14} /> {t("Return to Village")}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
     </>
   );
 }
@@ -2697,7 +2639,7 @@ function App() {
 window.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   // Let native sliders, selects and buttons handle keyboard navigation.
-  if (panel && k !== "escape") {
+  if ((panel || (!onTitle && hud.report)) && k !== "escape") {
     const dialog = document.querySelector(".shade > section[aria-modal]");
     if (dialog && !dialog.contains(e.target as Node)) {
       e.preventDefault();
@@ -2792,9 +2734,9 @@ setInterval(() => {
       }
     } else if (cur === "b") {
       back();
-    } else if (cur === "q" && hud.map === 2 && !panel) {
+    } else if (cur === "q" && hud.status === "Fighting" && !panel) {
       send("CycleSpirit");
-    } else if (cur === "y" && hud.map === 2 && !panel) {
+    } else if (cur === "y" && hud.status === "Fighting" && !panel) {
       send("Ultimate");
     }
   }
