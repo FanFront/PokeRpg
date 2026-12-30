@@ -36,6 +36,9 @@ pub struct Record {
     #[cfg(test)]
     #[serde(skip)]
     pub disabled: bool,
+    #[cfg(test)]
+    #[serde(skip)]
+    pub immediate: bool,
 }
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Preview {
@@ -140,7 +143,41 @@ impl Effect {
         format!(" · {:?} +{} {}", self.tactic, self.amount, unit)
     }
 }
+const MAX_WAIT: f32 = 0.6;
+const OUTER: f32 = 1.0;
 impl Game {
+    // Re-entered only after the usual health, threat and weakness checks.
+    pub(super) fn wait_for_tactic(&mut self, idx: usize, dt: f32) -> bool {
+        #[cfg(test)]
+        if self.run.tactics.disabled || self.run.tactics.immediate {
+            return false;
+        }
+        let remaining = match self.run.assist_wait {
+            Some((target, left)) if target == idx => left - dt,
+            Some(_) => return false,
+            None => MAX_WAIT,
+        };
+        if remaining <= 1e-5 || self.run.tactics.cooldown > 0. {
+            return false;
+        }
+        let Some(p) = self.tactic_preview() else {
+            return false;
+        };
+        let near = match p.reason {
+            "crowd" => p.amount as usize + 1 == CROWD,
+            "shots" => self.run.bullets.iter().any(|b| {
+                let dx = b.x - self.x;
+                let dy = b.y - self.y;
+                b.enemy && dx * b.vx + dy * b.vy < 0. && dx.hypot(dy) <= CLEAR + OUTER
+            }),
+            _ => false,
+        };
+        if near {
+            self.run.assist_wait = Some((idx, remaining));
+        }
+        near
+    }
+
     pub(super) fn tactic_preview(&self) -> Option<Preview> {
         if self.map != 2 || self.run.status != RunStatus::Fighting || self.team.len() < 2 {
             return None;

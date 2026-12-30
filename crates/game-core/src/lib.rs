@@ -442,6 +442,11 @@ impl Game {
     pub fn act(&mut self, c: Command) -> Vec<String> {
         use Command::*;
         let db = data();
+        if matches!(c, Switch(_) | CycleSpirit | Ultimate | SetAutoCast(_)) {
+            if let Some((_, remaining)) = &mut self.run.assist_wait {
+                *remaining = 0.0;
+            }
+        }
         let msg = match c {
             Clock(t) => {
                 self.minutes = (t % 1440) as f32;

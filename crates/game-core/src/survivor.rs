@@ -212,6 +212,8 @@ pub struct FxEvent {
 pub struct SurvivorRun {
     #[serde(default)]
     pub tactics: assist_tactics::Record,
+    #[serde(default)]
+    pub assist_wait: Option<(usize, f32)>,
     pub status: RunStatus,
     pub elapsed: f32,
     pub wave: u32,
@@ -396,6 +398,7 @@ impl Default for SurvivorRun {
             regen_acc: 0.0,
             bench_regen_acc: [0.0; 6],
             tactics: Default::default(),
+            assist_wait: None,
             assist_charge: [0.0; 6],
             endless: false,
             auto_assist_cd: 0.0,
@@ -1273,6 +1276,7 @@ impl Game {
             if self.run.switch_cd > 0.0 {
                 return vec![];
             }
+            self.run.assist_wait = None;
             let outgoing = self.active;
             let mut field = assist_tactics::Field::default();
             let assist_ready = i < 6 && self.run.assist_charge[i] >= 100.0;
@@ -2356,7 +2360,7 @@ curve: 0.0,
         }
         self.tick_spawning(dt, &mut events);
         if self.auto_cast && self.run.status == RunStatus::Fighting {
-            self.tick_auto_cast(dt, &mut events);
+            self.tick_auto_cast(dt, dash, &mut events);
         }
         self.tick_player_weapons(dt, &stats);
         self.tick_bullets(dt, &stats);
@@ -2374,7 +2378,7 @@ curve: 0.0,
         events
     }
 
-    fn tick_auto_cast(&mut self, dt: f32, events: &mut Vec<String>) {
+    fn tick_auto_cast(&mut self, dt: f32, dash: bool, events: &mut Vec<String>) {
         self.run.auto_assist_cd = (self.run.auto_assist_cd - dt).max(0.0);
 
         // 1. Auto Resonance Burst when full and combat is active nearby
@@ -2424,11 +2428,15 @@ curve: 0.0,
                 }
             }
             if let Some((idx, _)) = best {
+                if !dash && cur_pct > 0.5 && self.wait_for_tactic(idx, dt) {
+                    return;
+                }
                 let mut ev = self.switch_spirit(idx);
                 events.append(&mut ev);
                 self.run.auto_assist_cd = if cur_pct < 0.35 { 1.4 } else { 2.2 };
             }
         }
+        self.run.assist_wait = None;
     }
 
     fn tick_spawning(&mut self, dt: f32, events: &mut Vec<String>) {
@@ -5874,6 +5882,7 @@ curve: 0.0,
         if m.hp == 0 {
             self.run.dmg_acc = 0.0;
             if let Some(next_idx) = self.team.iter().take(6).position(|s| s.hp > 0) {
+                self.run.assist_wait = None;
                 self.active = next_idx;
                 self.run.invuln = 1.2;
                 let elem = data().species[self.team[next_idx].id].kind;

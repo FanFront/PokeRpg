@@ -159,3 +159,71 @@ fn ineligible() {
     assert_eq!(g.active, 1);
     assert_eq!(g.run.tactics, Record::default());
 }
+#[test]
+#[test]
+fn auto_wait_once_and_cancel() {
+    let mut g = field(&[0, 1]);
+    for _ in 0..4 {
+        spawn(&mut g, 2., false)
+    }
+    let tick = |g: &mut Game| g.tick_auto_cast(0.05, false, &mut vec![]);
+    tick(&mut g);
+    assert_eq!(g.active, 0);
+    assert!(g.run.assist_wait.is_some());
+    let mut replay = Game::load(&g.save()).unwrap();
+    for _ in 0..11 {
+        tick(&mut replay);
+        assert_eq!(replay.active, 0);
+    }
+    tick(&mut replay);
+    assert_eq!(replay.active, 1);
+    assert_eq!(replay.run.tactics.cooldown, 0.);
+    for mode in 0..6 {
+        let mut h = g.clone();
+        match mode {
+            0 => spawn(&mut h, 1., false),
+            1 => h.team[0].hp = h.team[0].max / 2,
+            2 => {
+                h.act(Command::Switch(1));
+            }
+            3 => {
+                h.run.resonance = 100.;
+                h.act(Command::Ultimate);
+                assert!(h.run.resonance < 100.);
+            }
+            4 => h.tick_auto_cast(0.05, true, &mut vec![]),
+            _ => {
+                h.team[1].hp = 0;
+                tick(&mut h);
+                assert!(h.run.assist_wait.is_none());
+                assert_eq!(h.active, 0);
+                continue;
+            }
+        }
+        tick(&mut h);
+        assert_eq!(h.active, 1);
+        assert_eq!(h.run.tactics.counts[0], (mode == 0) as u32);
+    }
+}
+#[test]
+fn approaching_shots_only() {
+    for (distance, vx, wait) in [
+        (4.1, -1., false),
+        (4.5, 1., false),
+        (5.3, -1., false),
+        (4.5, -1., true),
+    ] {
+        let mut g = field(&[1, 0]);
+        spawn(&mut g, 2., false);
+        shot(&mut g, true);
+        g.run.bullets[0].x += distance;
+        g.run.bullets[0].vx = vx;
+        g.tick_auto_cast(0.05, false, &mut vec![]);
+        assert_eq!(g.active == 0, wait);
+        if wait {
+            g.run.bullets[0].x = g.x + 4.;
+            g.tick_auto_cast(0.05, false, &mut vec![]);
+            assert_eq!(g.run.tactics.gains[1], 2.);
+        }
+    }
+}
