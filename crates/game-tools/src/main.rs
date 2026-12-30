@@ -9,6 +9,14 @@ fn main() {
     assert_eq!(db.passive_skills.len(), 12);
     assert_eq!(db.meta_upgrades.len(), META_UPGRADES);
     assert_eq!(db.threat_tiers.len(), 3);
+    for (id, rule) in db.threat_tiers.iter().enumerate() {
+        assert_eq!(rule.id as usize, id);
+        assert!((0.0..38.0).contains(&rule.elite_advance));
+        assert!((0.0..35.0).contains(&rule.event_advance));
+        assert!(rule.phenomenon_weight <= u32::MAX - 3);
+        assert!((0.0..=1.0).contains(&rule.double_chance));
+        assert!(rule.relic_bonus >= 0.0 && rule.starfall_interval >= 0.0);
+    }
     assert_eq!(db.relic_sets.len(), 6);
     assert_eq!(db.relics.len(), 34);
     assert_eq!(db.synergies.len(), 6);
@@ -73,12 +81,17 @@ fn main() {
     );
 
     if std::env::args().nth(1).as_deref() == Some("hordes") {
+        let tier: u8 = std::env::args().nth(2).map_or(0, |s| s.parse().expect("expected a threat tier"));
+        assert!((tier as usize) < db.threat_tiers.len());
+        println!("Threat {tier} · {}", db.threat_tiers[tier as usize].name);
         for seed in 0..9 {
             let mut g = Game {
                 seed,
                 ..Default::default()
             };
             g.act(Command::Choose(seed as usize % 3));
+            g.meta.threat_unlocked = tier;
+            g.meta.selected_threat = tier;
             g.enter_wild();
             let mut peak = 0;
             let mut nearby = 0;

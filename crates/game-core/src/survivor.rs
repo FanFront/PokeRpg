@@ -15,6 +15,7 @@ mod moves;
 mod preview;
 pub use moves::MoveSource;
 mod horde;
+mod director;
 use roster::*;
 use std::f32::consts::TAU;
 
@@ -82,6 +83,12 @@ pub struct Enemy {
     pub boss: bool,
     pub enraged: bool,
     pub affix: u8,
+    #[serde(default)]
+    pub second_affix: u8,
+    #[serde(default)]
+    pub affix_cd: f32,
+    #[serde(default)]
+    pub ward_t: f32,
     pub state: EnemyState,
     pub state_t: f32,
     pub attack_cd: f32,
@@ -236,6 +243,10 @@ pub struct SurvivorRun {
     pub moving: bool,
     pub spawn_cd: f32,
     pub elite_cd: f32,
+    #[serde(default)]
+    pub boss_lineup: Option<[usize; 3]>,
+    #[serde(default)]
+    pub starfall_cd: f32,
     pub next_boss_time: f32,
     pub boss_kills: u32,
     pub mini_boss_spawned: bool,
@@ -368,6 +379,8 @@ impl Default for SurvivorRun {
             moving: false,
             spawn_cd: 0.6,
             elite_cd: 38.0,
+            boss_lineup: None,
+            starfall_cd: 0.0,
             next_boss_time: REGION_TIME,
             boss_kills: 0,
             mini_boss_spawned: false,
@@ -751,6 +764,7 @@ impl Game {
         self.run.relic_tier = tier;
         let luck = self.meta.upgrades[8] as f32 * 0.15;
         let wave_bonus = (self.run.wave.saturating_sub(1) as f32 * 0.04).min(0.28);
+        let quality = 1.0 + director::rules(self.run.threat_tier).relic_bonus;
         let rare_w = (if tier >= 1 { 42.0 } else { 26.0 }) * (1.0 + luck + wave_bonus);
         let leg_w = (if tier >= 1 { 18.0 } else { 8.0 }) * (1.0 + luck * 1.4 + wave_bonus);
         let common_w = if tier >= 1 { 8.0 } else { 52.0 };
@@ -769,8 +783,8 @@ impl Game {
             for &rid in items.iter() {
                 let r = db.relics[rid].rarity.as_str();
                 let w = match r {
-                    "legendary" => leg_w,
-                    "rare" => rare_w,
+                    "legendary" => leg_w * quality * quality,
+                    "rare" => rare_w * quality,
                     "cursed" => {
                         if high_only || !allow_cursed { 0.0 } else { cursed_w }
                     }
@@ -863,6 +877,7 @@ impl Game {
             e.shield = e.shield.saturating_sub(amount);
             if e.shield == 0 {
                 e.break_t = 4.0;
+                e.ward_t = 0.0;
                 e.state = EnemyState::Chase;
                 e.state_t = 0.0;
                 e.burst_left = 0;
@@ -928,6 +943,7 @@ impl Game {
     }
 
     pub fn spawn_treasure_wisp(&mut self) {
+        if self.run.enemies.len() >= horde::ENTITY_LIMIT { return; }
         let Some((wx,wy)) = self.open_point(0.0,7.5,TAU) else { return; };
         let hp = 120.0 + self.run.elapsed * 0.8 + self.run.wave as f32 * 22.0;
         self.serial += 1;
@@ -945,6 +961,9 @@ impl Game {
             boss: false,
             enraged: false,
             affix: 0,
+            second_affix: 0,
+            affix_cd: 0.0,
+            ward_t: 0.0,
             state: EnemyState::Chase,
             state_t: 18.0, // Flee countdown
             attack_cd: 99.0,
@@ -1245,6 +1264,9 @@ impl Game {
             assist_charge: [50.0; 6],
             relics: start_relics,
             threat_tier: tier,
+            boss_lineup: Some(director::lineup(self.seed, tier, self.meta.runs_completed)),
+            elite_cd: 38.0 - director::rules(tier).elite_advance,
+            event_cd: 35.0 - director::rules(tier).event_advance,
             ..Default::default()
         };
         self.spawn_pack(20, TAU, 6.3);
@@ -1816,10 +1838,10 @@ curve: 0.0,
         } else {
             base_hp * scaling.hp_scale
         };
-        let affix = if elite && !boss {
-            1 + (roll(&mut self.seed, 2) as u8)
+        let (affix, second_affix) = if elite && !boss {
+            self.roll_affixes()
         } else {
-            0
+            (0, 0)
         };
         let shield_max: u8 = if boss {
             (12 + self.run.threat_tier * 2
@@ -1849,14 +1871,16 @@ curve: 0.0,
             0
         };
         let mut weak_mask: u8 = 0;
-        if shield_max > 0 {
+        if boss || mini_boss {
+            weak_mask = director::boss_weakness(creature_kind(species));
+        } else if shield_max > 0 {
             let def_kind = creature_kind(species);
             for atk_k in 0..8usize {
                 if type_mult(atk_k, def_kind) > 1.0 {
                     weak_mask |= 1u8 << atk_k;
                 }
             }
-            let target_cnt = if boss || mini_boss { 3 } else { 2 };
+            let target_cnt = 2;
             let mut cur_cnt = weak_mask.count_ones();
             let mut guard = 0;
             while cur_cnt < target_cnt && guard < 24 {
@@ -1883,6 +1907,9 @@ curve: 0.0,
             boss,
             enraged: false,
             affix,
+            second_affix,
+            affix_cd: 2.5,
+            ward_t: 0.0,
             state: EnemyState::Chase,
             state_t: 0.0,
             attack_cd: if boss {
@@ -2339,6 +2366,8 @@ curve: 0.0,
             self.fire_trail(14.0 * stats.dmg_mult, self.team[self.active].evo);
         }
         self.tick_spawning(dt, &mut events);
+        let lead = stats.move_speed * 0.4;
+        self.tick_affixes(dt, (self.x + in_x * lead, self.y + in_y * lead));
         if self.auto_cast && self.run.status == RunStatus::Fighting {
             self.tick_auto_cast(dt, &mut events);
         }
@@ -2413,140 +2442,6 @@ curve: 0.0,
                 self.run.auto_assist_cd = if cur_pct < 0.35 { 1.4 } else { 2.2 };
             }
         }
-    }
-
-    fn tick_spawning(&mut self, dt: f32, events: &mut Vec<String>) {
-        let wave = self.run.wave;
-        let cap = self.reinforce(dt);
-        let over_w = wave.saturating_sub(13) as f32;
-        let eb = if self.run.endless {
-            self.run.boss_kills as f32
-        } else {
-            0.0
-        };
-        let elite_cap = cap + if self.run.endless { 12 } else { 6 };
-        self.run.elite_cd -= dt;
-        if self.run.elite_cd <= 0.0 && self.run.enemies.len() < elite_cap {
-            self.run.elite_cd =
-                (40.0 - self.run.threat_tier as f32 * 4.0 - over_w * 1.5 - eb * 2.5).max(12.0);
-            let sp = self.pick_wave_species(wave.max(3));
-            if let Some((sx, sy)) = self.find_spawn_pos() {
-                self.spawn_enemy_at(sp, sx, sy, true, false, false);
-            }
-        }
-        // Dynamic Wild Events every 48..58s
-        self.run.event_cd -= dt;
-        if self.run.event_cd <= 0.0 {
-            self.run.event_cd = 48.0 + randf(&mut self.seed) * 10.0;
-            let ev_roll = roll(&mut self.seed, 3);
-            if ev_roll == 0 && !self.run.shrine_active {
-                let (sx,sy) = self.open_point(0.0, 11.5, TAU).unwrap_or((self.x,self.y));
-                self.run.shrine_active = true;
-                self.run.shrine_x = sx;
-                self.run.shrine_y = sy;
-                self.run.shrine_prog = 0.0;
-                self.run.shrine_elem = roll(&mut self.seed, 8) as usize;
-                self.run.fx.push(FxEvent {
-                    kind: 4,
-                    element: self.run.shrine_elem,
-                    x: sx,
-                    y: sy,
-                    radius: 2.8,
-                    ..Default::default()
-                });
-                events.push("Elemental Shrine!".into());
-            } else if ev_roll == 1 && !self.run.enemies.iter().any(|e| e.treasure) {
-                self.spawn_treasure_wisp();
-                events.push("Treasure Wisp!".into());
-            } else {
-                let ph = 1 + (roll(&mut self.seed, 3) as u8);
-                self.run.phenomenon = ph;
-                self.run.phenomenon_t = 25.0;
-                let label = match ph {
-                    1 => "Starfall Storm!",
-                    2 => "Blood Moon!",
-                    _ => "Tailwind Surge!",
-                };
-                events.push(label.into());
-            }
-        }
-        // 8-minute Multi-Boss pacing: Mini-Boss I @ 150s, Mini-Boss II @ 330s, Boss @ 480s
-        if self.run.mini_boss_count == 0 && self.run.elapsed >= MINI_TIMES[0] {
-            self.run.mini_boss_count = 1;
-            self.run.mini_boss_spawned = true;
-            let sp = 6; // Frostel
-            let (sx, sy) = self
-                .find_spawn_pos()
-                .unwrap_or(((self.x + 7.5).clamp(2.5, data().maps[2].width() as f32 - 2.5), self.y));
-            self.spawn_enemy_at(sp, sx, sy, true, true, false);
-            self.run.fx.push(FxEvent {
-                kind: 13,
-                element: data().species[sp].kind,
-                x: sx,
-                y: sy,
-                radius: 3.5,
-                ..Default::default()
-            });
-            events.push(format!("Boss {} appeared!", data().species[sp].name));
-        } else if self.run.mini_boss_count == 1 && self.run.elapsed >= MINI_TIMES[1] {
-            self.run.mini_boss_count = 2;
-            let sp = 4; // Craglet
-            let (sx, sy) = self
-                .find_spawn_pos()
-                .unwrap_or(((self.x + 7.5).clamp(2.5, data().maps[2].width() as f32 - 2.5), self.y));
-            self.spawn_enemy_at(sp, sx, sy, true, true, false);
-            self.run.fx.push(FxEvent {
-                kind: 13,
-                element: data().species[sp].kind,
-                x: sx,
-                y: sy,
-                radius: 3.8,
-                ..Default::default()
-            });
-            events.push(format!("Boss {} appeared!", data().species[sp].name));
-        }
-        let boss_alive = self.run.enemies.iter().any(|e| e.boss);
-        if !boss_alive && self.run.elapsed >= self.run.next_boss_time {
-            let sp = if self.run.boss_kills == 0 {
-                5
-            } else {
-                (5 + self.run.boss_kills as usize) % 8
-            };
-            let (sx, sy) = self
-                .find_spawn_pos()
-                .unwrap_or(((self.x + 8.0).clamp(2.5, data().maps[2].width() as f32 - 2.5), self.y));
-            self.spawn_enemy_at(sp, sx, sy, true, false, true);
-            self.run.fx.push(FxEvent {
-                kind: 13,
-                element: data().species[sp].kind,
-                x: sx,
-                y: sy,
-                radius: 4.5,
-                ..Default::default()
-            });
-            events.push(format!("Boss {} appeared!", data().species[sp].name));
-        }
-    }
-
-    fn pick_wave_species(&mut self, wave: u32) -> usize {
-        let tier = self.run.threat_tier;
-        if roll(&mut self.seed, 5) < 2 {
-            8 + roll(&mut self.seed, wave.clamp(1, 4) * 2) as usize
-        } else if tier >= 2 {
-            roll(&mut self.seed, 8) as usize
-        } else if wave <= 1 && tier == 0 {
-            [4, 3, 2][roll(&mut self.seed, 3) as usize]
-        } else if wave == 2 && tier == 0 {
-            [4, 3, 2, 1, 0][roll(&mut self.seed, 5) as usize]
-        } else if wave == 3 && tier == 0 {
-            [4, 3, 2, 1, 0, 5, 6][roll(&mut self.seed, 7) as usize]
-        } else {
-            roll(&mut self.seed, 8) as usize
-        }
-    }
-
-    fn find_spawn_pos(&mut self) -> Option<(f32, f32)> {
-        self.open_point(0.0, 9.5, TAU)
     }
 
     fn nearest_enemy(&self, max_dist: f32) -> Option<(usize, f32, f32)> {
@@ -3832,6 +3727,28 @@ curve: 0.0,
         self.run.bullets.push(b);
     }
 
+    fn perfect_dash(&mut self, stats: &Stats) {
+        // Perfect Dash!
+        self.run.haste_t = 2.5;
+        self.run.resonance = (self.run.resonance + 15.0 * stats.res_mult).min(100.0);
+        self.run.perfect_dash_cd = 1.0;
+        self.run.graze_count += 1;
+        if self.relic_count(1) > 0 {
+            for s in &mut self.run.active_skills { s.cd *= 0.70; }
+        }
+        if self.relic_tag_counts()[3] >= 2 {
+            self.run.tempo_crit_t = 3.0;
+        }
+        self.run.fx.push(FxEvent {
+            kind: 10,
+            element: 5,
+            x: self.x,
+            y: self.y,
+            value: 7.0,
+            ..Default::default()
+        });
+    }
+
     fn tick_bullets(&mut self, dt: f32, stats: &Stats) {
         let map = &data().maps[self.map];
         let w = map.width() as f32;
@@ -3970,25 +3887,7 @@ curve: 0.0,
                 let hit_r = b.radius + PLAYER_RADIUS * 0.82;
                 if d <= hit_r {
                     if self.run.dash_t > 0.0 && self.run.perfect_dash_cd <= 0.0 {
-                        // Perfect Dash!
-                        self.run.haste_t = 2.5;
-                        self.run.resonance = (self.run.resonance + 15.0 * stats.res_mult).min(100.0);
-                        self.run.perfect_dash_cd = 1.0;
-                        self.run.graze_count += 1;
-                        if self.relic_count(1) > 0 {
-                            for s in &mut self.run.active_skills { s.cd *= 0.70; }
-                        }
-                        if self.relic_tag_counts()[3] >= 2 {
-                            self.run.tempo_crit_t = 3.0;
-                        }
-                        self.run.fx.push(FxEvent {
-                            kind: 10,
-                            element: 5,
-                            x: self.x,
-                            y: self.y,
-                            value: 7.0,
-                            ..Default::default()
-                        });
+                        self.perfect_dash(stats);
                         continue;
                     }
                     hit_player = hit_player.max(b.damage);
@@ -4647,7 +4546,9 @@ curve: 0.0,
             }
         }
         self.run.hazards = keep;
-        if slam_hit > 0.0 {
+        if slam_hit > 0.0 && self.run.dash_t > 0.0 && self.run.perfect_dash_cd <= 0.0 {
+            self.perfect_dash(stats);
+        } else if slam_hit > 0.0 {
             self.damage_player(slam_hit);
         }
     }
@@ -4746,7 +4647,7 @@ curve: 0.0,
 
             let rallied = e.species != DRUM && drums.iter().any(|&(x,y)| (e.x-x).hypot(e.y-y) < 4.5);
             let slow_mult = (if rallied { 1.35 } else { 1.0 }) * (if e.slow_t > 0.0 { 0.6 } else { 1.0 })
-                * (if e.affix == 1 { 1.25 } else { 1.0 })
+                * (if e.has_affix(director::SWIFT) { 1.25 } else { 1.0 })
                 * scaling.spd_mult;
             let dx = px - e.x;
             let dy = py - e.y;
@@ -4875,7 +4776,7 @@ curve: 0.0,
                             e.burst_cd -= dt;
                             if e.burst_cd <= 0.0 {
                                 e.burst_cd = if e.enraged { 0.19 } else { 0.24 };
-                                e.spiral_angle += 0.34;
+                                e.spiral_angle += director::spiral_step(elem);
                                 let arms = if e.enraged { 5 } else { 3 };
                                 for s in 0..arms {
                                     let a = e.spiral_angle + (s as f32 * TAU) / arms as f32;
@@ -4922,7 +4823,7 @@ curve: 0.0,
                             e.burst_cd -= dt;
                             if e.burst_cd <= 0.0 && e.burst_left > 0 {
                                 e.burst_cd = 0.42;
-                                let cnt = if e.enraged { 14 } else { 10 };
+                                let cnt = if e.enraged { 14 } else { 10 } + if matches!(elem, 3 | 7) { 2 } else { 0 };
                                 let offset = if e.burst_left == 1 { TAU / (cnt as f32 * 2.0) } else { 0.0 };
                                 e.burst_left -= 1;
                                 for s in 0..cnt {
@@ -5057,7 +4958,7 @@ curve: 0.0,
                                 }
                                 0 if dist < 4.5 => {
                                     e.state = EnemyState::Windup;
-                                    e.state_t = 0.45;
+                                    e.state_t = if e.has_affix(director::SWIFT) { 0.32 } else { 0.45 };
                                     e.aim_x = dx / dist;
                                     e.aim_y = dy / dist;
                                     e.attack_cd = 2.8;
@@ -5072,7 +4973,7 @@ curve: 0.0,
                                         radius: 0.5,
                                         damage: base_dmg,
                                         age: 0.0,
-                                        duration: 0.45,
+                                        duration: e.state_t,
                                         tick_cd: 0.0,
                                         triggered: false,
                                         clear_bullets: false,
@@ -5492,7 +5393,13 @@ curve: 0.0,
         let has_rel25 = self.relic_count(25) > 0;
         let has_rel30 = self.relic_count(30) > 0;
 
-        let break_mult = if is_broken { 1.75 * stats.break_dmg_mult } else { 1.0 };
+        let break_mult = if is_broken {
+            victim.break_damage() * stats.break_dmg_mult
+        } else if victim.ward_t > 0.0 {
+            0.55
+        } else {
+            1.0
+        };
         let hunter_mult = if is_boss_or_elite {
             (if has_rel13 { 1.35 } else { 1.0 })
                 * (if has_rel30 { 1.65 } else { 1.0 })
@@ -5927,6 +5834,9 @@ curve: 0.0,
                 alive.push(e);
                 continue;
             }
+            if e.has_affix(director::VOLATILE) {
+                self.volatile_blast(&e);
+            }
             if e.treasure && e.state_t <= 0.0 {
                 continue;
             }
@@ -6005,11 +5915,7 @@ curve: 0.0,
             } else if e.mini_boss {
                 0.85
             } else if e.elite {
-                if !unlocked {
-                    0.45
-                } else {
-                    0.14
-                }
+                (if !unlocked { 0.45 } else { 0.14 }) * tier_egg
             } else {
                 (if !unlocked { 0.0012 } else { 0.0004 }) * tier_egg * stats.egg_bonus
             };

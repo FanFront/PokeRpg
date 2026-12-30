@@ -93,7 +93,7 @@ impl Game {
     pub(super) fn reinforce(&mut self, dt: f32) -> usize {
         let wave = self.run.wave as usize;
         let tier = self.run.threat_tier as usize;
-        let surge = self.run.elapsed % 40. >= 30.;
+        let surge = self.in_surge();
         let blood = self.run.phenomenon == 2 && self.run.phenomenon_t > 0.;
         let endless_bonus = if self.run.endless {
             (self.run.boss_kills as usize).min(6)
