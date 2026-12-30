@@ -6,7 +6,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { effects, type DamagePopup } from "./effects";
+import { effects, createCameraFeel, type DamagePopup } from "./effects";
 import { actor, texture, tileImage, spirit, egg, pickup, noise } from "./art";
 import {
   buildMapDataTexture,
@@ -1106,8 +1106,10 @@ export function world(
   }
 
   let last = 0;
+  let softFrame = 0;
   let flash = 0;
-  let trauma = 0;
+  const feel = createCameraFeel();
+  let visualClock = 0;
   let frames = 0;
   let start = 0;
   let stats = "";
@@ -1122,10 +1124,6 @@ export function world(
   let dustCd = 0;
   let statusCd = 0;
 
-  function addTrauma(amount: number) {
-    trauma = Math.max(trauma, Math.min(0.8, amount));
-  }
-
   function tick(t: number) {
     requestAnimationFrame(tick);
     // The guide renders its own scene. Exclude its clock from gameplay and FPS.
@@ -1135,7 +1133,7 @@ export function world(
       frames = 0;
       return;
     }
-    if (lost || document.hidden || (software && t - last < 55)) return;
+    if (lost || document.hidden || (software && (softFrame++ % 3 !== 0 || t - last < 55))) return;
     const dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016;
     last = t;
 
@@ -1161,13 +1159,9 @@ export function world(
     const activeShiny = (p[24] || 0) > 0.5;
     const wild = map === 2;
 
-    if (hitFlash > 0.5) {
-      flash = Math.max(flash, hitFlash);
-      addTrauma(0.35);
-    }
-
     if (map !== current) {
       moves.reset();
+      feel.reset();
       build(map);
       camX = px;
       camZ = pz;
@@ -1175,13 +1169,24 @@ export function world(
       compZ = pz;
     }
 
+    const feelFrame = feel.step(bufs.paused ? 0 : dt, prefs.shake, t);
+    // Keep title/pause scenery animated; freeze only active-combat presentation during hitstop.
+    const vdt = bufs.paused ? dt : feelFrame.visualDt;
+    visualClock += vdt * 1000;
+    const vt = visualClock;
+
+    if (hitFlash > 0.5) {
+      flash = Math.max(flash, hitFlash);
+      feel.addShake(0.38);
+    }
+
     foliageShared.uPlayerPos.value.set(px, 0, pz);
 
     if (face === 1) lastFlip = true;
     else if (face === 2) lastFlip = false;
 
-    const walkStep = moving ? (Math.floor(t / 100) % 2) + 1 : 0;
-    const bob = moving ? Math.abs(Math.sin(t * 0.013)) * 0.09 : Math.sin(t * 0.004) * 0.03;
+    const walkStep = moving ? (Math.floor(vt / 100) % 2) + 1 : 0;
+    const bob = moving ? Math.abs(Math.sin(vt * 0.013)) * 0.09 : Math.sin(vt * 0.004) * 0.03;
 
     if (wild && activeSpecies >= 0) {
       hero.visible = false;
@@ -1199,9 +1204,9 @@ export function world(
         sMat.map = texMat.map;
         sMat.needsUpdate = true;
       }
-      const blinking = invuln > 0 && Math.floor(t / 75) % 2 === 0;
+      const blinking = invuln > 0 && Math.floor(vt / 75) % 2 === 0;
       const baseSc = 1.38 + activeEvo * 0.14;
-      const walkSquash = moving ? Math.sin(t * 0.026) * 0.075 : Math.sin(t * 0.006) * 0.032;
+      const walkSquash = moving ? Math.sin(vt * 0.026) * 0.075 : Math.sin(vt * 0.006) * 0.032;
       const dashStretch = dashT > 0.01 ? 0.24 : 0;
       const castPop = castPulse * 0.14;
       const sx = baseSc * (1 + walkSquash + dashStretch + castPop * 0.7);
@@ -1209,9 +1214,9 @@ export function world(
       activeSprite.visible = true;
       activeSprite.scale.set(sx, sy, 1);
       activeSprite.rotation.z =
-        dashT > 0.01 ? -dashDx * 0.26 : moving ? (lastFlip ? 0.07 : -0.07) * Math.abs(Math.sin(t * 0.013)) : 0;
+        dashT > 0.01 ? -dashDx * 0.26 : moving ? (lastFlip ? 0.07 : -0.07) * Math.abs(Math.sin(vt * 0.013)) : 0;
       sMat.opacity = blinking ? 0.55 : 1.0;
-      const shinyGlow = activeShiny ? 0.2 + 0.15 * Math.sin(t * 0.008) : 0;
+      const shinyGlow = activeShiny ? 0.2 + 0.15 * Math.sin(vt * 0.008) : 0;
       sMat.color.set(0xffffff);
       sMat.emissive
         .set(
@@ -1233,7 +1238,7 @@ export function world(
       heroShadow.scale.setScalar(1.05 + activeEvo * 0.1);
 
       // Dash afterimages & wind streaks
-      afterCd = Math.max(0, afterCd - dt);
+      afterCd = Math.max(0, afterCd - vdt);
       if (dashT > 0.02 && afterCd <= 0) {
         afterCd = 0.04;
         const ghost = afterimages[afterIdx++ % afterimages.length];
@@ -1250,7 +1255,7 @@ export function world(
       }
 
       // Footstep dust puffs when running
-      dustCd = Math.max(0, dustCd - dt);
+      dustCd = Math.max(0, dustCd - vdt);
       if (moving && dashT <= 0.01 && dustCd <= 0) {
         dustCd = 0.17;
         fxDirector.emitAmbient(px, pz + 0.12, 0);
@@ -1259,14 +1264,14 @@ export function world(
       activeRing.position.set(px, 0.035, pz);
       if (resonance >= 1.0) {
         activeRingMat.color.set(0xfff07a).multiplyScalar(1.4);
-        activeRing.scale.setScalar(1.25 + Math.sin(t * 0.012) * 0.16);
+        activeRing.scale.setScalar(1.25 + Math.sin(vt * 0.012) * 0.16);
       } else {
         activeRingMat.color.set(0xffda86);
         activeRing.scale.setScalar(1.0 + activeEvo * 0.1);
       }
       if (shieldRing.visible) {
         shieldRing.position.set(px, 0.045, pz);
-        shieldRing.scale.setScalar(1.05 + Math.sin(t * 0.009) * 0.06);
+        shieldRing.scale.setScalar(1.05 + Math.sin(vt * 0.009) * 0.06);
       }
       pickupRing.position.set(px, 0.025, pz);
       pickupRing.scale.setScalar(Math.max(1.0, pickupRadius));
@@ -1291,12 +1296,12 @@ export function world(
         const dz = pz - compZ;
         const d = Math.hypot(dx, dz);
         if (d > 0.95) {
-          compX += (dx / d) * (d - 0.95) * (1 - Math.exp(-8 * dt));
-          compZ += (dz / d) * (d - 0.95) * (1 - Math.exp(-8 * dt));
+          compX += (dx / d) * (d - 0.95) * (1 - Math.exp(-8 * vdt));
+          compZ += (dz / d) * (d - 0.95) * (1 - Math.exp(-8 * vdt));
         }
         companion.material = spiritMat(activeSpecies, dx < -0.05, activeEvo, activeShiny);
         companion.scale.setScalar(1.05 + activeEvo * 0.12);
-        companion.position.set(compX, 0.56 + Math.sin(t * 0.005) * 0.04, compZ);
+        companion.position.set(compX, 0.56 + Math.sin(vt * 0.005) * 0.04, compZ);
         companionShadow.position.set(compX, 0.03, compZ + 0.08);
       } else {
         companion.visible = false;
@@ -1307,7 +1312,7 @@ export function world(
     // Decay dash afterimages
     for (const ghost of afterimages) {
       if (ghost.life > 0) {
-        ghost.life = Math.max(0, ghost.life - dt);
+        ghost.life = Math.max(0, ghost.life - vdt);
         if (ghost.life <= 0) {
           ghost.mesh.visible = false;
         } else {
@@ -1317,7 +1322,7 @@ export function world(
     }
 
     // Update Enemies pool (stride 15)
-    statusCd -= dt;
+    statusCd -= vdt;
     const emitStatus = statusCd <= 0;
     if (emitStatus) statusCd = 0.14;
 
@@ -1339,7 +1344,7 @@ export function world(
     for (let j = 0; j < bufs.hazards.length && familiarCount < familiars.length; j += 7) {
       if (bufs.hazards[j] !== 10) continue;
       const pet = familiars[familiarCount++];
-      pet.position.set(bufs.hazards[j+2], 0.45 + 0.06 * Math.sin(t * 0.009 + j), bufs.hazards[j+3]);
+      pet.position.set(bufs.hazards[j+2], 0.45 + 0.06 * Math.sin(vt * 0.009 + j), bufs.hazards[j+3]);
       pet.visible = true;
     }
     for (; familiarCount < familiars.length; familiarCount++) familiars[familiarCount].visible = false;
@@ -1380,8 +1385,8 @@ export function world(
       }
       const windup = state === 1 && !frozen && !broken;
       const charging = state === 2 && !frozen && !broken;
-      const jitter = windup ? Math.sin(t * 0.06) * 0.08 : broken ? Math.sin(t * 0.03 + i) * 0.05 : 0;
-      const hop = frozen || broken ? 0 : Math.abs(Math.sin(t * (treasure ? 0.015 : 0.009) + i));
+      const jitter = windup ? Math.sin(vt * 0.06) * 0.08 : broken ? Math.sin(vt * 0.03 + i) * 0.05 : 0;
+      const hop = frozen || broken ? 0 : Math.abs(Math.sin(vt * (treasure ? 0.015 : 0.009) + i));
       const squashX = frozen
         ? 1.0
         : broken
@@ -1390,7 +1395,7 @@ export function world(
             ? 1.18
             : charging
               ? 1.24
-              : 1 + Math.sin(t * 0.018 + i) * 0.06 + (eFlash > 0.1 ? 0.14 : 0);
+              : 1 + Math.sin(vt * 0.018 + i) * 0.06 + (eFlash > 0.1 ? 0.14 : 0);
       const squashY = frozen
         ? 1.0
         : broken
@@ -1399,7 +1404,7 @@ export function world(
             ? 0.84
             : charging
               ? 0.82
-              : 1 - Math.sin(t * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
+              : 1 - Math.sin(vt * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
 
       const buried = sp === 16 && windup;
       if (sp === 20 && windup) {
@@ -1407,14 +1412,14 @@ export function world(
           if (echoCount >= echoes.length) break;
           const echo = echoes[echoCount++];
           echo.visible = true;
-          echo.position.set(ex + side * 1.25, 0.72, ez + Math.sin(t * 0.01) * 0.5);
+          echo.position.set(ex + side * 1.25, 0.72, ez + Math.sin(vt * 0.01) * 0.5);
           echo.scale.set(side * sc, sc, 1);
         }
       }
       slot.sprite.visible = !buried;
       slot.sprite.scale.set(sc * squashX, sc * squashY, 1);
       slot.sprite.rotation.z = broken
-        ? Math.sin(t * 0.02 + i) * 0.14
+        ? Math.sin(vt * 0.02 + i) * 0.14
         : charging
           ? eFace < 0
             ? 0.16
@@ -1428,13 +1433,13 @@ export function world(
       if (eFlash > 0.05) {
         slot.spriteMat.emissive.set(0xffffff).multiplyScalar(eFlash * 2.2);
       } else if (broken) {
-        slot.spriteMat.emissive.set(0xffdf6b).multiplyScalar(0.65 + Math.sin(t * 0.02) * 0.25);
+        slot.spriteMat.emissive.set(0xffdf6b).multiplyScalar(0.65 + Math.sin(vt * 0.02) * 0.25);
       } else if (treasure) {
-        slot.spriteMat.emissive.set(0xffe066).multiplyScalar(0.8 + Math.sin(t * 0.016) * 0.35);
+        slot.spriteMat.emissive.set(0xffe066).multiplyScalar(0.8 + Math.sin(vt * 0.016) * 0.35);
       } else if (frozen) {
         slot.spriteMat.emissive.set(0x52dcff).multiplyScalar(0.95);
       } else if (enraged) {
-        slot.spriteMat.emissive.set(0xff2e63).multiplyScalar(0.55 + Math.sin(t * 0.015) * 0.25);
+        slot.spriteMat.emissive.set(0xff2e63).multiplyScalar(0.55 + Math.sin(vt * 0.015) * 0.25);
       } else if (windup) {
         slot.spriteMat.emissive.set(0xff6b35).multiplyScalar(0.85);
       } else if (boss) {
@@ -1461,7 +1466,7 @@ export function world(
       slot.ring.position.set(ex, 0.032, ez);
       slot.ring.scale.setScalar(
         treasure
-          ? sc * (1.05 + Math.sin(t * 0.012) * 0.14)
+          ? sc * (1.05 + Math.sin(vt * 0.012) * 0.14)
           : boss || elite || windup || frozen || broken
             ? sc * 0.95
             : sc * 0.72,
@@ -1497,7 +1502,7 @@ export function world(
       }
       if (windup && sp === 18) {
         slot.ringMat.color.set(0x94ff74);
-        slot.ring.scale.setScalar(2 + 8 * ((t % 620) / 620));
+        slot.ring.scale.setScalar(2 + 8 * ((vt % 620) / 620));
         slot.ringMat.opacity = 0.25;
       }
       const showHp = !swarm && !buried && (sp === 20 || hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
@@ -1620,21 +1625,26 @@ export function world(
     }
 
     // Update bullets, hazards, particles & emit damage popups
-    const power = moves.update(bufs.moves, bufs.paused ? 0 : dt);
+    const power = moves.update(bufs.moves, bufs.paused ? 0 : vdt);
     bloom.enabled = prefs.bloom > 0.005;
     bloom.strength = prefs.bloom * 0.46;
     fxDirector.sync(
       bufs.bullets,
       bufs.hazards,
       bufs.fx,
-      dt,
+      vdt,
       (popup) => {
         if(!prefs.numbers && !popup.reaction)return;
         const [sx, sy] = project(popup.x, popup.y, popup.playerHit ? 1.35 : 1.15);
         onPopup(sx, sy, popup);
       },
-      addTrauma, true,
+      (amt) => feel.addShake(amt),
+      true,
+      true,
     );
+    if (!bufs.paused && bufs.fx.length > 0) {
+      feel.checkHitstop(bufs.fx);
+    }
 
     // Sync physical elemental shrine monolith with active shrine hazard (kind === 9)
     let hasShrine = false;
@@ -1649,8 +1659,8 @@ export function world(
         shrineGroup.visible = true;
         shrineGroup.position.set(sx, 0, sz);
         shrineHaloMat.color.set(palette[elemIdx] || "#6eeeff");
-        shrineHaloMat.opacity = 0.45 + prog * 0.4 + 0.14 * Math.sin(t * 0.008);
-        const hs = 2.0 + prog * 0.9 + Math.sin(t * 0.006) * 0.18;
+        shrineHaloMat.opacity = 0.45 + prog * 0.4 + 0.14 * Math.sin(vt * 0.008);
+        const hs = 2.0 + prog * 0.9 + Math.sin(vt * 0.006) * 0.18;
         shrineHalo.scale.set(hs, hs, 1);
         break;
       }
@@ -1719,7 +1729,7 @@ export function world(
       lampGlowBase = 0.38;
     }
 
-    const lerpK = 1 - Math.exp(-dt * 1.8);
+    const lerpK = 1 - Math.exp(-vdt * 1.8);
     // Dramatic low-angle diagonal Golden-Hour sun casting long architectural shadows
     sun.position.set(px - 14, 9.5, pz + 7);
     sun.target.position.set(px, 0, pz);
@@ -1732,7 +1742,7 @@ export function world(
     dustMat.color.lerp(targetDustCol, lerpK);
 
     // Update terrain, water, foliage & volumetric God-Ray uniforms
-    const sec = t / 1000;
+    const sec = vt / 1000;
     foliageShared.uTime.value = sec;
     foliageShared.uWindStrength.value += (targetWind - foliageShared.uWindStrength.value) * lerpK;
     godRayUniforms.uTime.value = sec;
@@ -1759,31 +1769,29 @@ export function world(
     }
     for (let i = 0; i < lampGlowSprites.length; i++) {
       const sp = lampGlowSprites[i];
-      const flick = 0.90 + 0.14 * Math.sin(t * 0.011 + i * 2.1) + 0.06 * Math.sin(t * 0.023 + i);
+      const flick = 0.90 + 0.14 * Math.sin(vt * 0.011 + i * 2.1) + 0.06 * Math.sin(vt * 0.023 + i);
       (sp.material as T.SpriteMaterial).opacity = lampGlowBase * flick;
     }
     for (let i = 0; i < lamps.length; i++) {
       if (lamps[i].position.y > -50) {
-        lamps[i].intensity = 2.6 + 0.55 * Math.sin(t * 0.012 + i * 1.9);
+        lamps[i].intensity = 2.6 + 0.55 * Math.sin(vt * 0.012 + i * 1.9);
       }
     }
 
     const windDrift = phen === 3 ? 2.6 : 1.0;
-    dust.position.set(px + Math.sin(t * 0.0004 * windDrift) * (phen === 3 ? 2.8 : 1.2), Math.sin(t * 0.001) * 0.32, pz);
-    dust.rotation.y = t * 0.000045 * windDrift;
+    dust.position.set(px + Math.sin(vt * 0.0004 * windDrift) * (phen === 3 ? 2.8 : 1.2), Math.sin(vt * 0.001) * 0.32, pz);
+    dust.rotation.y = vt * 0.000045 * windDrift;
 
-    // Smooth camera tracking + trauma-based squared shake & subtle FOV punch
-    flash *= Math.exp(-dt * 8);
-    trauma = Math.max(0, trauma - dt * 1.85);
-    const shake = trauma * trauma * 0.42*prefs.shake;
+    // Smooth camera tracking + tiered trauma-based shake & subtle FOV punch
+    flash *= Math.exp(-vdt * 8);
     const baseFov = wild ? 30.5 : 31.5;
-    const targetFov = baseFov - power*1.2 + trauma * trauma * 1.8*prefs.shake + (dashT > 0.01 ? 0.65 : 0);
+    const targetFov = baseFov - power * 1.2 + feelFrame.fovBoost + (dashT > 0.01 ? 0.65 : 0);
     if (Math.abs(cam.fov - targetFov) > 0.02) {
-      cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-12 * dt));
+      cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-12 * vdt));
       cam.updateProjectionMatrix();
     }
-    camX += (px - camX) * (1 - Math.exp(-10 * dt));
-    camZ += (pz - camZ) * (1 - Math.exp(-10 * dt));
+    camX += (px - camX) * (1 - Math.exp(-10 * vdt));
+    camZ += (pz - camZ) * (1 - Math.exp(-10 * vdt));
     const swayX = titleCam ? Math.sin(t * 0.0004) * 1.45 : 0;
     const focus = new T.Vector3(
       camX + swayX,
@@ -1796,8 +1804,8 @@ export function world(
       .copy(focus)
       .add(
         new T.Vector3(
-          (flash * Math.sin(t * 0.1) * 0.14*prefs.shake) + shake * Math.sin(t * 0.13),
-          dist * (titleCam ? 0.58 : wild ? 0.54 : 0.56) + shake * Math.cos(t * 0.17) * 0.5,
+          (flash * Math.sin(vt * 0.1) * 0.14 * prefs.shake) + feelFrame.ox,
+          dist * (titleCam ? 0.58 : wild ? 0.54 : 0.56) + feelFrame.oy,
           dist * (wild ? 0.84 : 0.83),
         ),
       );

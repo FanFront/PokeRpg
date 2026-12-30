@@ -27,6 +27,8 @@ import {
   CompassDialSvg,
 } from "./uiArt";
 import * as pal from "./platform";
+import { setMusicIntensity, resolveMusicIntensity } from "./music";
+import { sfx } from "./sfx";
 import { language, setLocale, t, palette } from "./i18n";
 import { CombatEffects, MoveGuide } from "./CombatEffects";
 import { vfxSettings } from "./vfxSettings";
@@ -185,6 +187,25 @@ let bossBannerTimer = 0;
 let lastBossSp = -1;
 let levelFlash = false;
 let levelFlashTimer = 0;
+let lastHaptic = 0;
+function syncMusicIntensity() {
+  setMusicIntensity(
+    resolveMusicIntensity({
+      map: hud.map,
+      status: hud.status,
+      elapsed: hud.elapsed,
+      phenomenon: hud.phenomenon,
+      phenomenonT: hud.phenomenon_t,
+      hasBoss: hud.boss !== null,
+      paused:
+        onTitle ||
+        panel !== "" ||
+        (hud.map === 2 && hud.status !== "Fighting"),
+      onTitle,
+      hasPanel: panel !== "",
+    }),
+  );
+}
 const heldKeys = new Set<string>();
 let joyX = 0;
 let joyY = 0;
@@ -483,9 +504,14 @@ function clearControls() {
 }
 
 function open(s: string) {
+  const prev = panel;
   clearControls();
   if (s !== "Menu") menuTab = "actions";
   panel = s;
+  if (s !== prev && !onTitle) {
+    sfx.playUi(s ? "click" : "back");
+  }
+  syncMusicIntensity();
   render();
 }
 
@@ -524,6 +550,37 @@ function send(c: Command) {
   }
   hud = readHud();
   observe(before, hud);
+  if (c === "EnterWild" || c === "RestartRun" || c === "ContinueEndless") {
+    sfx.playUi("enter");
+  } else if (c === "ReturnVillage" || c === "SkipRelic") {
+    sfx.playUi("back");
+  } else if (c === "Talk") {
+    sfx.playUi("interact");
+  } else if (c === "RerollUpgrade" || c === "RefundMeta") {
+    sfx.playUi("click");
+  } else if (c === "HatchAllEggs") {
+    sfx.playUi("card");
+  } else if (typeof c === "object") {
+    if ("PickUpgrade" in c) {
+      sfx.playUi(before.status === "RelicDraft" ? "relic" : "card");
+    } else if (
+      "Choose" in c ||
+      "HatchEgg" in c ||
+      "BuyMeta" in c ||
+      "EvolveSpirit" in c ||
+      "Train" in c
+    ) {
+      sfx.playUi("card");
+    } else if (
+      "SetLead" in c ||
+      "ToggleSquad" in c ||
+      "SetThreat" in c ||
+      "EquipPath" in c ||
+      "SetAutoCast" in c
+    ) {
+      sfx.playUi("click");
+    }
+  }
   if (events[0] === "Choose") {
     return open("Choose a companion");
   }
@@ -538,6 +595,7 @@ function send(c: Command) {
     panel = "";
     menuTab = "actions";
   }
+  syncMusicIntensity();
   const change = receipt(c, before, hud);
   if (change || events.length) {
     toast(change || events.join(" "));
@@ -569,12 +627,16 @@ const passiveIcon = (stat: string, size = 20) => (
 
 function enterGame() {
   if (!onTitle || titleExiting) return;
+  sfx.unlock();
+  sfx.playUi("enter");
   titleExiting = true;
   view.setTitleCamera(false);
+  syncMusicIntensity();
   render();
   window.setTimeout(() => {
     onTitle = false;
     titleExiting = false;
+    syncMusicIntensity();
     render();
   }, 240);
 }
@@ -682,6 +744,21 @@ const view = world(
       commandFx.length = 0;
       bufs.fx = combined;
     }
+    if (!paused && bufs.fx.length > 0) {
+      sfx.processFx(bufs.fx);
+      for (let i = 0; i + 7 < bufs.fx.length; i += 8) {
+        const k = Math.floor(bufs.fx[i]);
+        const v = bufs.fx[i + 7];
+        if ((k === 10 && Math.round(v) === 9) || (k === 14 && v >= 0.5)) {
+          const hNow = performance.now();
+          if (hNow - lastHaptic > 140) {
+            lastHaptic = hNow;
+            pal.vibrate();
+          }
+          break;
+        }
+      }
+    }
 
     const now = performance.now();
     if (events.length || bufs.player[14] > 0.5 || now - lastHudPush > 90) {
@@ -693,6 +770,7 @@ const view = world(
       hud = readHud();
       if (!paused) observe(previous, hud, !!(mx || my));
       if (beforeStatus !== hud.status) clearControls();
+      syncMusicIntensity();
       if (hud.map === 2) updateRadar(bufs);
       // Trigger boss arrival banner
       const curBossSp = hud.boss ? hud.boss.species : -1;
@@ -745,6 +823,11 @@ view.setTitleCamera(true);
 function toggleSound() {
   sound = !sound;
   pal.play(sound);
+  sfx.setEnabled(sound);
+  if (sound) {
+    sfx.unlock();
+    sfx.playUi("toggle");
+  }
   render();
 }
 
@@ -804,6 +887,7 @@ function SanctuaryContent() {
           className={sanctTab === "incubator" ? "active" : ""}
           onClick={() => {
             sanctTab = "incubator";
+            sfx.playUi("click");
             render();
           }}
         >
@@ -814,6 +898,7 @@ function SanctuaryContent() {
           className={sanctTab === "squad" ? "active" : ""}
           onClick={() => {
             sanctTab = "squad";
+            sfx.playUi("click");
             render();
           }}
         >
@@ -824,6 +909,7 @@ function SanctuaryContent() {
           className={sanctTab === "upgrades" ? "active" : ""}
           onClick={() => {
             sanctTab = "upgrades";
+            sfx.playUi("click");
             render();
           }}
         >
@@ -846,6 +932,7 @@ function SanctuaryContent() {
                       style={{ "--element": sp.color } as React.CSSProperties}
                       onClick={() => {
                         selEgg = i;
+                        sfx.playUi("click");
                         render();
                       }}
                     >
@@ -933,6 +1020,7 @@ function SanctuaryContent() {
                     style={{ "--element": sp.color } as React.CSSProperties}
                     onClick={() => {
                       selSpecies = i;
+                      sfx.playUi("click");
                       render();
                     }}
                   >
@@ -1079,6 +1167,7 @@ function SanctuaryContent() {
                   }
                   onClick={() => {
                     selUpgrade = u.id;
+                    sfx.playUi("click");
                     render();
                   }}
                 >
@@ -1240,6 +1329,7 @@ function CurrentBuildView() {
                     style={{ "--element": palette[r.kind] } as React.CSSProperties}
                     onClick={() => {
                       selRelic = idx;
+                      sfx.playUi("relic");
                       render();
                     }}
                   >
@@ -2740,6 +2830,19 @@ pal.lifecycle(
   back,
   () => sound,
 );
+sfx.setEnabled(sound);
+for (const ev of ["pointerdown", "pointerup", "keydown"] as const) {
+  window.addEventListener(ev, () => sfx.unlock(), { passive: true });
+}
+document.addEventListener("visibilitychange", () => {
+  sfx.setSuspended(document.hidden);
+});
+window.addEventListener("pagehide", () => {
+  sfx.setSuspended(true);
+});
+window.addEventListener("pageshow", () => {
+  sfx.setSuspended(document.hidden);
+});
 
 try {
   const s = await pal.read(0);
@@ -2759,3 +2862,4 @@ setInterval(() => {
 }, 15000);
 
 render();
+syncMusicIntensity();
