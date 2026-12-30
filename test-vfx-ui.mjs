@@ -104,7 +104,7 @@ try {
     assert.ok(names[i] && moveName(m));
     assert.notEqual(moveName(m), names[i]);
   });
-  const { atlasRow } = await vite.ssrLoadModule("/apps/web/src/moveRenderer.ts");
+  const { atlasRow, hdMoveEntry } = await vite.ssrLoadModule("/apps/web/src/moveRenderer.ts");
   for (let id = 0; id <= 96; id++) {
     if (id < 18) {
       assert.equal(atlasRow(id, 1), id * 4);
@@ -120,7 +120,16 @@ try {
       assert.equal(atlasRow(id, 3), expected);
     }
   }
-  console.log("Combat effects preferences, atlasRow mapping and bilingual move catalog passed");
+  assert.equal(hdMoveEntry(0, 1)?.page, "sq128");
+  assert.equal(hdMoveEntry(0, 6)?.page, "sq256");
+  assert.equal(hdMoveEntry(0, 3), null);
+  assert.equal(hdMoveEntry(1, 1)?.projection, "ground_and_burst");
+  assert.equal(hdMoveEntry(3, 1)?.projection, "vertical_pillar");
+  assert.equal(hdMoveEntry(8, 1)?.projection, "beam_3part");
+  assert.equal(hdMoveEntry(9, 1)?.projection, "ground_arc");
+  assert.equal(hdMoveEntry(92, 1)?.projection, "beam_3part");
+  assert.equal(hdMoveEntry(18, 1), null);
+  console.log("Combat effects preferences, atlasRow/hdMoveEntry mapping and bilingual move catalog passed");
 } finally {
   await vite.close();
 }

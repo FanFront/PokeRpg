@@ -65,7 +65,7 @@ export function createPreview(canvas: HTMLCanvasElement) {
     field.add(m);
     return m;
   });
-  const director = moveRenderer();
+  const director = moveRenderer(field);
   const cache = new Map<string, number[][]>();
   let last = 0;
   let lastSig = "";

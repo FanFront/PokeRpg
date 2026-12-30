@@ -136,7 +136,7 @@ export function world(
   }
 
   const fxDirector = effects(scene);
-  const moves=moveRenderer();
+  const moves=moveRenderer(scene);
 
   const shadowGeo = new T.CircleGeometry(0.37, 16);
   const shadowMat = new T.MeshBasicMaterial({
@@ -1238,6 +1238,7 @@ export function world(
       );
     cam.lookAt(focus);
 
+    moves.setVisible(wild);
     renderer.info.reset();
     if (q) comp.render();
     else renderer.render(scene, cam);

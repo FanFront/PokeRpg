@@ -14,6 +14,13 @@ const verify = JSON.parse(
 assert.equal(verify.emptyTiles, 0);
 assert.equal(verify.borderLeaks, 0);
 assert.equal(verify.tiles, 152 * 8);
+const hdVerify = JSON.parse(
+  execFileSync("node", ["pack-moves-hd.mjs", "--verify"], { encoding: "utf8" }),
+);
+assert.equal(hdVerify.emptyTiles, 0);
+assert.equal(hdVerify.borderLeaks, 0);
+assert.equal(hdVerify.chromaLeaks, 0);
+assert.equal(hdVerify.entries, 7);
 await init({module_or_path:readFileSync('apps/web/src/pkg/game_wasm_bg.wasm')})
 const core=new Engine(77)
 core.send({Choose:0});core.send('EnterWild')
