@@ -102,6 +102,19 @@ const TILE_KEYS = [
   "gold",
   "bush",
   "flowers",
+  "pine",
+  "boulder",
+  "pillar",
+  "ruin_floor",
+  "stump",
+  "reeds",
+  "lilypad",
+  "fern",
+  "flower_patch",
+  "grass_tuft",
+  "lamp",
+  "shrine",
+  "bridge_rail",
 ] as const;
 
 /** Preload HD-2D scene tile PNGs from /tiles/{key}.png. */
@@ -124,6 +137,11 @@ export async function preloadTiles(): Promise<void> {
     );
   }
   await Promise.all(tasks);
+}
+
+/** Return a preloaded tile HTMLImageElement if available. */
+export function tileImage(key: string): HTMLImageElement | undefined {
+  return tileCache.get(key);
 }
 
 /** Preload all HD-2D 48×48 spirit PNGs from /sprites/s{sp}_e{evo}.png. */
@@ -332,10 +350,11 @@ export function noise(seed: number) {
   };
 }
 export function texture(id: string) {
-  const tree = id === "tree" || id === "gold",
+  const tree = id === "tree" || id === "gold" || id === "pine",
     roof = id === "roof" || id === "blue";
-  const w = tree ? 80 : roof ? 96 : 48,
-    h = tree ? 80 : 48;
+  const tall = id === "pillar" || id === "lamp" || id === "shrine";
+  const w = tree || tall ? 80 : roof ? 96 : 48,
+    h = tree || tall ? 80 : 48;
   const variantMatch = /^(grass|road)([0-3])$/.exec(id);
   const baseKey = variantMatch ? variantMatch[1] : id;
   const variant = variantMatch ? Number(variantMatch[2]) : 0;
@@ -362,6 +381,119 @@ export function texture(id: string) {
   const rand = noise(id.charCodeAt(0) + (Number(id.at(-1)) || 0) * 17);
   const { canvas, rect: r, oval: o } = paint(w, h);
   const n = (a: number) => Math.floor(rand() * a);
+  if (id === "boulder") {
+    o("#251e38", 24, 34, 16, 11);
+    o("#687072", 24, 33, 14, 9);
+    o("#8a918e", 21, 30, 10, 6);
+    o("#6f9347", 20, 27, 8, 3);
+    return canvas;
+  }
+  if (id === "pillar") {
+    r("#251e38", 26, 6, 28, 72);
+    r("#8e8878", 29, 9, 22, 66);
+    r("#b8b19c", 31, 9, 10, 64);
+    r("#6f9347", 29, 26, 10, 14);
+    r("#6f9347", 38, 46, 12, 12);
+    r("#7cefff", 38, 32, 3, 18);
+    return canvas;
+  }
+  if (id === "ruin_floor") {
+    r("#767565", 0, 0, w, h);
+    for (let y = 0; y < h; y += 16)
+      for (let x = 0; x < w; x += 16) {
+        r("#9e9985", x + 1, y + 1, 14, 14);
+        r("#b3ae99", x + 2, y + 2, 10, 8);
+        if ((x + y) % 32 === 0) r("#6d8b46", x + 1, y + 12, 5, 3);
+      }
+    return canvas;
+  }
+  if (id === "stump") {
+    r("#251e38", 12, 24, 24, 22);
+    r("#6e4431", 14, 26, 20, 18);
+    o("#d3ad7e", 24, 26, 10, 5);
+    r("#c8443a", 12, 34, 6, 4);
+    return canvas;
+  }
+  if (id === "reeds" || id === "grass_tuft" || id === "fern" || id === "flower_patch") {
+    for (let j = 0; j < 10; j++) {
+      const bx = 10 + n(28);
+      const bh = 14 + n(20);
+      r("#3c6b3b", bx, 47 - bh, 2, bh);
+      r("#7bb24c", bx, 47 - bh, 1, Math.floor(bh * 0.6));
+      if (id === "reeds" && j % 3 === 0) r("#5e3622", bx - 1, 47 - bh, 3, 8);
+      if (id === "flower_patch" && j % 2 === 0) r(["#ff7e60", "#ffd559", "#fff4d4"][j % 3], bx - 1, 45 - bh, 4, 4);
+    }
+    return canvas;
+  }
+  if (id === "lilypad") {
+    o("#2c6642", 18, 22, 9, 8);
+    o("#469054", 18, 22, 7, 6);
+    o("#2c6642", 31, 28, 7, 6);
+    o("#469054", 31, 28, 5, 4);
+    r("#ffe4dc", 22, 24, 5, 5);
+    return canvas;
+  }
+  if (id === "lamp") {
+    r("#251e38", 35, 16, 10, 62);
+    r("#434b5c", 37, 18, 6, 56);
+    r("#251e38", 30, 8, 20, 18);
+    r("#ffbc53", 33, 11, 14, 12);
+    r("#fff4bf", 37, 13, 6, 8);
+    return canvas;
+  }
+  if (id === "shrine") {
+    r("#251e38", 16, 14, 48, 66);
+    r("#928c7b", 20, 18, 40, 58);
+    r("#251e38", 30, 26, 20, 34);
+    o("#6eeeff", 40, 42, 7, 14);
+    o("#e6ffff", 40, 40, 3, 8);
+    return canvas;
+  }
+  if (id === "bridge_rail") {
+    r("#251e38", 0, 24, 48, 22);
+    r("#7d4f32", 2, 26, 44, 18);
+    r("#a46a44", 4, 28, 40, 4);
+    return canvas;
+  }
+  if (id === "ruin_wall") {
+    r("#544f46", 0, 0, w, h);
+    for (let y = 0; y < h; y += 12)
+      for (let x = -((y / 12) % 2) * 12; x < w; x += 24) {
+        r("#8a8372", x + 1, y + 1, 22, 10);
+        r("#9e9682", x + 1, y + 1, 18, 3);
+      }
+    return canvas;
+  }
+  if (id === "cliff") {
+    r("#4f4742", 0, 0, w, h);
+    for (let x = 0; x < w; x += 12) {
+      r("#706458", x + 1, 4, 10, h - 6);
+      r("#877868", x + 2, 5, 5, h - 10);
+    }
+    r("#6b8c42", 0, 0, w, 6);
+    return canvas;
+  }
+  if (id === "brazier") {
+    r("#251e38", 14, 24, 20, 22);
+    r("#785534", 16, 26, 16, 10);
+    o("#ff942a", 24, 18, 8, 9);
+    o("#ffe070", 24, 19, 4, 5);
+    return canvas;
+  }
+  if (id === "signpost") {
+    r("#251e38", 21, 8, 6, 38);
+    r("#7c5032", 22, 9, 4, 36);
+    r("#9e6c42", 12, 14, 26, 7);
+    r("#9e6c42", 8, 24, 24, 7);
+    return canvas;
+  }
+  if (id === "crates") {
+    r("#251e38", 8, 20, 20, 26);
+    r("#8a5634", 10, 22, 16, 22);
+    r("#251e38", 26, 24, 16, 22);
+    r("#9e643b", 28, 26, 12, 18);
+    return canvas;
+  }
   if (tree) {
     const p =
       id === "tree"

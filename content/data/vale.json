@@ -1,26 +1,123 @@
 {
-  "types": ["Flame", "Tide", "Leaf", "Volt", "Stone", "Wind", "Frost", "Light"],
+  "types": [
+    "Flame",
+    "Tide",
+    "Leaf",
+    "Volt",
+    "Stone",
+    "Wind",
+    "Frost",
+    "Light"
+  ],
   "chart": [
-    [1, 0.5, 2, 1, 0.5, 1, 2, 1],
-    [2, 1, 0.5, 1, 2, 1, 1, 1],
-    [0.5, 2, 1, 1, 2, 0.5, 1, 1],
-    [1, 2, 0.5, 1, 0, 2, 1, 1],
-    [2, 1, 0.5, 2, 1, 0.5, 1, 1],
-    [1, 1, 2, 0.5, 2, 1, 1, 1],
-    [0.5, 0.5, 2, 1, 1, 2, 1, 1],
-    [1, 1, 1, 1, 1, 1, 1, 0.5]
+    [
+      1,
+      0.5,
+      2,
+      1,
+      0.5,
+      1,
+      2,
+      1
+    ],
+    [
+      2,
+      1,
+      0.5,
+      1,
+      2,
+      1,
+      1,
+      1
+    ],
+    [
+      0.5,
+      2,
+      1,
+      1,
+      2,
+      0.5,
+      1,
+      1
+    ],
+    [
+      1,
+      2,
+      0.5,
+      1,
+      0,
+      2,
+      1,
+      1
+    ],
+    [
+      2,
+      1,
+      0.5,
+      2,
+      1,
+      0.5,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      2,
+      0.5,
+      2,
+      1,
+      1,
+      1
+    ],
+    [
+      0.5,
+      0.5,
+      2,
+      1,
+      1,
+      2,
+      1,
+      1
+    ],
+    [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0.5
+    ]
   ],
   "species": [
     {
       "name": "Kindlet",
       "kind": 0,
-      "stats": [26, 13, 8, 12, 9, 13],
-      "moves": [0, 18, 1, 2],
+      "stats": [
+        26,
+        13,
+        8,
+        12,
+        9,
+        13
+      ],
+      "moves": [
+        0,
+        18,
+        1,
+        2
+      ],
       "rate": 35,
       "color": "#ff8455",
       "home": "Ember Lab",
       "note": "A fox that keeps a coal alight through winter.",
-      "evolutions": ["Kindlet", "Pyrofox", "Solflare"],
+      "evolutions": [
+        "Kindlet",
+        "Pyrofox",
+        "Solflare"
+      ],
       "trait": "Ember Surge",
       "trait_desc": "+10/15/20% burn and elemental reaction damage",
       "ult_name": "Solar Rain",
@@ -29,13 +126,29 @@
     {
       "name": "Dewfin",
       "kind": 1,
-      "stats": [30, 10, 12, 12, 10, 9],
-      "moves": [3, 18, 4, 5],
+      "stats": [
+        30,
+        10,
+        12,
+        12,
+        10,
+        9
+      ],
+      "moves": [
+        3,
+        18,
+        4,
+        5
+      ],
       "rate": 35,
       "color": "#52cbe6",
       "home": "Ember Lab",
       "note": "Its fins catch even the faintest river song.",
-      "evolutions": ["Dewfin", "Tidecrest", "Abyssia"],
+      "evolutions": [
+        "Dewfin",
+        "Tidecrest",
+        "Abyssia"
+      ],
       "trait": "Tidal Flow",
       "trait_desc": "Restores 1/1.5/2 HP/s and widens wet aura splash",
       "ult_name": "Tsunami Pulse",
@@ -44,13 +157,29 @@
     {
       "name": "Briar",
       "kind": 2,
-      "stats": [28, 11, 11, 11, 10, 10],
-      "moves": [6, 18, 7, 8],
+      "stats": [
+        28,
+        11,
+        11,
+        11,
+        10,
+        10
+      ],
+      "moves": [
+        6,
+        18,
+        7,
+        8
+      ],
       "rate": 35,
       "color": "#91d452",
       "home": "Ember Lab",
       "note": "Tiny shoots unfold when it feels safe.",
-      "evolutions": ["Briar", "Bloomkin", "Sylvanox"],
+      "evolutions": [
+        "Briar",
+        "Bloomkin",
+        "Sylvanox"
+      ],
       "trait": "Spore Leech",
       "trait_desc": "Heal 1/1.5/2 on specialist kills or every sixth kill. Poison lasts longer.",
       "ult_name": "Verdant Bloom",
@@ -59,13 +188,29 @@
     {
       "name": "Zipkit",
       "kind": 3,
-      "stats": [22, 10, 7, 10, 8, 14],
-      "moves": [9, 18, 10, 11],
+      "stats": [
+        22,
+        10,
+        7,
+        10,
+        8,
+        14
+      ],
+      "moves": [
+        9,
+        18,
+        10,
+        11
+      ],
       "rate": 55,
       "color": "#ffd056",
       "home": "Breeze Trail · daylight",
       "note": "Static gathers between its long ears.",
-      "evolutions": ["Zipkit", "Volthare", "Raijinx"],
+      "evolutions": [
+        "Zipkit",
+        "Volthare",
+        "Raijinx"
+      ],
       "trait": "Static Step",
       "trait_desc": "Grazing bullets zaps nearest foe with shock lightning",
       "ult_name": "Thunder Prison",
@@ -74,13 +219,29 @@
     {
       "name": "Craglet",
       "kind": 4,
-      "stats": [26, 10, 13, 8, 9, 6],
-      "moves": [12, 18, 13, 14],
+      "stats": [
+        26,
+        10,
+        13,
+        8,
+        9,
+        6
+      ],
+      "moves": [
+        12,
+        18,
+        13,
+        14
+      ],
       "rate": 60,
       "color": "#df9670",
       "home": "Breeze Trail · all day",
       "note": "It carries a piece of its mountain home.",
-      "evolutions": ["Craglet", "Basaltor", "Titanite"],
+      "evolutions": [
+        "Craglet",
+        "Basaltor",
+        "Titanite"
+      ],
       "trait": "Stone Aegis",
       "trait_desc": "-10/15/20% damage taken and stronger knockback",
       "ult_name": "Mountain Bastion",
@@ -89,13 +250,29 @@
     {
       "name": "Mistral",
       "kind": 5,
-      "stats": [24, 9, 8, 11, 9, 11],
-      "moves": [15, 18, 16, 17],
+      "stats": [
+        24,
+        9,
+        8,
+        11,
+        9,
+        11
+      ],
+      "moves": [
+        15,
+        18,
+        16,
+        17
+      ],
       "rate": 50,
       "color": "#bc9fff",
       "home": "Breeze Trail · night or clearing",
       "note": "Follow its silver feathers to the ridge.",
-      "evolutions": ["Mistral", "Zephyra", "Tempestia"],
+      "evolutions": [
+        "Mistral",
+        "Zephyra",
+        "Tempestia"
+      ],
       "trait": "Gale Crit",
       "trait_desc": "+10/15/20% crit rate and faster movement speed",
       "ult_name": "Tempest Domain",
@@ -104,13 +281,29 @@
     {
       "name": "Frostel",
       "kind": 6,
-      "stats": [25, 9, 10, 13, 11, 11],
-      "moves": [4, 18, 14, 19],
+      "stats": [
+        25,
+        9,
+        10,
+        13,
+        11,
+        11
+      ],
+      "moves": [
+        4,
+        18,
+        14,
+        19
+      ],
       "rate": 45,
       "color": "#7de0ff",
       "home": "Breeze Trail · Frost waves",
       "note": "Crystalline whiskers chime whenever snowfall nears.",
-      "evolutions": ["Frostel", "Glaciara", "Cryovale"],
+      "evolutions": [
+        "Frostel",
+        "Glaciara",
+        "Cryovale"
+      ],
       "trait": "Permafrost",
       "trait_desc": "Faster freeze stacks and +15/22/30% Shatter damage",
       "ult_name": "Absolute Zero",
@@ -119,26 +312,282 @@
     {
       "name": "Luminel",
       "kind": 7,
-      "stats": [24, 10, 9, 14, 11, 12],
-      "moves": [18, 16, 19, 19],
+      "stats": [
+        24,
+        10,
+        9,
+        14,
+        11,
+        12
+      ],
+      "moves": [
+        18,
+        16,
+        19,
+        19
+      ],
       "rate": 40,
       "color": "#ffe478",
       "home": "Breeze Trail · Elites & Bosses",
       "note": "Born where morning sunbeams gather on the ridge.",
-      "evolutions": ["Luminel", "Radiara", "Astralyn"],
+      "evolutions": [
+        "Luminel",
+        "Radiara",
+        "Astralyn"
+      ],
       "trait": "Solar Resonance",
       "trait_desc": "+25/38/50% faster Resonance charge and +10% XP",
       "ult_name": "Celestial Judgment",
       "ult_desc": "10 radiant sky-beams strike clusters and restore 20% Resonance"
     },
-    {"name": "Cindhorn", "kind": 0, "stats": [34, 15, 11, 8, 9, 10], "moves": [0, 18, 1, 2], "rate": 35, "color": "#ff6942", "home": "Breeze Trail \u00b7 Wave 1+", "note": "It strikes sparks by scraping its horn on stone.", "evolutions": ["Cindhorn", "Pyroplate", "Caldrake"], "trait": "Scorch Run", "trait_desc": "Dash leaves a trail of fire. Evolution widens each blast.", "ult_name": "Caldera Rush", "ult_desc": "Charge forward and detonate a chain of fire."},
-    {"name": "Pinclet", "kind": 1, "stats": [35, 10, 15, 13, 11, 8], "moves": [3, 18, 4, 5], "rate": 35, "color": "#39cdd9", "home": "Breeze Trail \u00b7 Wave 1+", "note": "One claw measures the tide while the other keeps watch.", "evolutions": ["Pinclet", "Tideclaw", "Reefguard"], "trait": "Riposte", "trait_desc": "Guard part of each hit and store pressure for the next volley.", "ult_name": "Breaker Shell", "ult_desc": "Raise a shield and launch a fan of crushing waves."},
-    {"name": "Sporelet", "kind": 2, "stats": [29, 9, 10, 14, 13, 11], "moves": [6, 18, 7, 8], "rate": 35, "color": "#a8d756", "home": "Breeze Trail \u00b7 Wave 2+", "note": "A whole forest sleeps between its antlers.", "evolutions": ["Sporelet", "Mycohart", "Grovekeeper"], "trait": "Fairy Ring", "trait_desc": "Every third shot plants a mushroom familiar that attacks nearby foes.", "ult_name": "Forest Court", "ult_desc": "Summon a triangle of three mushroom familiars."},
-    {"name": "Sparkid", "kind": 3, "stats": [27, 17, 9, 9, 8, 16], "moves": [9, 18, 10, 11], "rate": 55, "color": "#f7c931", "home": "Breeze Trail \u00b7 Wave 2+", "note": "Static crackles along its folded blades.", "evolutions": ["Sparkid", "Arcscythe", "Voltreaper"], "trait": "Live Wire", "trait_desc": "Every third cut discharges. Stage two kills reset dash. Stage three adds a delayed strike.", "ult_name": "Storm Shears", "ult_desc": "Cut enemies in a wide arc and call down delayed lightning."},
-    {"name": "Pebblin", "kind": 4, "stats": [40, 14, 16, 7, 10, 6], "moves": [12, 18, 13, 14], "rate": 60, "color": "#bf91f3", "home": "Breeze Trail \u00b7 Wave 3+", "note": "Each year adds another facet to its shell.", "evolutions": ["Pebblin", "Prismback", "Geotitan"], "trait": "Shard Mail", "trait_desc": "Finishers grow a shield. A broken shield sprays crystal spikes.", "ult_name": "Citadel", "ult_desc": "Build a thick shield and fire a ring of piercing gems."},
-    {"name": "Wispelt", "kind": 5, "stats": [28, 14, 8, 11, 10, 16], "moves": [15, 18, 16, 17], "rate": 50, "color": "#6ad7bc", "home": "Breeze Trail \u00b7 Wave 3+", "note": "It chases its own tail through pockets of wind.", "evolutions": ["Wispelt", "Galeweft", "Skyribbon"], "trait": "Tailwind", "trait_desc": "Returning blades hit again for bonus damage. Move to steer them.", "ult_name": "Crosswinds", "ult_desc": "Cast eight returning blades in a circle."},
-    {"name": "Floeling", "kind": 6, "stats": [36, 8, 12, 14, 13, 8], "moves": [4, 18, 14, 19], "rate": 45, "color": "#8aceff", "home": "Breeze Trail \u00b7 Wave 4+", "note": "Its song turns mist into tiny floating icebergs.", "evolutions": ["Floeling", "Rimehorn", "Glaciera"], "trait": "Floe", "trait_desc": "Every third shot creates a wall that stops bullets then bursts.", "ult_name": "Ice Shelf", "ult_desc": "Surround yourself with four exploding ice walls."},
-    {"name": "Chimlet", "kind": 7, "stats": [28, 9, 9, 15, 14, 14], "moves": [18, 16, 19, 19], "rate": 40, "color": "#ffb1d9", "home": "Breeze Trail \u00b7 Wave 4+", "note": "Each hop rings a different note of the night sky.", "evolutions": ["Chimlet", "Bellune", "Astrabell"], "trait": "Relay", "trait_desc": "Light shots mark enemies. Switch spirits to trigger a follow-up.", "ult_name": "Constellation", "ult_desc": "Mark nearby enemies and immediately ready a switch."}
+    {
+      "name": "Cindhorn",
+      "kind": 0,
+      "stats": [
+        34,
+        15,
+        11,
+        8,
+        9,
+        10
+      ],
+      "moves": [
+        0,
+        18,
+        1,
+        2
+      ],
+      "rate": 35,
+      "color": "#ff6942",
+      "home": "Breeze Trail · Wave 1+",
+      "note": "It strikes sparks by scraping its horn on stone.",
+      "evolutions": [
+        "Cindhorn",
+        "Pyroplate",
+        "Caldrake"
+      ],
+      "trait": "Scorch Run",
+      "trait_desc": "Dash leaves a trail of fire. Evolution widens each blast.",
+      "ult_name": "Caldera Rush",
+      "ult_desc": "Charge forward and detonate a chain of fire."
+    },
+    {
+      "name": "Pinclet",
+      "kind": 1,
+      "stats": [
+        35,
+        10,
+        15,
+        13,
+        11,
+        8
+      ],
+      "moves": [
+        3,
+        18,
+        4,
+        5
+      ],
+      "rate": 35,
+      "color": "#39cdd9",
+      "home": "Breeze Trail · Wave 1+",
+      "note": "One claw measures the tide while the other keeps watch.",
+      "evolutions": [
+        "Pinclet",
+        "Tideclaw",
+        "Reefguard"
+      ],
+      "trait": "Riposte",
+      "trait_desc": "Guard part of each hit and store pressure for the next volley.",
+      "ult_name": "Breaker Shell",
+      "ult_desc": "Raise a shield and launch a fan of crushing waves."
+    },
+    {
+      "name": "Sporelet",
+      "kind": 2,
+      "stats": [
+        29,
+        9,
+        10,
+        14,
+        13,
+        11
+      ],
+      "moves": [
+        6,
+        18,
+        7,
+        8
+      ],
+      "rate": 35,
+      "color": "#a8d756",
+      "home": "Breeze Trail · Wave 2+",
+      "note": "A whole forest sleeps between its antlers.",
+      "evolutions": [
+        "Sporelet",
+        "Mycohart",
+        "Grovekeeper"
+      ],
+      "trait": "Fairy Ring",
+      "trait_desc": "Every third shot plants a mushroom familiar that attacks nearby foes.",
+      "ult_name": "Forest Court",
+      "ult_desc": "Summon a triangle of three mushroom familiars."
+    },
+    {
+      "name": "Sparkid",
+      "kind": 3,
+      "stats": [
+        27,
+        17,
+        9,
+        9,
+        8,
+        16
+      ],
+      "moves": [
+        9,
+        18,
+        10,
+        11
+      ],
+      "rate": 55,
+      "color": "#f7c931",
+      "home": "Breeze Trail · Wave 2+",
+      "note": "Static crackles along its folded blades.",
+      "evolutions": [
+        "Sparkid",
+        "Arcscythe",
+        "Voltreaper"
+      ],
+      "trait": "Live Wire",
+      "trait_desc": "Every third cut discharges. Stage two kills reset dash. Stage three adds a delayed strike.",
+      "ult_name": "Storm Shears",
+      "ult_desc": "Cut enemies in a wide arc and call down delayed lightning."
+    },
+    {
+      "name": "Pebblin",
+      "kind": 4,
+      "stats": [
+        40,
+        14,
+        16,
+        7,
+        10,
+        6
+      ],
+      "moves": [
+        12,
+        18,
+        13,
+        14
+      ],
+      "rate": 60,
+      "color": "#bf91f3",
+      "home": "Breeze Trail · Wave 3+",
+      "note": "Each year adds another facet to its shell.",
+      "evolutions": [
+        "Pebblin",
+        "Prismback",
+        "Geotitan"
+      ],
+      "trait": "Shard Mail",
+      "trait_desc": "Finishers grow a shield. A broken shield sprays crystal spikes.",
+      "ult_name": "Citadel",
+      "ult_desc": "Build a thick shield and fire a ring of piercing gems."
+    },
+    {
+      "name": "Wispelt",
+      "kind": 5,
+      "stats": [
+        28,
+        14,
+        8,
+        11,
+        10,
+        16
+      ],
+      "moves": [
+        15,
+        18,
+        16,
+        17
+      ],
+      "rate": 50,
+      "color": "#6ad7bc",
+      "home": "Breeze Trail · Wave 3+",
+      "note": "It chases its own tail through pockets of wind.",
+      "evolutions": [
+        "Wispelt",
+        "Galeweft",
+        "Skyribbon"
+      ],
+      "trait": "Tailwind",
+      "trait_desc": "Returning blades hit again for bonus damage. Move to steer them.",
+      "ult_name": "Crosswinds",
+      "ult_desc": "Cast eight returning blades in a circle."
+    },
+    {
+      "name": "Floeling",
+      "kind": 6,
+      "stats": [
+        36,
+        8,
+        12,
+        14,
+        13,
+        8
+      ],
+      "moves": [
+        4,
+        18,
+        14,
+        19
+      ],
+      "rate": 45,
+      "color": "#8aceff",
+      "home": "Breeze Trail · Wave 4+",
+      "note": "Its song turns mist into tiny floating icebergs.",
+      "evolutions": [
+        "Floeling",
+        "Rimehorn",
+        "Glaciera"
+      ],
+      "trait": "Floe",
+      "trait_desc": "Every third shot creates a wall that stops bullets then bursts.",
+      "ult_name": "Ice Shelf",
+      "ult_desc": "Surround yourself with four exploding ice walls."
+    },
+    {
+      "name": "Chimlet",
+      "kind": 7,
+      "stats": [
+        28,
+        9,
+        9,
+        15,
+        14,
+        14
+      ],
+      "moves": [
+        18,
+        16,
+        19,
+        19
+      ],
+      "rate": 40,
+      "color": "#ffb1d9",
+      "home": "Breeze Trail · Wave 4+",
+      "note": "Each hop rings a different note of the night sky.",
+      "evolutions": [
+        "Chimlet",
+        "Bellune",
+        "Astrabell"
+      ],
+      "trait": "Relay",
+      "trait_desc": "Light shots mark enemies. Switch spirits to trigger a follow-up.",
+      "ult_name": "Constellation",
+      "ult_desc": "Mark nearby enemies and immediately ready a switch."
+    }
   ],
   "foes": [
     {
@@ -185,33 +634,193 @@
     }
   ],
   "moves": [
-    ["Cinder", 0, 13, 100, 20, 0, "burn"],
-    ["Flare kick", 0, 18, 95, 12, 1, ""],
-    ["Firefall", 0, 26, 90, 6, 0, "burn"],
-    ["Ripple", 1, 13, 100, 20, 0, ""],
-    ["Cold snap", 6, 17, 95, 12, 0, "freeze"],
-    ["Maelstrom", 1, 25, 95, 7, 0, ""],
-    ["Vine lash", 2, 13, 100, 20, 0, ""],
-    ["Spore", 2, 15, 100, 12, 0, "poison"],
-    ["Canopy", 2, 24, 95, 7, 0, "sleep"],
-    ["Spark", 3, 12, 100, 20, 0, "shock"],
-    ["Pulse", 3, 16, 100, 12, 1, ""],
-    ["Thunder", 3, 26, 90, 7, 0, "shock"],
-    ["Pebble", 4, 12, 100, 20, 0, ""],
-    ["Quake", 4, 18, 95, 10, 0, ""],
-    ["Avalanche", 6, 24, 90, 8, 0, "freeze"],
-    ["Gust", 5, 12, 100, 20, 0, ""],
-    ["Lullaby", 7, 14, 100, 12, 0, "sleep"],
-    ["Tempest", 5, 24, 95, 8, 0, ""],
-    ["Quick tap", 7, 10, 100, 25, 1, ""],
-    ["Starfall", 7, 22, 100, 8, 0, ""]
+    [
+      "Cinder",
+      0,
+      13,
+      100,
+      20,
+      0,
+      "burn"
+    ],
+    [
+      "Flare kick",
+      0,
+      18,
+      95,
+      12,
+      1,
+      ""
+    ],
+    [
+      "Firefall",
+      0,
+      26,
+      90,
+      6,
+      0,
+      "burn"
+    ],
+    [
+      "Ripple",
+      1,
+      13,
+      100,
+      20,
+      0,
+      ""
+    ],
+    [
+      "Cold snap",
+      6,
+      17,
+      95,
+      12,
+      0,
+      "freeze"
+    ],
+    [
+      "Maelstrom",
+      1,
+      25,
+      95,
+      7,
+      0,
+      ""
+    ],
+    [
+      "Vine lash",
+      2,
+      13,
+      100,
+      20,
+      0,
+      ""
+    ],
+    [
+      "Spore",
+      2,
+      15,
+      100,
+      12,
+      0,
+      "poison"
+    ],
+    [
+      "Canopy",
+      2,
+      24,
+      95,
+      7,
+      0,
+      "sleep"
+    ],
+    [
+      "Spark",
+      3,
+      12,
+      100,
+      20,
+      0,
+      "shock"
+    ],
+    [
+      "Pulse",
+      3,
+      16,
+      100,
+      12,
+      1,
+      ""
+    ],
+    [
+      "Thunder",
+      3,
+      26,
+      90,
+      7,
+      0,
+      "shock"
+    ],
+    [
+      "Pebble",
+      4,
+      12,
+      100,
+      20,
+      0,
+      ""
+    ],
+    [
+      "Quake",
+      4,
+      18,
+      95,
+      10,
+      0,
+      ""
+    ],
+    [
+      "Avalanche",
+      6,
+      24,
+      90,
+      8,
+      0,
+      "freeze"
+    ],
+    [
+      "Gust",
+      5,
+      12,
+      100,
+      20,
+      0,
+      ""
+    ],
+    [
+      "Lullaby",
+      7,
+      14,
+      100,
+      12,
+      0,
+      "sleep"
+    ],
+    [
+      "Tempest",
+      5,
+      24,
+      95,
+      8,
+      0,
+      ""
+    ],
+    [
+      "Quick tap",
+      7,
+      10,
+      100,
+      25,
+      1,
+      ""
+    ],
+    [
+      "Starfall",
+      7,
+      22,
+      100,
+      8,
+      0,
+      ""
+    ]
   ],
   "active_skills": [
     {
       "id": 0,
       "name": "Flame Orbit",
       "kind": 0,
-      "cooldown": 0.0,
+      "cooldown": 0,
       "power": 16,
       "desc": "Orbiting fireballs scorch and knock back nearby foes",
       "pair_passive": 0,
@@ -299,7 +908,7 @@
       "id": 8,
       "name": "Solar Beam",
       "kind": 7,
-      "cooldown": 3.0,
+      "cooldown": 3,
       "power": 26,
       "desc": "Fires a piercing solar laser through the densest enemy line",
       "pair_passive": 2,
@@ -343,7 +952,7 @@
       "id": 12,
       "name": "Tidal Geyser",
       "kind": 1,
-      "cooldown": 3.0,
+      "cooldown": 3,
       "power": 21,
       "desc": "Delayed water geysers erupt beneath foes, applying Wet and knockup",
       "pair_passive": 8,
@@ -481,7 +1090,7 @@
       "id": 10,
       "name": "Aegis Weave",
       "stat": "shield",
-      "value": 8.0,
+      "value": 8,
       "desc": "Gain +8 shield every 14s and +10% ATK while shielded per level"
     },
     {
@@ -493,9 +1102,44 @@
     }
   ],
   "progression": {
-    "evolution": [[3, 120], [9, 420]],
-    "star_copies": [1, 3, 6, 10],
-    "training": [[1, 15], [3, 45], [6, 90], [10, 160], [15, 260]]
+    "evolution": [
+      [
+        3,
+        120
+      ],
+      [
+        9,
+        420
+      ]
+    ],
+    "star_copies": [
+      1,
+      3,
+      6,
+      10
+    ],
+    "training": [
+      [
+        1,
+        15
+      ],
+      [
+        3,
+        45
+      ],
+      [
+        6,
+        90
+      ],
+      [
+        10,
+        160
+      ],
+      [
+        15,
+        260
+      ]
+    ]
   },
   "meta_upgrades": [
     {
@@ -555,7 +1199,7 @@
       "max_lv": 2,
       "base_cost": 60,
       "cost_step": 100,
-      "value": 1.0,
+      "value": 1,
       "desc": "+1 wild battle squad slot per rank (up to 5)"
     },
     {
@@ -565,7 +1209,7 @@
       "max_lv": 3,
       "base_cost": 40,
       "cost_step": 50,
-      "value": 1.0,
+      "value": 1,
       "desc": "+1 level-up skill reroll per run per rank"
     },
     {
@@ -575,7 +1219,7 @@
       "max_lv": 3,
       "base_cost": 75,
       "cost_step": 95,
-      "value": 1.0,
+      "value": 1,
       "desc": "Revive once per run with burst; +8% armor per rank"
     },
     {
@@ -595,7 +1239,7 @@
       "max_lv": 3,
       "base_cost": 50,
       "cost_step": 65,
-      "value": 1.0,
+      "value": 1,
       "desc": "+1 reroll per run and +10% starting Resonance per rank"
     }
   ],
@@ -603,10 +1247,10 @@
     {
       "id": 0,
       "name": "Breeze Meadow",
-      "hp_mult": 1.0,
-      "spd_mult": 1.0,
-      "shard_mult": 1.0,
-      "egg_mult": 1.0,
+      "hp_mult": 1,
+      "spd_mult": 1,
+      "shard_mult": 1,
+      "egg_mult": 1,
       "desc": "Standard wild threat · Learn patterns and gather eggs"
     },
     {
@@ -621,7 +1265,7 @@
     {
       "id": 2,
       "name": "Starfall Abyss",
-      "hp_mult": 2.0,
+      "hp_mult": 2,
       "spd_mult": 1.22,
       "shard_mult": 2.2,
       "egg_mult": 1.8,
@@ -1031,12 +1675,30 @@
     }
   ],
   "items": [
-    ["Dawn orb", "Bind a wild spirit"],
-    ["Prism orb", "Higher catch rate"],
-    ["Tonic", "Restore 25 HP"],
-    ["Remedy", "Clear a condition"],
-    ["Nectar", "Restore all HP"],
-    ["Star scroll", "Teach Starfall to your leader"]
+    [
+      "Dawn orb",
+      "Bind a wild spirit"
+    ],
+    [
+      "Prism orb",
+      "Higher catch rate"
+    ],
+    [
+      "Tonic",
+      "Restore 25 HP"
+    ],
+    [
+      "Remedy",
+      "Clear a condition"
+    ],
+    [
+      "Nectar",
+      "Restore all HP"
+    ],
+    [
+      "Star scroll",
+      "Teach Starfall to your leader"
+    ]
   ],
   "quests": [
     "Enter Ember Lab to the north",
@@ -1074,8 +1736,20 @@
         "TTTTTTTTTTTTTTTTTTTTT"
       ],
       "ports": [
-        [9, 3, 1, 5, 6],
-        [20, 8, 2, 54, 36]
+        [
+          9,
+          3,
+          1,
+          5,
+          6
+        ],
+        [
+          20,
+          8,
+          2,
+          54,
+          36
+        ]
       ]
     },
     {
@@ -1090,7 +1764,15 @@
         "#...===...#",
         "#####D#####"
       ],
-      "ports": [[5, 7, 0, 9, 4]]
+      "ports": [
+        [
+          5,
+          7,
+          0,
+          9,
+          4
+        ]
+      ]
     },
     {
       "name": "Breeze Trail",
@@ -1101,63 +1783,63 @@
         "T...ggg..........~~..........ggg...T......................ggg..............................................T",
         "T..........ggg...~~...ggg..........T......................................gggg.............................T",
         "T..............i.~~.i..............T...................................T.gggggg......................T.T...T",
-        "T........==================........T......................................gggg.............................T",
-        "T........==================........Tggg.................................................T..ggg.............T",
+        "T........==================........T......................................gggg.....................O.......T",
+        "T........==================........Tggg........................................O........T..ggg.............T",
         "T........==================.........gggg..................................................ggggg............T",
-        "T........=..ggg..~~..ggg..=.........ggg...............................................~~~~~~~gg............T",
-        "T.....i..=..ggg..~~..ggg..=..i......................ggg.........T.....T.............~~~~~~~~~~~............T",
-        "T..ggg...=.......~~.......=...ggg..................ggggg...........................~~~~~~~~~~~~~..........gT",
-        "==========.......~~.......=..gggg......==..........ggggg..............==...........~~~~~~~~~~~~~..........gT",
-        "T..ggg...=.......~~.......=...ggg......=================================...........~~~~~~~~~~~~~..........gT",
+        "T........=..ggg..~~..ggg..=.........ggg...........................................~~~~.~~~~~.gg............T",
+        "T.....i..=..ggg..~~..ggg..=..i......................ggg.........T.....T..............~~~~~~~~..............T",
+        "T..ggg...=.......~~.......=...ggg..................ggggg............................~~~~~~~~~~~...........gT",
+        "==========.......~~.......=..gggg......==..........ggggg..............==.O.........~~~~~~~~~~~~~..........gT",
+        "T..ggg...=.......~~.......=...ggg......=================================...........~~~~~~~~~~~~~.O........gT",
         "T........=..ggg..~~..ggg..=...........T=================================...........~~~~~~~~~~~~~...........T",
         "T........==================............==..........................ggg==g..........~~~~~~~~~~~~~...........T",
         "T........==================............==..i............T.........iggg==...........~~~~~~~~~~~~~...........T",
-        "T........==================........T...==.............................==...........~~~~~~~~~~~~~...........T",
-        "T..............i.~~.i..............T...==.............................==....T......g~~~~~~~~~~~............T",
-        "T....T.....ggg...~~...ggg.....T....T...==.............T..........T....==...........ggg~~~~~~~..............T",
+        "T........==================........T...==.............................==............~~~~~~~~~~~............T",
+        "T..............i.~~.i..............T...==.............................==....T......g.~~~~~~~~..............T",
+        "T....T.....ggg...~~...ggg.....T....T...==.............T..........T....==...........ggg.~~~~~...............T",
         "T...ggg..........~~..........ggg...T=======================================================================T",
         "T..ggggg.........~~.........ggggg..T=======================================================================T",
         "T...ggg..........~~..........ggg...T...==...gggggg....................==..........................Tgggggg.TT",
         "TTTTTTTT......................TTTTTT...==....gggg.....................==................T...........ggggg..T",
-        "T.....ggggg.................==.........==....................ggggg....==.......==..........................T",
-        "T.....ggggg.................==.........==....................ggggg...T==.......==..........................T",
+        "T.....ggggg.............O...==.........==....................ggggg....==.......==..........................T",
+        "T.....ggggg.................==.........==.......U...........Uggggg...T==.......==..........................T",
         "T......ggg............T.....==.........==....................ggggg....==.......==.T...........T............T",
-        "T....TT................gggg.==.........==..................T..........==.......==................T.........T",
+        "T....TT................gggg.==.........==...U..............T....U.....==.......==................T.........T",
         "T....T................gggggg==.........==.............................==.....gg==g.......T.................T",
         "T................T....ggggg.==.....T...==.............................==.....gg==gg........................T",
         "T.T.........................==......T..==g............................==......g==gT..T..........T..........T",
         "TT..........................==......T.i==ggg..........................==i......==.............gggg.........T",
         "T...........................==........g==ggg..........................==.......==.....T......gggggg........T",
         "Tgg.................T......T==.........==gg...........................==.......==............gggggg........T",
-        "Tgggg.......................==.........==.............................==.......==..............g...........T",
+        "Tgggg.......................==.........==.U...........................==.......==..............g...........T",
         "Tgggg.......................==..T......==.............................==....T..==..........................T",
         "Tggg........................==.........==.............................==.......==..........................T",
         "T...............ggggg.......==.........==.............................==.....TT==.....T..................T.T",
-        "T...............ggggg.......==.........==.............................==gggg...==.T........................T",
+        "T...............ggggg.......==.........==.........................U...==gggg...==.T........................T",
         "T...............ggggg.......==.........==............................T==gggg...==..........................T",
         "T...........................==.........==.............................==gggg...==.....T......T.............T",
-        "T..T........................==..ggggg.i==.............................==i......==..T....gggg...............T",
+        "T..T.......O................==..ggggg.i==.............................==i......==..T....gggg...............T",
         "T...............T...........==..gggggg.==....T........................==.......==......gggggg..............T",
         "T...........................==...gggg..==.............................==.......==......ggggg...............T",
         "T...........................==.........==.............................==.......==........gg................T",
-        "T.......T.~~~~~~~~~.........==.........==.............................==.......==.......................gggT",
-        "T.......~~~~~~~~~~~~~....T..==.........==.......gg....................==.......==................T.T...ggggT",
-        "T......~~~~~~~~~~~~~~~......==..T......==.....T...gg..................==.......==.......................gggT",
-        "T......~~~~~~~~~~~~~~~......==.........==........................ggggg==.T.....==..........................T",
+        "T.......T..~~~~~~...........==.........==...U...................U.....==.......==.......................gggT",
+        "T........~~~~~~~~~.......T..==.........==.......gg....................==.......==................T.T...ggggT",
+        "T.......~~~~~~~~~~~~~.......==..T......==.....T.U.gg........U.........==.......==.......................gggT",
+        "T......~~~~~~~~~~~~~~~.O....==.........==........................ggggg==.T.....==.............O............T",
         "T......~~~~~~~~~~~~~~~......==.........==........................ggggg==.......==..........................T",
         "T......~~~~~~~~~~~~~~~...T..==.........==........................gggg.==.......==..........................T",
-        "T......~~~~~~~~~~~~~~~....gg==g........==.............................==.......==.ggg......................T",
-        "T.......~~~~~~~~~~~~~.T...gg==g........==.............................==.......==ggggg.....................T",
-        "T.........~~~~~~~~~.......gg==g.....=======================================================================T",
+        "T.......~~~~~~~~~~~~~.....gg==g........==.............................==.......==.ggg......................T",
+        "T........~~~~~~~~~....T...gg==g........==.............................==.......==ggggg.....................T",
+        "T..........~~~~~~.........gg==g.....=======================================================================T",
         "T...........................==......=======================================================================T",
         "T...........................==.........==.gggggg.....................T==.......==.................gggg.....T",
-        "T....................T......==T........==.gigggT........T.........i...==...T...==.T....~~~~~~~...gggggg....T",
-        "T...gggg....................==.........==...gg..........T.............==.......==.....~~~~~~~~~...gggg.....T",
-        "T..ggggggT..................==.........=================================.......==.....~~~~~~~~~........T...T",
+        "T...............O....T......==T........==.gigggT........T.........i...==...T...==.T.....~~~......gggggg....T",
+        "T...gggg....................==.........==...gg..........T.............==.......==......~~~~~~~....gggg.....T",
+        "T..ggggggT..................==.........=================================.......==.....~~~~~~~~~.O......T...T",
         "T..gggggg...................==.....T...=================================.......==.....~~~~~~~~~............T",
         "T....gg.....................==.........==..................gggg.......==.......==....T~~~~~~~~~............T",
-        "T.T.................ggggg...==................T.............................ggg==.....~~~~~~~~~....T.......T",
-        "T...........T.......ggggg...==.......................................T.....gggg==.T....~~~~~~~.............T",
+        "T.T.................ggggg...==................T.............................ggg==......~~~~..~.....T.......T",
+        "T...........T.......ggggg...==..O.......................O............T.....gggg==.T.....~~.................T",
         "T...................gggg....==....T..............................T.........gggg==...T..............T.......T",
         "T...........................==.......ggg................................T...ggg==..........................T",
         "T....................T......==......ggggg.......................T..............==..........ggggg...........T",
@@ -1168,7 +1850,15 @@
         "T...........................==.......................gggg......................==.............T............T",
         "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
       ],
-      "ports": [[0, 12, 0, 19, 8]]
+      "ports": [
+        [
+          0,
+          12,
+          0,
+          19,
+          8
+        ]
+      ]
     }
   ]
 }

@@ -590,11 +590,11 @@ pub fn type_mult(atk_kind: usize, def_kind: usize) -> f32 {
 }
 
 fn is_solid_tile(c: char) -> bool {
-    matches!(c, '#' | 'T' | '~' | 'B' | 'H' | 'P' | 'M' | 'N' | 'R')
+    matches!(c, '#' | 'T' | '~' | 'B' | 'H' | 'P' | 'M' | 'N' | 'R' | 'O' | 'U')
 }
 
 fn enemy_solid_tile(c: char) -> bool {
-    matches!(c, '#' | 'T' | '~' | 'B' | 'H')
+    matches!(c, '#' | 'T' | '~' | 'B' | 'H' | 'O' | 'U')
 }
 
 fn resolve_tile_collisions(map: &Map, x: &mut f32, y: &mut f32, radius: f32, is_enemy: bool) {

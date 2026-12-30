@@ -7,7 +7,23 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { effects, type DamagePopup } from "./effects";
-import { actor, texture, spirit, egg, pickup, noise } from "./art";
+import { actor, texture, tileImage, spirit, egg, pickup, noise } from "./art";
+import {
+  buildMapDataTexture,
+  createContactShadowTexture,
+  createFoliageMaterial,
+  createGlowTexture,
+  createGodRayMaterial,
+  createStone3DMaterial,
+  createTerrainMaterial,
+  createWaterMaterial,
+  fbm2,
+  type FoliageSharedUniforms,
+  type GodRayUniforms,
+  type TerrainUniforms,
+  type WaterUniforms,
+} from "./sceneShaders";
+import { palette } from "./i18n";
 import db from "../../../content/data/vale.json";
 
 export interface FrameBuffers {
@@ -18,26 +34,32 @@ export interface FrameBuffers {
   hazards: Float32Array;
   moves:Float32Array;
   paused?:boolean;
+  phenomenon?: number;
+  phenomenonT?: number;
   fx: Float32Array;
 }
-
-const water = new T.ShaderMaterial({
-  uniforms: { time: { value: 0 }, light: { value: 1 } },
-  vertexShader: `varying vec2 p;void main(){vec4 v=modelMatrix*instanceMatrix*vec4(position,1.);p=v.xz;gl_Position=projectionMatrix*viewMatrix*v;}`,
-  fragmentShader: `varying vec2 p;uniform float time,light;
- float wave(vec2 a){return fract(sin(dot(floor(a),vec2(41.1,73.2)))*4387.);}
- void main(){vec2 q=floor(p*24.)/24.;float f=wave(q*vec2(4.,16.)+vec2(time*.8,0.))+.65*wave(q*vec2(3.,8.)-vec2(time*.6,0.));
- vec3 c=mix(vec3(.018,.26,.36),vec3(.08,.64,.64),f*.55);
- if(f>1.44)c+=vec3(.65,.75,.66);gl_FragColor=vec4(c*light,1.);}`,
-});
 
 const tilt = new ShaderPass({
   uniforms: { tDiffuse: { value: null } },
   vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader: `uniform sampler2D tDiffuse;varying vec2 u;
-void main(){float k=smoothstep(.26,.54,abs(u.y-.51));vec4 c=texture2D(tDiffuse,u);
-for(int i=0;i<10;i++){float t=float(i)*2.4;c+=texture2D(tDiffuse,u+k*.00055*float(i)*vec2(.6*cos(t),sin(t)));}
-gl_FragColor=c/11.*(1.07-.58*dot(u-.5,u-.5));}`,
+void main(){
+  float k = smoothstep(0.27, 0.54, abs(u.y - 0.49));
+  vec4 acc = texture2D(tDiffuse, u);
+  float rMax = k * 0.0024;
+  for (int i = 1; i <= 12; i++) {
+    float fi = float(i);
+    float rad = sqrt(fi / 12.0) * rMax;
+    float ang = fi * 2.39996323;
+    acc += texture2D(tDiffuse, u + rad * vec2(0.72 * cos(ang), sin(ang)));
+  }
+  vec3 col = (acc.rgb / 13.0);
+  // Subtle HD-2D warm-highlight / cool-shadow split harmony + soft vignette
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col * vec3(0.95, 0.96, 1.05), col * vec3(1.05, 1.01, 0.93), smoothstep(0.22, 0.72, lum));
+  float vig = 1.04 - 0.42 * dot(u - 0.5, u - 0.5);
+  gl_FragColor = vec4(col * vig, 1.0);
+}`,
 });
 
 const ENEMY_POOL = 144;
@@ -80,22 +102,24 @@ export function world(
     powerPreference: "high-performance",
   });
   renderer.info.autoReset = false;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
   const scene = new T.Scene();
-  const cam = new T.PerspectiveCamera(32, 1, 0.1, 80);
-  const sun = new T.DirectionalLight(0xffe1ad, 2);
-  const sky = new T.HemisphereLight(0xfff7ed, 0xd0a2a0, 1.7);
+  const cam = new T.PerspectiveCamera(31, 1, 0.1, 90);
+  const sun = new T.DirectionalLight(0xffca7a, 2.75);
+  const sky = new T.HemisphereLight(0x8fb0e8, 0x3d3658, 0.88);
   scene.add(sun, sky, sun.target);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
-    left: -16,
-    right: 16,
-    bottom: -16,
-    top: 16,
-    far: 65,
+    left: -22,
+    right: 22,
+    bottom: -22,
+    top: 22,
+    far: 75,
   });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
-  const fog = new T.FogExp2(0xffebba, 0.014);
+  sun.shadow.bias = -0.00045;
+  sun.shadow.normalBias = 0.025;
+  const fog = new T.FogExp2(0xe8c898, 0.0145);
   scene.fog = fog;
   scene.background = fog.color;
 
@@ -359,41 +383,110 @@ export function world(
 
   const terrain = new T.Group();
   scene.add(terrain);
-  const groves: { mesh: T.InstancedMesh; trees: T.Matrix4[] }[] = [];
-  let clipped = "";
 
-  function clearSight(x: number, z: number, wild: boolean) {
-    const key = `${Math.round(x * 2)}:${Math.round(z * 2)}:${wild ? 1 : 0}`;
-    if (key === clipped) return;
-    clipped = key;
-    for (const { mesh, trees } of groves) {
-      trees.forEach((matrix, i) => {
-        const tx = matrix.elements[12];
-        const tz = matrix.elements[14];
-        if (
-          tz >= z - 0.3 &&
-          tz - z < (wild ? 4.8 : 3.8) &&
-          Math.abs(tx - x) < (wild ? 2.6 : 1.6)
-        ) {
-          const reduced = matrix.clone().scale(new T.Vector3(0.28, 0.28, 0.28));
-          reduced.elements[13] -= matrix.elements[0] * 0.32;
-          mesh.setMatrixAt(i, reduced);
-        } else {
-          mesh.setMatrixAt(i, matrix);
-        }
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+  const contactShadowTex = createContactShadowTexture();
+  const contactShadowMat = new T.MeshBasicMaterial({
+    map: contactShadowTex,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+  });
+  const glowTex = createGlowTexture();
+  const lampGlowSprites: T.Sprite[] = [];
+
+  const foliageShared: FoliageSharedUniforms = {
+    uTime: { value: 0 },
+    uWindStrength: { value: 1 },
+    uPlayerPos: { value: new T.Vector3(0, 0, 0) },
+  };
+  const foliageMats = new Map<string, T.MeshLambertMaterial>();
+  function foliageMat(
+    key: string,
+    opts: { swayAmp?: number; swayFreq?: number; occlude?: boolean; occludeWidth?: number },
+  ) {
+    const ck = `${key}:${opts.swayAmp ?? 0.06}:${opts.occlude ? 1 : 0}`;
+    if (foliageMats.has(ck)) return foliageMats.get(ck)!;
+    const m = createFoliageMaterial(mat(key), foliageShared, opts);
+    foliageMats.set(ck, m);
+    return m;
   }
+
+  // Physical elemental shrine monolith (synced with bufs.hazards kind === 9)
+  const shrineGroup = new T.Group();
+  const shrineSprite = new T.Mesh(plane, mat("shrine"));
+  shrineSprite.scale.set(1.9, 2.25, 1);
+  shrineSprite.position.set(0, 1.08, 0);
+  shrineSprite.rotation.x = -0.28;
+  shrineSprite.castShadow = true;
+  shrineSprite.renderOrder = 5;
+  const shrineShadow = new T.Mesh(plane, contactShadowMat);
+  shrineShadow.rotation.x = -Math.PI / 2;
+  shrineShadow.scale.set(2.05, 1.15, 1);
+  shrineShadow.position.set(0, 0.025, 0.08);
+  shrineShadow.renderOrder = 1;
+  const shrineHaloMat = new T.SpriteMaterial({
+    map: glowTex,
+    color: 0x6eeeff,
+    transparent: true,
+    opacity: 0.7,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const shrineHalo = new T.Sprite(shrineHaloMat);
+  shrineHalo.position.set(0, 1.28, 0.14);
+  shrineHalo.scale.set(2.2, 2.2, 1);
+  shrineGroup.add(shrineShadow, shrineSprite, shrineHalo);
+  shrineGroup.visible = false;
+  scene.add(shrineGroup);
+
+  let terrainUniforms: TerrainUniforms | null = null;
+  let waterUniforms: WaterUniforms | null = null;
+  let activeTerrainCleanup: (() => void) | null = null;
 
   let current = -1;
   let q = 1;
   let lost = false;
   const lamps = Array.from(
-    { length: 6 },
-    () => new T.PointLight(0xff9939, 2, 4.5),
+    { length: 14 },
+    () => new T.PointLight(0xff9c3e, 2.8, 7.2),
   );
   scene.add(...lamps);
+
+  // Cached 3D architecture materials with vertical ground-contact AO + mossy top tint
+  const stoneMats = new Map<string, T.MeshLambertMaterial>();
+  function stoneMat(key: "ruin_wall" | "cliff" | "brick", aoHeight = 0.45, mossColor = 0x6f8d48) {
+    const ck = `${key}:${aoHeight}`;
+    if (stoneMats.has(ck)) return stoneMats.get(ck)!;
+    const src = tileImage(key) || texture(key);
+    const m = createStone3DMaterial(src, { aoHeight, mossTopColor: mossColor });
+    stoneMats.set(ck, m);
+    return m;
+  }
+
+  // Volumetric diagonal God-Ray rig (enabled on ALL quality tiers including Low!)
+  const godRayRes = createGodRayMaterial();
+  const godRayUniforms: GodRayUniforms = godRayRes.uniforms;
+  const godRayRig = new T.Group();
+  const godRayGeo = new T.PlaneGeometry(1, 1);
+  const raySpecs: Array<[number, number, number, number, number, number]> = [
+    [-11.5, 5.2, -6.5, 4.6, 17, 0.48],
+    [-6.2, 5.6, -3.5, 3.8, 18, 0.50],
+    [-1.4, 5.0, -7.8, 5.2, 16, 0.46],
+    [3.8, 5.4, -2.5, 4.0, 17, 0.49],
+    [8.6, 5.2, -6.0, 4.8, 18, 0.47],
+    [-8.5, 5.2, 2.8, 3.6, 15, 0.50],
+    [1.6, 5.0, 3.2, 4.2, 15, 0.48],
+    [11.2, 5.4, 1.5, 3.8, 16, 0.49],
+  ];
+  for (const [rx, ry, rz, rw, rh, rotZ] of raySpecs) {
+    const ray = new T.Mesh(godRayGeo, godRayRes.material);
+    ray.position.set(rx, ry, rz);
+    ray.scale.set(rw, rh, 1);
+    ray.rotation.set(-0.18, 0.16, rotZ);
+    ray.renderOrder = 10;
+    godRayRig.add(ray);
+  }
+  scene.add(godRayRig);
 
   function height(_x: number, _z: number) {
     return 0;
@@ -401,13 +494,36 @@ export function world(
 
   function build(map: number) {
     current = map;
-    groves.length = 0;
-    clipped = "";
-    for (const m of terrain.children) (m as T.InstancedMesh).dispose();
+    if (activeTerrainCleanup) {
+      activeTerrainCleanup();
+      activeTerrainCleanup = null;
+    }
+    terrainUniforms = null;
+    waterUniforms = null;
+    for (const m of terrain.children) {
+      if ((m as T.InstancedMesh).isInstancedMesh) (m as T.InstancedMesh).dispose();
+      else if ((m as T.Mesh).geometry) (m as T.Mesh).geometry.dispose();
+    }
     terrain.clear();
+    for (const sp of lampGlowSprites) scene.remove(sp);
+    lampGlowSprites.length = 0;
     lamps.forEach((l) => l.position.set(0, -100, 0));
+
     const batches = new Map<string, T.Matrix4[]>();
-    const rand = noise(map);
+    const contactMatrices: T.Matrix4[] = [];
+    const rand = noise(map * 31 + 7);
+    const rows = db.maps[map].rows;
+    const numRows = rows.length;
+    const numCols = rows[0].length;
+
+    function addContact(x: number, z: number, sx: number, sz = sx * 0.56) {
+      const m = new T.Matrix4().makeRotationX(-Math.PI / 2);
+      m.scale(new T.Vector3(sx, sz, 1));
+      m.setPosition(x, 0.02, z + 0.06);
+      contactMatrices.push(m);
+    }
+
+    // Unified batching (no 24x24 per-prop chunking -> slashes draw calls from ~238 to ~60-90!)
     function block(
       key: string,
       x: number,
@@ -417,97 +533,406 @@ export function world(
       h: number,
       d: number,
       a = 0,
+      flipX = false,
+      rotZ = 0,
+      rotY = 0,
     ) {
-      const k = (d ? "b" : "p") + key + (map === 2 ? `:${Math.floor(x/20)},${Math.floor(z/20)}` : "");
+      const k = (d ? "b" : "p") + key;
       if (!batches.has(k)) batches.set(k, []);
-      const m = new T.Matrix4().makeRotationX(a);
-      m.scale(new T.Vector3(w, h, d || 1));
+      const m = new T.Matrix4();
+      const euler = new T.Euler(a, rotY, rotZ, "YXZ");
+      m.makeRotationFromEuler(euler);
+      m.scale(new T.Vector3(flipX ? -w : w, h, d || 1));
       m.setPosition(x, y, z);
       batches.get(k)!.push(m);
     }
-    const rows = db.maps[map].rows;
+
     let lamp = 0;
-    for (let z = -7; z < rows.length + 7; z++)
-      for (let x = -8; x < rows[0].length + 8; x++) {
+    function addLightGlow(x: number, y: number, z: number, colorHex: number, scale: number, addLight = true) {
+      const glow = new T.Sprite(
+        new T.SpriteMaterial({
+          map: glowTex,
+          color: colorHex,
+          transparent: true,
+          opacity: 0.48,
+          blending: T.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      glow.position.set(x, y, z + 0.14);
+      glow.scale.set(scale, scale, 1);
+      scene.add(glow);
+      lampGlowSprites.push(glow);
+      if (addLight && lamp < lamps.length) {
+        lamps[lamp++].position.set(x, y, z + 0.25);
+      }
+    }
+
+    function addBrazier(bx: number, bz: number, addLight = true) {
+      // 3D carved stone pedestal beneath ornate bronze fire bowl
+      block("ruin_wall", bx, 0.14, bz, 0.68, 0.28, 0.68);
+      block("brazier", bx, 0.84, bz, 1.16, 1.32, 0, -0.26);
+      addContact(bx, bz, 1.18, 0.66);
+      addLightGlow(bx, 1.24, bz, 0xff9a44, 2.35, addLight);
+    }
+
+    const useShaderGround = map === 0 || map === 2;
+    const cleanupList: Array<() => void> = [];
+
+    if (useShaderGround) {
+      const meta = buildMapDataTexture(rows, map);
+      cleanupList.push(() => meta.dataTex.dispose());
+
+      const grassSrc = tileImage("grass") || texture("grass0");
+      const roadSrc = tileImage("road") || texture("road0");
+      const ruinSrc = tileImage("ruin_floor") || texture("ruin_floor");
+      const floorSrc = tileImage("floor") || texture("floor");
+
+      const tRes = createTerrainMaterial(meta, {
+        grass: grassSrc,
+        road: roadSrc,
+        ruin: ruinSrc,
+        floor: floorSrc,
+      });
+      terrainUniforms = tRes.uniforms;
+      terrainUniforms.uCloudStrength.value = q === 0 ? 0.0 : 0.18;
+      cleanupList.push(tRes.dispose);
+
+      const wRes = createWaterMaterial(meta);
+      waterUniforms = wRes.uniforms;
+      cleanupList.push(wRes.dispose);
+
+      const groundW = numCols + meta.padX * 2;
+      const groundH = numRows + meta.padZ * 2;
+      if (map === 2) {
+        // Coarse 3x2 ground chunks for clean frustum culling with minimal draw calls
+        const stepX = groundW / 3;
+        const stepZ = groundH / 2;
+        for (let iz = 0; iz < 2; iz++) {
+          for (let ix = 0; ix < 3; ix++) {
+            const gMesh = new T.Mesh(new T.PlaneGeometry(stepX, stepZ), tRes.material);
+            gMesh.rotation.x = -Math.PI / 2;
+            gMesh.position.set(
+              -meta.padX + ix * stepX + stepX * 0.5 - 0.5,
+              0,
+              -meta.padZ + iz * stepZ + stepZ * 0.5 - 0.5,
+            );
+            gMesh.receiveShadow = true;
+            gMesh.name = "terrain-chunk";
+            terrain.add(gMesh);
+          }
+        }
+      } else {
+        const gMesh = new T.Mesh(new T.PlaneGeometry(groundW, groundH), tRes.material);
+        gMesh.rotation.x = -Math.PI / 2;
+        gMesh.position.set(numCols * 0.5 - 0.5, 0, numRows * 0.5 - 0.5);
+        gMesh.receiveShadow = true;
+        gMesh.name = "terrain-village";
+        terrain.add(gMesh);
+      }
+
+      const wMesh = new T.Mesh(new T.PlaneGeometry(groundW, groundH), wRes.material);
+      wMesh.rotation.x = -Math.PI / 2;
+      wMesh.position.set(numCols * 0.5 - 0.5, -0.09, numRows * 0.5 - 0.5);
+      wMesh.name = "water-plane";
+      terrain.add(wMesh);
+
+      activeTerrainCleanup = () => cleanupList.forEach((fn) => fn());
+    }
+
+    // --- Central Sun Temple Ruins Courtyard (map 2): Blazing Braziers, Arches & Rim Curbs ---
+    if (map === 2) {
+      // 4 blazing courtyard braziers framing the solar mosaic (immediately visible in Frame 1!)
+      addBrazier(47.2, 30.2, true);
+      addBrazier(60.8, 30.2, true);
+      addBrazier(47.2, 41.8, true);
+      addBrazier(60.8, 41.8, true);
+      // 4 scenic road & NW bridgehead braziers
+      addBrazier(15.2, 6.2, false);
+      addBrazier(20.6, 15.8, false);
+      addBrazier(39.2, 20.5, false);
+      addBrazier(69.5, 20.5, false);
+
+      // 2 dramatic NON-BLOCKING overhead 3D stone ruin archways framing the north courtyard rim
+      for (const ax of [48.5, 59.5]) {
+        // High overhead weathered stone lintel beam casting long Golden-Hour shadow
+        block("ruin_wall", ax, 2.75, 25.0, 4.4, 0.56, 0.72);
+        block("ruin_wall", ax - 1.7, 3.12, 25.0, 0.85, 0.24, 0.78);
+        block("ruin_wall", ax + 1.5, 3.18, 25.0, 1.15, 0.34, 0.78);
+        // Subtle high keystone accent
+        block("ruin_wall", ax, 2.48, 25.0, 0.9, 0.22, 0.82);
+        // Slim outer framing pillars resting far outside the walkable center
+        for (const side of [-1.85, 1.85]) {
+          block("ruin_wall", ax + side, 1.32, 25.0, 0.56, 2.64, 0.56);
+          block("ruin_wall", ax + side, 0.16, 25.0, 0.92, 0.32, 0.92);
+        }
+      }
+
+      // Low discontinuous visual-only stone border curbs & mossy rubble around the solar plaza
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2;
+        // Leave generous open N/S/E/W entrances so player & enemies flow freely
+        const ca = Math.abs(Math.cos(ang));
+        const sa = Math.abs(Math.sin(ang));
+        if (ca > 0.90 || sa > 0.90) continue;
+        const rx = 54 + Math.cos(ang) * 10.6;
+        const rz = 36 + Math.sin(ang) * 9.0;
+        if (rand() < 0.72) {
+          block("ruin_wall", rx, 0.09, rz, 1.25 + rand() * 0.45, 0.18, 0.42, 0, false, 0, -ang + Math.PI * 0.5);
+          if (rand() < 0.45) {
+            block("boulder", rx + (rand() - 0.5) * 0.8, 0.18, rz + (rand() - 0.5) * 0.6, 0.46 + rand() * 0.2, 0.42, 0, -0.28, rand() < 0.5);
+          }
+        }
+      }
+
+      // Scenic NE Autumn Lake 3D Wooden Pier (dynamically anchors to lake's southern shore)
+      let pierFound = false;
+      for (let x = 79; x <= 88 && !pierFound; x++) {
+        for (let z = 14; z <= 22 && !pierFound; z++) {
+          if (rows[z]?.[x] === "~" && rows[z + 1]?.[x] === ".") {
+            for (let k = 0; k < 3; k++) {
+              const pz = z - k + 0.5;
+              block("floor", x, 0.07, pz, 1.45, 0.14, 1.04);
+              // Timber pilings plunging into shallow lake water
+              for (const sx of [-0.62, 0.62]) {
+                block("#593728", x + sx, -0.14, pz, 0.14, 0.62, 0.14);
+              }
+            }
+            block("crates", x - 0.35, 0.50, z - 1.35, 0.82, 0.76, 0, -0.28, rand() < 0.5);
+            block("lamp", x + 0.42, 0.92, z - 1.6, 1.2, 1.65, 0, -0.24);
+            addLightGlow(x + 0.42, 1.48, z - 1.6, 0xffbc5a, 1.9, false);
+            pierFound = true;
+          }
+        }
+      }
+    }
+
+    let signpostsPlaced = 0;
+    let cratesPlaced = 0;
+
+    for (let z = -7; z < numRows + 7; z++)
+      for (let x = -8; x < numCols + 8; x++) {
         const c = rows[z]?.[x] ?? (map === 1 ? " " : "T");
         if (c === " ") continue;
         const y = height(x, z);
         const bridge = map === 2 && (x === 17 || x === 18) && c === "=";
-        if (c === "~") {
-          block("water", x, -0.12, z, 1, 0.02, 1);
-          continue;
-        }
-        if (
+        const adjWater =
           rows[z - 1]?.[x] === "~" ||
           rows[z + 1]?.[x] === "~" ||
           rows[z]?.[x - 1] === "~" ||
-          rows[z]?.[x + 1] === "~"
-        ) {
-          block("brick", x, y - 0.601, z, 1, 1.2, 1);
+          rows[z]?.[x + 1] === "~";
+        const adjLand =
+          c === "~" &&
+          (rows[z - 1]?.[x] !== "~" ||
+            rows[z + 1]?.[x] !== "~" ||
+            rows[z]?.[x - 1] !== "~" ||
+            rows[z]?.[x + 1] !== "~");
+
+        // Fallback interior wood floor (map 1)
+        if (!useShaderGround) {
+          block("floor", x, y, z, 1, 1, 0, -Math.PI / 2);
         }
-        block(
-          map === 1 || bridge
-            ? "floor"
-            : c === "=" || c === "s"
-              ? "road" + ((x + z * 3 + 64) % 4)
-              : "grass" + ((x * 5 + z + 96) % 4),
-          x,
-          y,
-          z,
-          1,
-          1,
-          0,
-          -Math.PI / 2,
-        );
+
+        // 3D Mossy stone retaining wall along water banks & bridge abutments
+        if (c !== "~" && adjWater) {
+          block(bridge ? "ruin_wall" : "brick", x, y - 0.50, z, 1.03, 1.06, 1.03);
+        }
+
+        // Thickened 3D wooden plank bridge with timber beams, stone piers & railings
         if (bridge) {
+          block("floor", x, y + 0.08, z, 1.04, 0.18, 1.04);
           if (rows[z - 1]?.[x] === "~") {
-            block("#784633", x, y + 0.24, z - 0.46, 1, 0.07, 0.08);
-            block("#593339", x - 0.4, y + 0.15, z - 0.46, 0.1, 0.45, 0.1);
+            block("bridge_rail", x, y + 0.48, z - 0.46, 1.05, 0.92, 0, -0.14);
+            block("ruin_wall", x, -0.22, z - 0.46, 0.42, 0.72, 0.36);
           }
           if (rows[z + 1]?.[x] === "~") {
-            block("#784633", x, y + 0.24, z + 0.46, 1, 0.07, 0.08);
-            block("#593339", x - 0.4, y + 0.15, z + 0.46, 0.1, 0.45, 0.1);
+            block("bridge_rail", x, y + 0.48, z + 0.46, 1.05, 0.92, 0, -0.14);
+            block("ruin_wall", x, -0.22, z + 0.46, 0.42, 0.72, 0.36);
           }
         }
+
+        // Floating lily pads near calm water edges
+        if (adjLand && map !== 1 && rand() < 0.28) {
+          const lx = x + (rand() - 0.5) * 0.35;
+          const lz = z + (rand() - 0.5) * 0.35;
+          const ls = 0.65 + rand() * 0.38;
+          block("lilypad", lx, -0.055, lz, ls, ls, 0, -Math.PI / 2, rand() < 0.5, rand() * Math.PI * 2);
+        }
+
+        // Shoreline cattails/reeds hugging land banks
+        if (c === "." && adjWater && map !== 1 && rand() < 0.55) {
+          let bx = x;
+          let bz = z;
+          if (rows[z - 1]?.[x] === "~") bz -= 0.22;
+          else if (rows[z + 1]?.[x] === "~") bz += 0.22;
+          if (rows[z]?.[x - 1] === "~") bx -= 0.22;
+          else if (rows[z]?.[x + 1] === "~") bx += 0.22;
+          const rs = 0.82 + rand() * 0.42;
+          block("reeds", bx + (rand() - 0.5) * 0.25, y + rs * 0.44, bz + (rand() - 0.5) * 0.18, rs, rs, 0, -0.24, rand() < 0.5);
+          addContact(bx, bz, rs * 0.55);
+        }
+
+        // Kingdom Road non-blocking micro-vignettes: low fences, stone kerbs, signposts & crates
+        if (map === 2 && c === "." && !adjWater && Math.max(Math.abs(x - 54), Math.abs(z - 36)) > 11) {
+          const roadN = rows[z - 1]?.[x] === "=";
+          const roadS = rows[z + 1]?.[x] === "=";
+          const roadW = rows[z]?.[x - 1] === "=";
+          const roadE = rows[z]?.[x + 1] === "=";
+          const roadAdj = (roadN ? 1 : 0) + (roadS ? 1 : 0) + (roadW ? 1 : 0) + (roadE ? 1 : 0);
+          if (roadAdj === 1) {
+            const rv = rand();
+            if (rv < 0.12 && (roadN || roadS)) {
+              // Low rustic wooden roadside fence rail
+              const fz = z + (roadN ? -0.34 : 0.34);
+              block("bridge_rail", x, 0.28, fz, 0.96, 0.56, 0, -0.14);
+            } else if (rv < 0.28) {
+              // Low weathered stone road kerb
+              const kx = x + (roadW ? -0.34 : roadE ? 0.34 : (rand() - 0.5) * 0.3);
+              const kz = z + (roadN ? -0.34 : roadS ? 0.34 : (rand() - 0.5) * 0.3);
+              block("ruin_wall", kx, 0.06, kz, roadN || roadS ? 0.62 : 0.24, 0.12, roadN || roadS ? 0.24 : 0.62);
+            } else if (signpostsPlaced < 8 && rv < 0.31) {
+              signpostsPlaced++;
+              block("signpost", x, 0.62, z, 1.0, 1.24, 0, -0.26, rand() < 0.5);
+              addContact(x, z, 0.62, 0.34);
+            } else if (cratesPlaced < 8 && rv > 0.965) {
+              cratesPlaced++;
+              block("crates", x, 0.44, z, 0.92, 0.88, 0, -0.26, rand() < 0.5);
+              addContact(x, z, 0.95, 0.52);
+            }
+          }
+        }
+
+        // Outer 3D Stepped Rock Cliffs & Elevated Forest Terraces + Biome Trees
         if (c === "T") {
-          const h = 2.45 + rand() * 1.3;
-          block(
-            rand() < 0.14 ? "gold" : "tree",
-            x + rand() * 0.55 - 0.25,
-            y + h * 0.46,
-            z,
-            h,
-            h,
-            0,
-            -0.26,
-          );
-        }
-        if (c === "." && map !== 1 && rand() < 0.55) {
-          block("flowers", x, y + 0.3, z, 0.9, 0.72, 0, -0.28);
-        }
-        if (c === "g") {
-          for (const s of [-0.28, 0.1, 0.35]) {
-            block("bush", x, y + 0.42, z + s, 1, 0.95, 0, -0.22);
+          let ledgeH = 0;
+          if (map === 2) {
+            const edgeDist = Math.min(x, z, numCols - 1 - x, numRows - 1 - z);
+            if (edgeDist <= -2) {
+              ledgeH = 2.2;
+              block("cliff", x, ledgeH * 0.5, z, 1.04, ledgeH, 1.04);
+            } else if (edgeDist <= 0) {
+              ledgeH = 1.1;
+              block("cliff", x, ledgeH * 0.5, z, 1.04, ledgeH, 1.04);
+            } else if (rand() < 0.12 && rows[z + 1]?.[x] === "T" && rows[z - 1]?.[x] === "T") {
+              ledgeH = 0.85;
+              block("cliff", x, ledgeH * 0.5, z, 1.02, ledgeH, 1.02);
+            }
+          }
+          const isAutumn = map === 2 && x > 62 && z < 36;
+          const rollT = rand();
+          let treeKind = "tree";
+          if (isAutumn) {
+            treeKind = rollT < 0.68 ? "gold" : rollT < 0.85 ? "tree" : "pine";
+          } else if (map === 2) {
+            treeKind = rollT < 0.62 ? "tree" : rollT < 0.85 ? "pine" : "gold";
+          } else {
+            treeKind = rollT < 0.16 ? "gold" : rollT < 0.30 ? "pine" : "tree";
+          }
+          const h = 2.6 + rand() * 1.25;
+          const tx = x + (rand() - 0.5) * 0.48;
+          const tz = z + (rand() - 0.5) * 0.28;
+          block(treeKind, tx, ledgeH + h * 0.47, tz, h, h, 0, -0.26, rand() < 0.5);
+          if (ledgeH < 0.1) addContact(tx, tz, h * 0.64, h * 0.35);
+          if (
+            map === 2 &&
+            ledgeH < 0.1 &&
+            rand() < 0.14 &&
+            rows[z + 1]?.[x] === "." &&
+            Math.max(Math.abs(x - 54), Math.abs(z - 36)) > 10
+          ) {
+            const stS = 0.66 + rand() * 0.22;
+            block("stump", x + (rand() - 0.5) * 0.4, stS * 0.42, z + 0.78, stS, stS, 0, -0.28, rand() < 0.5);
+            addContact(x, z + 0.78, stS * 0.88, stS * 0.46);
           }
         }
+
+        // Solid landmark: Mossy granite boulder ('O') + tiny satellite rocks
+        if (c === "O") {
+          const bs = 1.32 + rand() * 0.30;
+          block("boulder", x, y + bs * 0.44, z, bs, bs * 0.96, 0, -0.28, rand() < 0.5);
+          block("boulder", x + (rand() < 0.5 ? -0.68 : 0.68), 0.22, z + 0.38, 0.54, 0.50, 0, -0.28, rand() < 0.5);
+          addContact(x, z, bs * 1.25, bs * 0.68);
+        }
+
+        // Solid landmark: Broken ancient ruin pillar ('U') on 3D stepped stone plinth + broken wing-wall
+        if (c === "U") {
+          block("ruin_wall", x, 0.14, z, 1.24, 0.28, 1.24);
+          block("ruin_wall", x, 0.36, z, 0.94, 0.22, 0.94);
+          const ps = 1.95 + rand() * 0.35;
+          block("pillar", x, 0.38 + ps * 0.45, z, ps * 0.92, ps, 0, -0.26, rand() < 0.5);
+          // Short weathered 3D broken wing-wall stub projecting outward from courtyard center
+          const outDir = x < 54 ? -1 : 1;
+          block("ruin_wall", x + outDir * 0.82, 0.44, z, 0.92, 0.88, 0.42);
+          block("ruin_wall", x + outDir * 0.82, 0.92, z, 0.54, 0.16, 0.46);
+          // Non-blocking rubble & creeping ferns around plinth base
+          block("ruin_wall", x - outDir * 0.72, 0.10, z + 0.56, 0.34, 0.20, 0.30);
+          block("fern", x + outDir * 0.52, 0.38, z + 0.52, 0.85, 0.82, 0, -0.24, rand() < 0.5);
+          addContact(x, z, 1.65, 0.92);
+        }
+
+        // High-density 2.5-3x organic meadow flora (still zero polka-dot grid!)
+        if (c === "." && map !== 1 && !adjWater) {
+          const cluster = fbm2(x * 0.14 + 4.3, z * 0.14 + 9.7);
+          const inRuins = map === 2 && Math.hypot((x - 54) / 11, (z - 36) / 9) < 0.92;
+          const isSouth = map === 2 && z > 42;
+          const isAutumn = map === 2 && x > 62 && z < 36;
+          const flowerThresh = inRuins ? 0.72 : isSouth ? 0.50 : 0.58;
+          if (cluster > flowerThresh && rand() < 0.62) {
+            const count = isSouth ? (rand() < 0.5 ? 3 : 2) : rand() < 0.45 ? 2 : 1;
+            for (let k = 0; k < count; k++) {
+              const fx = x + (rand() - 0.5) * 0.90;
+              const fz = z + (rand() - 0.5) * 0.86;
+              const fs = 0.56 + rand() * 0.46;
+              block("flower_patch", fx, y + fs * 0.42, fz, fs, fs, 0, -0.28, rand() < 0.5);
+            }
+          } else if (!inRuins && rand() < 0.28) {
+            const count = isAutumn && rand() < 0.4 ? 2 : 1;
+            for (let k = 0; k < count; k++) {
+              const gx = x + (rand() - 0.5) * 0.90;
+              const gz = z + (rand() - 0.5) * 0.86;
+              const gs = 0.42 + rand() * 0.28;
+              block("grass_tuft", gx, y + gs * 0.42, gz, gs, gs, 0, -0.28, rand() < 0.5);
+            }
+          } else if (inRuins && rand() < 0.08) {
+            // Tiny sparse moss tuft peeking between flagstones
+            const gx = x + (rand() - 0.5) * 0.85;
+            const gz = z + (rand() - 0.5) * 0.85;
+            block("grass_tuft", gx, 0.16, gz, 0.36, 0.34, 0, -0.28, rand() < 0.5);
+          }
+        }
+
+        // Lush 3-4 sprite organic staggered bush & fern thickets
+        if (c === "g") {
+          const count = 3 + (rand() < 0.45 ? 1 : 0);
+          for (let k = 0; k < count; k++) {
+            const bx = x + (rand() - 0.5) * 0.86;
+            const bz = z + (rand() - 0.5) * 0.78;
+            const bs = 0.78 + rand() * 0.46;
+            const kind = rand() < 0.54 ? "bush" : "fern";
+            block(kind, bx, y + bs * 0.44, bz, bs, bs, 0, -0.24, rand() < 0.5);
+            if (k === 0) addContact(x, z, 1.18, 0.62);
+          }
+        }
+
+        // NPCs & village actors
         if ("PMNRW".includes(c)) {
           mat(c, () => (c === "W" ? spirit(5) : actor(c)));
           block(c, x, y + 0.61, z, 1.08, 1.27, 0, -0.28);
+          addContact(x, z, 0.82, 0.45);
         }
+
+        // Ornate wrought-iron pixel-art lantern post ('i') with warm additive halo
         if (c === "i") {
-          block("#563339", x, y + 0.82, z, 0.09, 1.7, 0.09);
-          block("#ffbc53", x, y + 1.53, z, 0.27, 0.37, 0.27);
-          for (const a of [1.31, 1.75]) {
-            block("#423144", x, y + a, z, 0.39, 0.09, 0.39);
-          }
-          block("#a5653d", x, y + 0.15, z, 0.29, 0.32, 0.29);
-          if (lamp < lamps.length) {
-            lamps[lamp++].position.set(x, y + 1.52, z + 0.2);
-          }
+          block("lamp", x, y + 0.94, z, 1.48, 1.94, 0, -0.24);
+          addContact(x, z, 0.86, 0.46);
+          addLightGlow(x, y + 1.54, z, 0xffbc5a, 1.85, true);
         }
+
+        // Village houses & Ember Lab
         if (c === "H" || c === "L") {
           const roof = c === "L" ? "roof" : "blue";
           block("wall", x, 1, z - 0.58, 3, 2, 2);
+          addContact(x, z - 0.2, 4.1, 2.2);
           for (const side of [-1, 1]) {
             block(
               roof,
@@ -549,6 +974,8 @@ export function world(
             block("#ffbc53", x, 1.8, z + 1.05, 0.52, 0.16, 0.08);
           }
         }
+
+        // Ember Lab interior walls & bookshelves
         if (map === 1 && (c === "#" || c === "B")) {
           block("floor", x, 0.75, z, 1, z === 7 ? 0.25 : 1.5, 1);
           if (c === "B") {
@@ -566,46 +993,62 @@ export function world(
           }
         }
       }
+
+    // Build consolidated instanced prop, foliage & 3D stone masonry batches
     for (const [k, list] of batches) {
-      const name = k.slice(1).split(":")[0];
-      const m = new T.InstancedMesh(
-        k[0] === "b" ? box : plane,
-        name === "water" ? water : mat(name),
-        list.length,
-      );
-      list.reverse().forEach((v, i) => m.setMatrixAt(i, v));
-      m.receiveShadow = true;
-      m.castShadow =
-        !/^(grass|road)/.test(name) &&
-        !["water", "flowers", "brick"].includes(name);
-      if (name === "tree" || name === "gold") {
-        groves.push({ mesh: m, trees: list });
+      const name = k.slice(1);
+      let mtrl: T.Material = mat(name);
+      if (name === "ruin_wall" || name === "cliff" || name === "brick") {
+        mtrl = stoneMat(name, name === "cliff" ? 0.95 : 0.42);
+      } else if (name === "tree" || name === "gold" || name === "pine") {
+        mtrl = foliageMat(name, { swayAmp: 0.045, swayFreq: 1.5, occlude: true, occludeWidth: 2.35 });
+      } else if (name === "pillar") {
+        mtrl = foliageMat(name, { swayAmp: 0.0, occlude: true, occludeWidth: 1.35 });
+      } else if (name === "bush" || name === "fern" || name === "reeds") {
+        mtrl = foliageMat(name, { swayAmp: 0.09, swayFreq: 2.35, occlude: false });
+      } else if (name === "flower_patch" || name === "grass_tuft") {
+        mtrl = foliageMat(name, { swayAmp: 0.11, swayFreq: 2.6, occlude: false });
       }
+      const m = new T.InstancedMesh(k[0] === "b" ? box : plane, mtrl, list.length);
+      list.reverse().forEach((v, i) => m.setMatrixAt(i, v));
+      m.receiveShadow = !["lamp", "brazier", "flower_patch", "grass_tuft"].includes(name);
+      m.castShadow = !/^(grass|road|flower_patch|grass_tuft|lilypad|reeds|bridge_rail|crates|signpost)/.test(name);
       m.name = name;
       terrain.add(m);
     }
+
+    // Single InstancedMesh for ALL baked ground contact shadows (crisp grounding in Low q=0 too!)
+    if (contactMatrices.length > 0) {
+      const sm = new T.InstancedMesh(plane, contactShadowMat, contactMatrices.length);
+      contactMatrices.forEach((mtx, i) => sm.setMatrixAt(i, mtx));
+      sm.renderOrder = 1;
+      sm.name = "contact-shadows";
+      terrain.add(sm);
+    }
   }
 
+  // Multi-height glowing foreground bokeh motes + midground golden pollen
   const dustGeo = new T.BufferGeometry();
   const rand = noise(4);
   dustGeo.setAttribute(
     "position",
     new T.Float32BufferAttribute(
-      Array.from({ length: 1200 }, (_, i) =>
-        i % 3 === 1 ? rand() * 4 : rand() * 28 - 14,
+      Array.from({ length: 1350 }, (_, i) =>
+        i % 3 === 1 ? 0.4 + rand() * 5.8 : rand() * 32 - 16,
       ),
       3,
     ),
   );
-  const dust = new T.Points(
-    dustGeo,
-    new T.PointsMaterial({
-      color: 0xffef94,
-      size: 0.045,
-      transparent: true,
-      opacity: 0.83,
-    }),
-  );
+  const dustMat = new T.PointsMaterial({
+    color: 0xffe49e,
+    map: glowTex,
+    size: 0.14,
+    transparent: true,
+    opacity: 0.72,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const dust = new T.Points(dustGeo, dustMat);
   scene.add(dust);
 
   function resize() {
@@ -629,7 +1072,8 @@ export function world(
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
     sun.shadow.mapSize.setScalar(n === 2 ? 2048 : 1024);
-    dustGeo.setDrawRange(0, [25, 190, 400][n]);
+    if (terrainUniforms) terrainUniforms.uCloudStrength.value = n === 0 ? 0.0 : 0.16;
+    dustGeo.setDrawRange(0, [45, 220, 450][n]);
     resize();
   }
 
@@ -731,7 +1175,7 @@ export function world(
       compZ = pz;
     }
 
-    clearSight(px, pz, wild);
+    foliageShared.uPlayerPos.value.set(px, 0, pz);
 
     if (face === 1) lastFlip = true;
     else if (face === 2) lastFlip = false;
@@ -1192,29 +1636,148 @@ export function world(
       addTrauma, true,
     );
 
-    // Lighting & atmosphere (preserved Lumen Vale HD-2D palette)
+    // Sync physical elemental shrine monolith with active shrine hazard (kind === 9)
+    let hasShrine = false;
+    const hazArr = bufs.hazards;
+    for (let i = 0; i + 6 < hazArr.length; i += 7) {
+      if (Math.floor(hazArr[i]) === 9) {
+        hasShrine = true;
+        const elemIdx = Math.floor(hazArr[i + 1]);
+        const sx = hazArr[i + 2];
+        const sz = hazArr[i + 3];
+        const prog = Math.min(1, Math.max(0, hazArr[i + 5]));
+        shrineGroup.visible = true;
+        shrineGroup.position.set(sx, 0, sz);
+        shrineHaloMat.color.set(palette[elemIdx] || "#6eeeff");
+        shrineHaloMat.opacity = 0.45 + prog * 0.4 + 0.14 * Math.sin(t * 0.008);
+        const hs = 2.0 + prog * 0.9 + Math.sin(t * 0.006) * 0.18;
+        shrineHalo.scale.set(hs, hs, 1);
+        break;
+      }
+    }
+    if (!hasShrine) shrineGroup.visible = false;
+
+    // Lighting & atmosphere (preserved Lumen Vale HD-2D palette + 3-phenomenon live sync)
     const day = Math.max(0, Math.sin(((minutes - 360) * Math.PI) / 720));
-    sun.position.set(
-      px + Math.cos((minutes * Math.PI) / 720) * 11,
-      8 + day * 8,
-      pz + 6,
-    );
+    const phen = wild && (bufs.phenomenonT ?? 0) > 0 ? (bufs.phenomenon ?? 0) : 0;
+
+    // Target Golden-Hour warm/cool palette & phenomenon overrides
+    let targetSky = new T.Color(0x6d8fd8).lerp(new T.Color(0x8fb0e8), day);
+    let targetGround = new T.Color(0x28233e).lerp(new T.Color(0x3d3658), day);
+    let targetSun = new T.Color(0xff9248).lerp(new T.Color(0xffca7a), day);
+    let targetFog = new T.Color(0x343f6b).lerp(new T.Color(0xe8c898), day);
+    let targetPhenTint = new T.Color(1, 1, 1);
+    let targetDustCol = new T.Color(0xffe49e);
+    let targetRayCol = new T.Color(0xffd98a);
+    let targetRayOp = map === 1 ? 0.0 : 0.13;
+    let targetSkyInt = 0.56 + day * 0.34;
+    let targetSunInt = 0.8 + day * 1.95;
+    let targetWind = q === 0 ? 0.38 : 1.0;
+    let lampGlowBase = 0.44 + (1 - day) * 0.38;
+
+    if (phen === 1) {
+      // Starfall Storm: indigo-violet twilight + silver moonlight + cool starlight rays
+      targetSky = new T.Color(0x6b7fff);
+      targetGround = new T.Color(0x242044);
+      targetSun = new T.Color(0xcbd8ff);
+      targetFog = new T.Color(0x2d3560);
+      targetPhenTint = new T.Color(0.84, 0.87, 1.08);
+      targetDustCol = new T.Color(0xc8e4ff);
+      targetRayCol = new T.Color(0xa6c4ff);
+      targetRayOp = 0.14;
+      targetSkyInt = 0.90;
+      targetSunInt = 1.45;
+      targetWind = q === 0 ? 0.55 : 1.5;
+      lampGlowBase = 0.72;
+    } else if (phen === 2) {
+      // Blood Moon: crimson-plum twilight + bright warm amber braziers/lamps
+      targetSky = new T.Color(0x9a4864);
+      targetGround = new T.Color(0x2e1a2a);
+      targetSun = new T.Color(0xff6b5a);
+      targetFog = new T.Color(0x472335);
+      targetPhenTint = new T.Color(1.06, 0.78, 0.80);
+      targetDustCol = new T.Color(0xff926b);
+      targetRayCol = new T.Color(0xff7d66);
+      targetRayOp = 0.12;
+      targetSkyInt = 0.72;
+      targetSunInt = 1.55;
+      targetWind = q === 0 ? 0.45 : 1.2;
+      lampGlowBase = 0.88;
+    } else if (phen === 3) {
+      // Tailwind Surge: sunlit emerald-gold gale + 2.6x wind sway
+      targetSky = new T.Color(0xc4ebd2);
+      targetGround = new T.Color(0x3a4d42);
+      targetSun = new T.Color(0xffe99c);
+      targetFog = new T.Color(0xc8e6be);
+      targetPhenTint = new T.Color(0.98, 1.06, 0.95);
+      targetDustCol = new T.Color(0xeaffb0);
+      targetRayCol = new T.Color(0xeaffb8);
+      targetRayOp = 0.16;
+      targetSkyInt = 1.2;
+      targetSunInt = 2.6;
+      targetWind = q === 0 ? 0.9 : 2.6;
+      lampGlowBase = 0.38;
+    }
+
+    const lerpK = 1 - Math.exp(-dt * 1.8);
+    // Dramatic low-angle diagonal Golden-Hour sun casting long architectural shadows
+    sun.position.set(px - 14, 9.5, pz + 7);
     sun.target.position.set(px, 0, pz);
-    sky.color.set(0x839cff).lerp(new T.Color(0xfff8e5), day);
-    sky.intensity = 0.64 + day * 1.26;
-    sun.color.set(0xff8747).lerp(new T.Color(0xffefd2), day);
-    sun.intensity = day * 2.1;
-    fog.color.set(0x30416e).lerp(new T.Color(0xffefc6), day);
-    water.uniforms.time.value = t / 1000;
-    water.uniforms.light.value = 0.25 + day * 0.8;
-    dust.position.set(px + Math.sin(t * 0.0004), Math.sin(t * 0.001) * 0.24, pz);
-    dust.rotation.y = t * 0.00004;
+    sky.color.lerp(targetSky, lerpK);
+    sky.groundColor.lerp(targetGround, lerpK);
+    sky.intensity += (targetSkyInt - sky.intensity) * lerpK;
+    sun.color.lerp(targetSun, lerpK);
+    sun.intensity += (targetSunInt - sun.intensity) * lerpK;
+    fog.color.lerp(targetFog, lerpK);
+    dustMat.color.lerp(targetDustCol, lerpK);
+
+    // Update terrain, water, foliage & volumetric God-Ray uniforms
+    const sec = t / 1000;
+    foliageShared.uTime.value = sec;
+    foliageShared.uWindStrength.value += (targetWind - foliageShared.uWindStrength.value) * lerpK;
+    godRayUniforms.uTime.value = sec;
+    godRayUniforms.uColor.value.lerp(targetRayCol, lerpK);
+    godRayUniforms.uOpacity.value += (targetRayOp - godRayUniforms.uOpacity.value) * lerpK;
+    // Gently wrap god-ray rig to coarse world grid so rays stay anchored to the ruins/forest
+    godRayRig.visible = map !== 1;
+    godRayRig.position.set(
+      Math.round(px / 10) * 10,
+      0,
+      Math.round(pz / 10) * 10,
+    );
+
+    if (terrainUniforms) {
+      terrainUniforms.uTime.value = sec;
+      terrainUniforms.uPhenTint.value.lerp(targetPhenTint, lerpK);
+    }
+    if (waterUniforms) {
+      waterUniforms.uTime.value = sec;
+      waterUniforms.uLight.value = 0.38 + day * 0.68;
+      waterUniforms.uPhenTint.value.lerp(targetPhenTint, lerpK);
+      waterUniforms.uFogColor.value.copy(fog.color);
+      waterUniforms.uFogDensity.value = fog.density;
+    }
+    for (let i = 0; i < lampGlowSprites.length; i++) {
+      const sp = lampGlowSprites[i];
+      const flick = 0.90 + 0.14 * Math.sin(t * 0.011 + i * 2.1) + 0.06 * Math.sin(t * 0.023 + i);
+      (sp.material as T.SpriteMaterial).opacity = lampGlowBase * flick;
+    }
+    for (let i = 0; i < lamps.length; i++) {
+      if (lamps[i].position.y > -50) {
+        lamps[i].intensity = 2.6 + 0.55 * Math.sin(t * 0.012 + i * 1.9);
+      }
+    }
+
+    const windDrift = phen === 3 ? 2.6 : 1.0;
+    dust.position.set(px + Math.sin(t * 0.0004 * windDrift) * (phen === 3 ? 2.8 : 1.2), Math.sin(t * 0.001) * 0.32, pz);
+    dust.rotation.y = t * 0.000045 * windDrift;
 
     // Smooth camera tracking + trauma-based squared shake & subtle FOV punch
     flash *= Math.exp(-dt * 8);
     trauma = Math.max(0, trauma - dt * 1.85);
     const shake = trauma * trauma * 0.42*prefs.shake;
-    const targetFov = 32 - power*1.2 + trauma * trauma * 1.8*prefs.shake + (dashT > 0.01 ? 0.65 : 0);
+    const baseFov = wild ? 30.5 : 31.5;
+    const targetFov = baseFov - power*1.2 + trauma * trauma * 1.8*prefs.shake + (dashT > 0.01 ? 0.65 : 0);
     if (Math.abs(cam.fov - targetFov) > 0.02) {
       cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-12 * dt));
       cam.updateProjectionMatrix();
@@ -1224,17 +1787,18 @@ export function world(
     const swayX = titleCam ? Math.sin(t * 0.0004) * 1.45 : 0;
     const focus = new T.Vector3(
       camX + swayX,
-      titleCam ? 0.8 : 0.55,
-      camZ - (map === 1 ? 0 : wild ? 0.5 : 1.0),
+      titleCam ? 0.85 : 0.60,
+      camZ - (map === 1 ? 0 : wild ? 0.85 : 1.1),
     );
-    const dist = map === 1 ? 12 : wild ? (cam.aspect < 1 ? 27 : 23.5) : 16.5;
+    // Classic HD-2D ~32.7° diorama pitch: 3D arches, cliffs, braziers & bridges stand tall!
+    const dist = map === 1 ? 12 : wild ? (cam.aspect < 1 ? 26.5 : 22.8) : 16.0;
     cam.position
       .copy(focus)
       .add(
         new T.Vector3(
           (flash * Math.sin(t * 0.1) * 0.14*prefs.shake) + shake * Math.sin(t * 0.13),
-          dist * (titleCam ? 0.66 : wild ? 0.66 : 0.6) + shake * Math.cos(t * 0.17) * 0.5,
-          dist * (wild ? 0.78 : 0.8),
+          dist * (titleCam ? 0.58 : wild ? 0.54 : 0.56) + shake * Math.cos(t * 0.17) * 0.5,
+          dist * (wild ? 0.84 : 0.83),
         ),
       );
     cam.lookAt(focus);
