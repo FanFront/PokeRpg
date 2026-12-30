@@ -72,6 +72,20 @@ pub struct ThreatTierDef {
     pub spd_mult: f32,
     pub shard_mult: f32,
     pub egg_mult: f32,
+    #[serde(default)]
+    pub elite_advance: f32,
+    #[serde(default)]
+    pub event_advance: f32,
+    #[serde(default)]
+    pub phenomenon_weight: u32,
+    #[serde(default)]
+    pub extra_surge: bool,
+    #[serde(default)]
+    pub double_chance: f32,
+    #[serde(default)]
+    pub relic_bonus: f32,
+    #[serde(default)]
+    pub starfall_interval: f32,
     pub desc: String,
 }
 

@@ -1251,7 +1251,14 @@
       "spd_mult": 1,
       "shard_mult": 1,
       "egg_mult": 1,
-      "desc": "Standard wild threat · Learn patterns and gather eggs"
+      "elite_advance": 0,
+      "event_advance": 0,
+      "phenomenon_weight": 0,
+      "extra_surge": false,
+      "double_chance": 0,
+      "relic_bonus": 0,
+      "starfall_interval": 0,
+      "desc": "Standard waves · Learn weaknesses and gather eggs"
     },
     {
       "id": 1,
@@ -1260,7 +1267,14 @@
       "spd_mult": 1.12,
       "shard_mult": 1.55,
       "egg_mult": 1.4,
-      "desc": "Faster foes and denser danmaku · +55% Shards, +40% Eggs"
+      "elite_advance": 12,
+      "event_advance": 10,
+      "phenomenon_weight": 1,
+      "extra_surge": true,
+      "double_chance": 0.25,
+      "relic_bonus": 0.35,
+      "starfall_interval": 0,
+      "desc": "Dual affixes, extra surges, frequent phenomena and rarer relics · +55% Shards, +40% Eggs"
     },
     {
       "id": 2,
@@ -1269,7 +1283,14 @@
       "spd_mult": 1.22,
       "shard_mult": 2.2,
       "egg_mult": 1.8,
-      "desc": "Relentless elites and frost/light packs · +120% Shards, +80% Eggs"
+      "elite_advance": 21,
+      "event_advance": 16,
+      "phenomenon_weight": 2,
+      "extra_surge": true,
+      "double_chance": 0.55,
+      "relic_bonus": 0.85,
+      "starfall_interval": 3.5,
+      "desc": "Dense elites, starfall surges and high-tier relics · +120% Shards, +80% Eggs"
     }
   ],
   "relic_sets": [
