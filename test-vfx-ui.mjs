@@ -120,17 +120,33 @@ try {
       assert.equal(atlasRow(id, 3), expected);
     }
   }
-  assert.equal(hdMoveEntry(0, 1)?.page, "sq128");
-  assert.equal(hdMoveEntry(0, 6)?.page, "sq256");
-  assert.equal(hdMoveEntry(0, 3), null);
-  assert.equal(hdMoveEntry(1, 1)?.page, "polar");
-  assert.equal(hdMoveEntry(1, 1)?.projection, "polar_ring");
-  assert.equal(hdMoveEntry(1, 6)?.page, "polar");
-  assert.equal(hdMoveEntry(3, 1)?.projection, "vertical_pillar");
-  assert.equal(hdMoveEntry(8, 1)?.projection, "beam_3part");
-  assert.equal(hdMoveEntry(9, 1)?.projection, "ground_arc");
-  assert.equal(hdMoveEntry(92, 1)?.projection, "beam_3part");
-  assert.equal(hdMoveEntry(18, 1), null);
+  assert.equal(hdMoveEntry(0, 1)?.shot?.page, "sq128");
+  assert.equal(hdMoveEntry(0, 1)?.shot?.row, 0);
+  assert.equal(hdMoveEntry(0, 3)?.shot?.page, "sq128");
+  assert.equal(hdMoveEntry(0, 3)?.shot?.row, 1);
+  assert.equal(hdMoveEntry(0, 6)?.shot?.page, "sq256");
+  assert.equal(hdMoveEntry(0, 6)?.shot?.row, 0);
+  assert.equal(hdMoveEntry(1, 1)?.polar?.style, "water_ripple");
+  assert.equal(hdMoveEntry(1, 6)?.polar?.style, "water_ripple");
+  assert.equal(hdMoveEntry(3, 1)?.primary?.projection, "vertical_pillar");
+  assert.equal(hdMoveEntry(3, 1)?.polar?.style, "electric_field");
+  assert.equal(hdMoveEntry(4, 1)?.shot?.page, "sq128");
+  assert.equal(hdMoveEntry(4, 1)?.shot?.row, 2);
+  assert.equal(hdMoveEntry(4, 6)?.shot?.page, "sq256");
+  assert.equal(hdMoveEntry(4, 6)?.shot?.row, 1);
+  assert.equal(hdMoveEntry(8, 1)?.beam?.palette, 0);
+  assert.equal(hdMoveEntry(8, 6)?.beam?.palette, 1);
+  assert.equal(hdMoveEntry(9, 1)?.arc?.page, "sq256");
+  assert.equal(hdMoveEntry(11, 1)?.polar?.style, "electric_field");
+  assert.equal(hdMoveEntry(11, 1)?.beam?.palette, 3);
+  assert.equal(hdMoveEntry(15, 1)?.polar?.style, "frost_domain");
+  assert.equal(hdMoveEntry(15, 1)?.beam?.palette, 4);
+  assert.equal(hdMoveEntry(17, 1)?.polar?.style, "astral_ward");
+  assert.equal(hdMoveEntry(92, 1)?.beam?.palette, 0);
+  assert.equal(hdMoveEntry(92, 1)?.beam?.capRow, 5);
+  assert.equal(hdMoveEntry(95, 1)?.polar?.style, "prismatic_reaction");
+  assert.equal(hdMoveEntry(96, 1)?.polar?.style, "prismatic_reaction");
+  assert.equal(hdMoveEntry(21, 1), null);
   console.log("Combat effects preferences, atlasRow/hdMoveEntry mapping and bilingual move catalog passed");
 } finally {
   await vite.close();

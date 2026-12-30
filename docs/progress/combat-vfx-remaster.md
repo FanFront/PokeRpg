@@ -89,3 +89,85 @@
 1. **音乐循环听感**：请在桌面浏览器和 Android 设备上从头播放 `vale.mp3` 并连续试听至少 10 次接缝，确认重拍、和声、混响过渡自然，再在接缝前后测试锁屏、切后台、静音及恢复。
 2. **Android WebView 真机验证**：按 README 中 Tauri v2 Android 流程构建 ARM64 APK 并在真机上验证 FPS/P95、纹理内存、触控热区、前后台切换、WebGL 上下文恢复及 `localStorage` / 存档持久化。
 3. **合并发布**：所有代码与文档提交均保存在分支 `feat/combat-vfx-remaster`，等待项目负责人确认后再合并至 `main`（并触发 CI 发布 APK）。
+
+---
+
+## HD-2D 像素特效全量重制 (`feat/hd-vfx-remaster`)
+
+- **分支状态**：`feat/hd-vfx-remaster`（本地提交，**未合并或推送至 `main`**，待视觉审阅授权）
+- **提交链路**：
+  - `60cb0b8` Phase 1：建立 HD-2D 像素 VFX 管线与 6 招原型图集（`pack-moves-hd.mjs`, `docs/move-vfx-hd.json`, `vfx-hd-{128,256,beams}.webp`）。
+  - `24043ea` Polar Tide Nova：将 `Tide Nova`（ID 1, Lv.1–6）迁移至无缝极坐标噪声图 + 统一 `32 px/u` 世界空间像素网格着色器（4×4 Bayer 有序抖动，消除大尺寸贴图缩放旋转导致的 Mixels/锯齿）。
+  - 本次 Phase 2A 提交：扩展至 **4 行无缝极坐标图集 + 10 大元素极坐标原型 + 2 张无缝光束条纹 + 7 套 5 阶元素光束/端点配色 + 11 张 HD 逐帧贴图（含 Wave A 新增 3 张）**，并完成着色器预热与惰性采样优化。
+
+### Phase 2A 图集体积与 `--verify` 校验
+
+| 页面 | 尺寸 | 单元格 | 体积（无损 WebP） | 校验结果 |
+|---|---|---:|---:|---|
+| `apps/web/public/vfx/vfx-hd-128.webp` | `1024×384` | `8×3 = 24`（`flame_orbit_base`, `flame_orbit_mid`, `quake_boulder`） | `80,126` B | `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| `apps/web/public/vfx/vfx-hd-256.webp` | `2048×1536` | `8×6 = 48`（`solar_corona`, `quake_tectonic`, `thunder_call`, `crescent_cleave`, `solar_beam_caps`, `boss_laser_caps`） | `454,518` B | `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| `apps/web/public/vfx/vfx-hd-beams.webp` | `1024×384` | `2×3 = 6`（`solar_beam_strip`, `boss_laser_strip`） | `164,478` B | `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| `apps/web/public/vfx/vfx-hd-polar.webp` | `256×256` | `1×4 = 4`（水纹/焦散/裂隙孢子风带/符文六晶射线） | `80,694` B | `meanSeam=16.29`, `maxRowSeam=20.31 (<25)`, `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| **合计（v3 清单）** | 均 `≤ 2048×2048` | `9 sheets + 2 beamSheets` / `69 entries` | **`779,816` B (~762 KB)** | 全绿（`decoder=pillow`） |
+
+### Phase 2A 覆盖与关键技术改动
+
+- **100% 大范围圆形 AoE / 领域 / 法阵 / 冲击波 / 迫击炮 / 元素反应 / 精灵大招**：通过 `vfx-hd-polar.webp`（4 行无缝周期纹理）+ 10 套统一 `32 px/u` 世界网格极坐标原型渲染（`water_ripple`, `spore_pool`, `seismic_quake`, `frost_domain`, `electric_field`, `astral_ward`, `fire_nova`, `wind_cyclone`, `prismatic_reaction`, `boss_hazard`）。
+- **100% 线性光束 / 连锁闪电 / 激光 / 冲刺拖尾**：复用 `vfx-hd-beams.webp` 2 套无缝滚动条纹，并在 `hdBeamFragmentShader` 与 `hdArtFragmentShader` 中实现统一的 5 阶元素色带重映射（`0=native`, `1=hyper_prism`, `2=water`, `3=lightning`, `4=frost`, `5=astral`, `6=charge_rush`），使蓄力、炮口与命中端点自动匹配光束属性色。
+- **Wave A 新增 HD 逐帧原图（已入图集，原始 JPG 仅留本地 scratch 不入库）**：
+  - `hd_flame_orbit_mid`（`sq128` row 1，Lv.3–5 装甲火轮）
+  - `hd_quake_boulder`（`sq128` row 2，Lv.1–5 滚动赭石巨岩与岩石普攻）
+  - `hd_quake_tectonic`（`sq256` row 1，Lv.6 熔岩裂纹玄武岩喷发）
+- **性能与可读性优化**：
+  - `hdPolarFragmentShader`：将 16 分支 `bayer4` 替换为无分支算术公式；将 5 次无条件贴图采样改为按 `arch` 惰性采样（如 `fire_nova` 仅 2 次采样）；以 `pickStop()` 压缩 50 分支色表；新增 `rimScale = clamp(2.0 / R, 0.35, 1.0)` 收细大半径 `frost_domain` / `electric_field` 边缘并降低内部密度。
+  - 新增 `moves.prewarm(renderer, cam)` 并在 `apps/web/src/world.ts` 启动时预编译全部 VFX 着色器，彻底消除首次施法 JIT 卡顿与 `smoke.mjs` 2500ms 点击超时。
+
+### Phase 2A 验证结果
+
+- `node pack-moves-hd.mjs "$ART/scratch/hd_sources" && node pack-moves-hd.mjs --verify`: exit 0（`version=3`, `sheets=9`, `beamSheets=2`, `entries=69`, `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0`, `maxRowSeam=20.31`）。
+- `pnpm test`: exit 0（`cargo test` 38/38、`simulate 10000` ok、`test-effects.mjs`、`test-music.mjs`、`test-vfx-ui.mjs` v3、`test-moves.mjs` 283 timelines）。
+- `pnpm build`: exit 0（`dist/assets/index-C-5EoE7j.js` `300.33 kB`, `game_wasm_bg-B8Mdpvzn.wasm` `621.71 kB`）。
+- `VFX_URL=http://127.0.0.1:3000 node smoke-vfx.mjs`: exit 0。
+- `CHROME=/usr/bin/google-chrome node smoke.mjs`: exit 0（未修改 `smoke.mjs`，含离线 PWA 重载、竖横屏及真实点击暂停/构筑）。
+- 视觉核验截图（位于会话 artifact 目录）：`p2_flame_lv3_mid.png`, `p2_quake_lv1.png`, `p2_quake_lv6.png`, `p2_hyper_prism_lv6.png`, `p2_spore_venom_lv6.png`, `p2_glacial_domain_lv6.png`, `p2_astral_sanctum_lv6.png`, `p2_volt_tesla_lv6.png`, `p2_magma_caldera_lv6.png`, `p2_boss_mortar.png`, `p2_stress_all_hd.png`, `p2_combat_kindlet.png`（全部 0 控制台/着色器错误）。
+
+### Wave B 待补生图素材清单（`PARTIAL` / `BLOCKED`：`gemini-nano-banana-3` 配额冷却）
+
+> 当前未生成以下专用位图子形时，继续诚实回退至已打包的 `/moves.webp`（`legacyArt`），**不使用简陋几何体冒充正式逐帧美术**。配额恢复后直接按下列规格生图至 `scratch/hd_sources/<name>.jpg` 并接入 `pack-moves-hd.mjs`。
+
+通用风格前缀：`crisp HD-2D pixel art VFX sprite sheet, Octopath Traveler / Sea of Stars style, #251e38 dark indigo pixel outline, flat solid background matching Chroma key, strict grid with generous empty margins, no text, no shadows, no anti-aliased fringe`
+
+#### A. 18 张缺失唯一剪影（`4×2` 网格，左→右 / 上→下：0–1 蓄力、2–4 循环运动、5–7 命中碎裂消散）
+
+| # | 文件名（`scratch/hd_sources/`） | 目标图集 | 抠像色 | 提示词核心（追加至通用前缀） |
+|---:|---|---|---|---|
+| 1 | `hd_gale_boomerang.jpg` | `sq128` | `#FF00FF` | `spinning emerald-teal wind boomerang crescent blades, 4x2 grid 8 frames` |
+| 2 | `hd_gale_skyrender.jpg` | `sq256` | `#FF00FF` | `evolved teal-gold twin skyrending cyclone glaive blades with razor wind arcs, 4x2 grid` |
+| 3 | `hd_frost_shards.jpg` | `sq128` | `#FF00FF` | `faceted sapphire-cyan ice crystal lancet shard projectiles shattering into frost dust, 4x2 grid` |
+| 4 | `hd_blizzard_nova.jpg` | `sq256` | `#FF00FF` | `evolved glacial diamond blizzard spikes and frost star impact burst, 4x2 grid` |
+| 5 | `hd_starfall_meteor.jpg` | `sq256` | `#00FF00` | `royal violet and starlight gold falling astral meteor comet bursting into star shards, 4x2 grid` |
+| 6 | `hd_phantom_tempest.jpg` | `sq256` | `#00FF00` | `phantom emerald-violet spectral vortex crescent storm blades dissipating into wisps, 4x2 grid` |
+| 7 | `hd_homing_wisp.jpg` | `sq128` | `#FF00FF` | `tiny ember-fox homing spirit flame wisps with bright gold cores and curved tails, 4x2 grid` |
+| 8 | `hd_phoenix_swarm.jpg` | `sq256` | `#FF00FF` | `evolved blazing phoenix feather spirit birds soaring and bursting in golden embers, 4x2 grid` |
+| 9 | `hd_crystal_aegis.jpg` | `sq128` | `#FF00FF` | `orbiting amber-cyan polygonal crystal shield facets gleaming and shattering, 4x2 grid` |
+| 10 | `hd_bastion_monolith.jpg` | `sq256` | `#FF00FF` | `evolved towering golden-obsidian bastion monolith shield slamming into crystalline shards, 4x2 grid` |
+| 11 | `hd_tidal_geyser.jpg` | `sq256` | `#FF00FF` | `vertical erupting sapphire-white water geyser column with foam crown and splashing droplets, 4x2 grid` |
+| 12 | `hd_water_bubble_shot.jpg` | `sq128` | `#FF00FF` | `glossy aqua-blue pressurized water bubble orbs popping into crisp white foam droplets, 4x2 grid` |
+| 13 | `hd_thorn_leaf_shot.jpg` | `sq128` | `#FF00FF` | `sharp lime-emerald razor thorn leaves spinning and shredding into pollen sparks, 4x2 grid` |
+| 14 | `hd_astral_star_shot.jpg` | `sq128` | `#00FF00` | `bright four-point golden-violet starlight bolts sparkling and bursting into dust, 4x2 grid` |
+| 15 | `hd_flame_claw_arc.jpg` | `sq256` | `#00FF00` | `wide curved blazing orange-gold triple flame claw slash arc dissipating into embers, 4x2 grid` |
+| 16 | `hd_electric_slash.jpg` | `sq256` | `#FF00FF` | `sharp curved gold-cyan high-voltage lightning slash crescent with crackling sparks, 4x2 grid` |
+| 17 | `hd_enemy_crimson_orb.jpg` | `sq128` | `#00FF00` | `hostile dark-crimson core orb with bright scarlet-gold jagged danger rim bursting into embers, 4x2 grid` |
+| 18 | `hd_boss_void_bolt.jpg` | `sq256` | `#00FF00` | `Boss void-magenta and crimson lance bolt with crackling black-gold aura exploding violently, 4x2 grid` |
+
+#### B. 6 张可选专用无缝光束条纹（`1×3` 横向无缝行，当前已由 `hdBeamFragmentShader` 色带重映射临时覆盖）
+
+| # | 文件名（`scratch/hd_sources/`） | 目标图集 | 抠像色 | 提示词核心（追加至通用前缀） |
+|---:|---|---|---|---|
+| 1 | `hd_hyper_prism_strip.jpg` | `beams` | `#00FF00` | `3 stacked horizontal seamless looping rainbow-gold prismatic crystal beam strips` |
+| 2 | `hd_water_beam_strip.jpg` | `beams` | `#FF00FF` | `3 stacked horizontal seamless looping high-pressure sapphire-foam hydro torrent beam strips` |
+| 3 | `hd_lightning_beam_strip.jpg` | `beams` | `#FF00FF` | `3 stacked horizontal seamless looping crackling gold-cyan jagged lightning beam strips` |
+| 4 | `hd_frost_beam_strip.jpg` | `beams` | `#FF00FF` | `3 stacked horizontal seamless looping crystalline cyan-white frost laser beam strips` |
+| 5 | `hd_astral_beam_strip.jpg` | `beams` | `#00FF00` | `3 stacked horizontal seamless looping royal violet and starlight gold rune beam strips` |
+| 6 | `hd_charge_rush_strip.jpg` | `beams` | `#00FF00` | `3 stacked horizontal seamless looping hostile crimson-orange speedline charge dash strips` |
+

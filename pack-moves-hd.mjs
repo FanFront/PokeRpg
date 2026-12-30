@@ -1,8 +1,7 @@
 // node pack-moves-hd.mjs <sources-dir>
 // node pack-moves-hd.mjs --verify
-// Packs dedicated per-move HD-2D pixel VFX sheets into lossless WebP atlases
-// with chroma-key removal, spill cleanup, crisp alpha snapping, palette tightening,
-// and seamless horizontal wrap for beam strips.
+// Packs dedicated per-move HD-2D pixel VFX sheets + 4-row seamless polar utility atlas
+// into lossless WebP atlases (every page strictly <= 2048x2048) and writes docs/move-vfx-hd.json (v3).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -116,6 +115,9 @@ if (args[0] === "--verify") {
     if (width !== expectedW || height !== expectedH) {
       throw new Error(`Page ${pageId} dimension mismatch: got ${width}x${height}, expected ${expectedW}x${expectedH}`);
     }
+    if (width > 2048 || height > 2048) {
+      throw new Error(`Page ${pageId} exceeds 2048x2048 texture cap: ${width}x${height}`);
+    }
 
     const isPolar = pageId === "polar";
     const isBeam = pageId === "beams";
@@ -124,31 +126,38 @@ if (args[0] === "--verify") {
     let chromaLeaks = 0;
 
     if (isPolar) {
-      let minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0;
       let seamDiff = 0;
-      for (let y = 0; y < height; y++) {
-        const idx0 = (y * width + 0) * 4;
-        const idxE = (y * width + (width - 1)) * 4;
-        seamDiff +=
-          Math.abs(rgba[idx0] - rgba[idxE]) +
-          Math.abs(rgba[idx0 + 1] - rgba[idxE + 1]) +
-          Math.abs(rgba[idx0 + 2] - rgba[idxE + 2]);
-        for (let x = 0; x < width; x++) {
-          const idx = (y * width + x) * 4;
-          const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2];
-          if (r < minR) minR = r; if (r > maxR) maxR = r;
-          if (g < minG) minG = g; if (g > maxG) maxG = g;
-          if (b < minB) minB = b; if (b > maxB) maxB = b;
+      let maxMeanSeam = 0;
+      for (let row = 0; row < page.rows; row++) {
+        let minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0;
+        let rowSeam = 0;
+        const y0 = row * page.cellH;
+        for (let y = y0; y < y0 + page.cellH; y++) {
+          const idx0 = (y * width + 0) * 4;
+          const idxE = (y * width + (width - 1)) * 4;
+          rowSeam +=
+            Math.abs(rgba[idx0] - rgba[idxE]) +
+            Math.abs(rgba[idx0 + 1] - rgba[idxE + 1]) +
+            Math.abs(rgba[idx0 + 2] - rgba[idxE + 2]);
+          for (let x = 0; x < width; x++) {
+            const idx = (y * width + x) * 4;
+            const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2];
+            if (r < minR) minR = r; if (r > maxR) maxR = r;
+            if (g < minG) minG = g; if (g > maxG) maxG = g;
+            if (b < minB) minB = b; if (b > maxB) maxB = b;
+          }
         }
-      }
-      const meanSeam = seamDiff / (height * 3);
-      if (maxR - minR <= 120 || maxG - minG <= 120 || maxB - minB <= 120) {
-        emptyTiles++;
-        process.stderr.write(`Polar tile low variance: R=${maxR - minR} G=${maxG - minG} B=${maxB - minB}\n`);
-      }
-      if (meanSeam >= 25) {
-        borderLeaks++;
-        process.stderr.write(`Polar tile seam discontinuity: meanSeam=${meanSeam.toFixed(2)}\n`);
+        const meanSeam = rowSeam / (page.cellH * 3);
+        if (meanSeam > maxMeanSeam) maxMeanSeam = meanSeam;
+        seamDiff += rowSeam;
+        if (maxR - minR <= 100 || maxG - minG <= 100 || maxB - minB <= 100) {
+          emptyTiles++;
+          process.stderr.write(`Polar row ${row} low variance: R=${maxR - minR} G=${maxG - minG} B=${maxB - minB}\n`);
+        }
+        if (meanSeam >= 25) {
+          borderLeaks++;
+          process.stderr.write(`Polar row ${row} seam discontinuity: meanSeam=${meanSeam.toFixed(2)}\n`);
+        }
       }
       totalEmpty += emptyTiles;
       totalBorder += borderLeaks;
@@ -156,7 +165,8 @@ if (args[0] === "--verify") {
         page: pageId,
         size: [width, height],
         cells: page.cols * page.rows,
-        meanSeam: Number(meanSeam.toFixed(2)),
+        meanSeam: Number((seamDiff / (height * 3)).toFixed(2)),
+        maxRowSeam: Number(maxMeanSeam.toFixed(2)),
         emptyTiles,
         borderLeaks,
         chromaLeaks,
@@ -165,31 +175,18 @@ if (args[0] === "--verify") {
       continue;
     }
 
-    // Collect cells actively referenced by manifest entries
     const activeCells = [];
     if (isBeam) {
-      for (const entry of manifest.entries) {
-        if (entry.beam) {
-          for (let r = 0; r < entry.beam.variants; r++) {
-            activeCells.push({
-              col: entry.beam.col,
-              row: entry.beam.rowStart + r,
-              key: entry.key,
-              label: `${entry.name}:beam${r}`,
-            });
-          }
+      for (const bs of manifest.beamSheets) {
+        for (let r = 0; r < bs.variants; r++) {
+          activeCells.push({ col: bs.col, row: bs.rowStart + r, key: bs.key, label: `${bs.name}:v${r}` });
         }
       }
     } else {
-      for (const entry of manifest.entries) {
-        if (entry.page === pageId) {
+      for (const s of manifest.sheets) {
+        if (s.page === pageId) {
           for (let f = 0; f < 8; f++) {
-            activeCells.push({
-              col: f,
-              row: entry.row,
-              key: entry.key,
-              label: `${entry.name}:f${f}`,
-            });
+            activeCells.push({ col: f, row: s.row, key: s.key, label: `${s.name}:f${f}` });
           }
         }
       }
@@ -205,10 +202,7 @@ if (args[0] === "--verify") {
         const isYEdge = y === 0 || y === page.cellH - 1;
         for (let x = 0; x < page.cellW; x++) {
           const idx = ((ty + y) * width + (tx + x)) * 4;
-          const r = rgba[idx];
-          const g = rgba[idx + 1];
-          const b = rgba[idx + 2];
-          const a = rgba[idx + 3];
+          const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2], a = rgba[idx + 3];
           if (a > maxA) maxA = a;
           const isEdge = isBeam ? isYEdge : isYEdge || x === 0 || x === page.cellW - 1;
           if (isEdge && a > edgeA) edgeA = a;
@@ -249,6 +243,8 @@ if (args[0] === "--verify") {
   process.stdout.write(
     JSON.stringify({
       version: manifest.version,
+      sheets: manifest.sheets.length,
+      beamSheets: manifest.beamSheets.length,
       entries: manifest.entries.length,
       emptyTiles: totalEmpty,
       borderLeaks: totalBorder,
@@ -268,200 +264,185 @@ if (!srcDir) {
   throw new Error("Usage: node pack-moves-hd.mjs <sources-dir> | --verify");
 }
 
-// Phase 1 HD-2D prototype manifest specification
+// Helper constructors for compact, consistent v3 move entries
+const allLv = [1, 2, 3, 4, 5, 6];
+const polar = (style, yOffset = 0.075, radiusScale = 1.0) => ({ style, yOffset, radiusScale });
+const beamSolar = (palette, scrollSpeed = 2.2, heightRatio = 2.25) => ({
+  col: 0,
+  rowStart: 0,
+  variants: 3,
+  scrollSpeed,
+  heightRatio,
+  palette,
+  capPage: "sq256",
+  capRow: 4,
+  chargeFrames: [0, 1],
+  muzzleFrames: [2, 4],
+  impactFrames: [5, 6, 7],
+});
+const beamJagged = (palette, scrollSpeed = 3.2, heightRatio = 2.45, hostile = false) => ({
+  col: 1,
+  rowStart: 0,
+  variants: 3,
+  scrollSpeed,
+  heightRatio,
+  palette,
+  capPage: "sq256",
+  capRow: hostile ? 5 : 4,
+  chargeFrames: [0, 1],
+  muzzleFrames: [2, 4],
+  impactFrames: [5, 6, 7],
+});
+const shot128 = (row, yOffset = 0.52, scale = 1.08, spin = 0) => ({
+  page: "sq128",
+  row,
+  yOffset,
+  scale,
+  spin,
+  chargeFrames: [0, 1],
+  motionFrames: [2, 3, 4, 3],
+  impactFrames: [5, 6, 7],
+});
+const shot256 = (row, yOffset = 0.6, scale = 1.24, spin = 0) => ({
+  page: "sq256",
+  row,
+  yOffset,
+  scale,
+  spin,
+  chargeFrames: [0, 1],
+  motionFrames: [2, 3, 4, 3],
+  impactFrames: [5, 6, 7],
+});
+const windArc = {
+  page: "sq256",
+  row: 3,
+  yOffset: 0.34,
+  scale: 1.18,
+  chargeFrames: [0, 1],
+  motionFrames: [2, 3, 4, 3],
+  impactFrames: [2, 3, 4, 5, 6, 7],
+};
+
+// Phase 2A HD-2D manifest specification (version 3)
+// All 11 available HD sheets + 4-row seamless polar atlas + 7 beam palette styles
 const spec = {
-  version: 2,
-  generator: "image_gen_hd2d_per_move+polar_procedural",
+  version: 3,
+  generator: "image_gen_hd2d_per_move+polar_procedural_v3",
   pages: {
-    sq128: { path: "/vfx/vfx-hd-128.webp", cellW: 128, cellH: 128, cols: 8, rows: 1 },
-    sq256: { path: "/vfx/vfx-hd-256.webp", cellW: 256, cellH: 256, cols: 8, rows: 5 },
+    sq128: { path: "/vfx/vfx-hd-128.webp", cellW: 128, cellH: 128, cols: 8, rows: 3 },
+    sq256: { path: "/vfx/vfx-hd-256.webp", cellW: 256, cellH: 256, cols: 8, rows: 6 },
     beams: { path: "/vfx/vfx-hd-beams.webp", cellW: 512, cellH: 128, cols: 2, rows: 3 },
-    polar: { path: "/vfx/vfx-hd-polar.webp", cellW: 256, cellH: 64, cols: 1, rows: 2 },
+    polar: { path: "/vfx/vfx-hd-polar.webp", cellW: 256, cellH: 64, cols: 1, rows: 4 },
   },
+  sheets: [
+    { name: "flame_orbit_base", page: "sq128", row: 0, source: "hd_flame_orbit_base.jpg", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "flame_orbit_mid", page: "sq128", row: 1, source: "hd_flame_orbit_mid.jpg", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "quake_boulder", page: "sq128", row: 2, source: "hd_quake_boulder.jpg", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "solar_corona", page: "sq256", row: 0, source: "hd_flame_orbit_evo.jpg", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "quake_tectonic", page: "sq256", row: 1, source: "hd_quake_tectonic.jpg", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "thunder_call", page: "sq256", row: 2, source: "hd_thunder_call.jpg", key: "magenta", colors: 48, pixelMargin: 4, featherRight: false, paletteBias: "cool", bottomAnchor: true },
+    { name: "crescent_cleave", page: "sq256", row: 3, source: "hd_crescent_cleave.jpg", key: "magenta", colors: 48, pixelMargin: 6, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "solar_beam_caps", page: "sq256", row: 4, source: "hd_solar_beam_caps.jpg", key: "magenta", colors: 56, pixelMargin: 5, featherRight: true, paletteBias: "warm", bottomAnchor: false },
+    { name: "boss_laser_caps", page: "sq256", row: 5, source: "hd_boss_laser_caps.jpg", key: "green", colors: 56, pixelMargin: 5, featherRight: true, paletteBias: "warm", bottomAnchor: false },
+  ],
+  beamSheets: [
+    { name: "solar_beam_strip", col: 0, rowStart: 0, variants: 3, source: "hd_solar_beam_strip.jpg", key: "magenta", colors: 56, paletteBias: "warm" },
+    { name: "boss_laser_strip", col: 1, rowStart: 0, variants: 3, source: "hd_boss_laser_strip.jpg", key: "green", colors: 56, paletteBias: "warm" },
+  ],
   entries: [
+    // === Active Skills (0..17) ===
+    { id: 0, levels: [1, 2], name: "Flame Orbit", shot: shot128(0, 0.55, 1.08, 0) },
+    { id: 0, levels: [3, 4, 5], name: "Flame Orbit Mid", shot: shot128(1, 0.58, 1.18, 0) },
+    { id: 0, levels: [6], name: "Solar Corona", shot: shot256(0, 0.62, 1.24, 2.8) },
+    { id: 1, levels: allLv, name: "Tide Nova", polar: polar("water_ripple", 0.075) },
+    { id: 2, levels: allLv, name: "Spore Pods", polar: polar("spore_pool", 0.075) },
     {
-      id: 0,
-      levels: [1, 2],
-      name: "Flame Orbit",
-      page: "sq128",
-      row: 0,
-      source: "hd_flame_orbit_base.jpg",
-      key: "magenta",
-      projection: "billboard",
-      anchor: [0.5, 0.5],
-      yOffset: 0.55,
-      scale: 1.08,
-      spin: 0,
-      motionFrames: [2, 3, 4, 3],
-      chargeFrames: [0, 1],
-      impactFrames: [5, 6, 7],
-      colors: 48,
-      pixelMargin: 3,
-      layer: "world",
-      featherRight: false,
-      paletteBias: "warm",
+      id: 3, levels: allLv, name: "Thunder Call",
+      primary: { page: "sq256", row: 2, projection: "vertical_pillar", yOffset: 0.06, scale: 1.0, spin: 0, chargeFrames: [0, 1], motionFrames: [2, 3, 4, 3], impactFrames: [2, 3, 4, 5, 6, 7] },
+      polar: polar("electric_field", 0.065),
     },
-    {
-      id: 0,
-      levels: [6],
-      name: "Solar Corona",
-      page: "sq256",
-      row: 0,
-      source: "hd_flame_orbit_evo.jpg",
-      key: "magenta",
-      projection: "billboard",
-      anchor: [0.5, 0.5],
-      yOffset: 0.62,
-      scale: 1.24,
-      spin: 2.8,
-      motionFrames: [2, 3, 4, 3],
-      chargeFrames: [0, 1],
-      impactFrames: [5, 6, 7],
-      colors: 56,
-      pixelMargin: 6,
-      layer: "world",
-      featherRight: false,
-      paletteBias: "warm",
-    },
-    {
-      id: 1,
-      levels: [1, 2, 3, 4, 5, 6],
-      name: "Tide Nova",
-      page: "polar",
-      row: 0,
-      projection: "polar_ring",
-      polarStyle: "water_ripple",
-      pixelDensity: 32,
-      anchor: [0.5, 0.5],
-      yOffset: 0.075,
-      scale: 1.0,
-      spin: 1.4,
-      layer: "ground",
-    },
-    {
-      id: 3,
-      levels: [1, 2, 3, 4, 5, 6],
-      name: "Thunder Call",
-      page: "sq256",
-      row: 1,
-      source: "hd_thunder_call.jpg",
-      key: "magenta",
-      projection: "vertical_pillar",
-      anchor: [0.5, 0.94],
-      yOffset: 0.06,
-      scale: 1.0,
-      spin: 0,
-      motionFrames: [2, 3, 4, 3],
-      chargeFrames: [0, 1],
-      impactFrames: [2, 3, 4, 5, 6, 7],
-      colors: 48,
-      pixelMargin: 4,
-      layer: "world",
-      featherRight: false,
-      paletteBias: "cool",
-    },
-    {
-      id: 9,
-      levels: [1, 2, 3, 4, 5, 6],
-      name: "Crescent Cleave",
-      page: "sq256",
-      row: 2,
-      source: "hd_crescent_cleave.jpg",
-      key: "magenta",
-      projection: "ground_arc",
-      anchor: [0.5, 0.5],
-      yOffset: 0.34,
-      scale: 1.18,
-      spin: 0,
-      motionFrames: [2, 3, 4, 3],
-      chargeFrames: [0, 1],
-      impactFrames: [2, 3, 4, 5, 6, 7],
-      colors: 48,
-      pixelMargin: 6,
-      layer: "ground",
-      featherRight: false,
-      paletteBias: "cool",
-    },
-    {
-      id: 8,
-      levels: [1, 2, 3, 4, 5, 6],
-      name: "Solar Beam",
-      page: "sq256",
-      row: 3,
-      source: "hd_solar_beam_caps.jpg",
-      key: "magenta",
-      projection: "beam_3part",
-      anchor: [0.5, 0.5],
-      yOffset: 0.44,
-      scale: 1.0,
-      spin: 0,
-      chargeFrames: [0, 1],
-      muzzleFrames: [2, 4],
-      impactFrames: [5, 6, 7],
-      colors: 56,
-      pixelMargin: 5,
-      layer: "world",
-      featherRight: true,
-      paletteBias: "warm",
-      beam: {
-        col: 0,
-        rowStart: 0,
-        variants: 3,
-        source: "hd_solar_beam_strip.jpg",
-        scrollSpeed: 2.2,
-        heightRatio: 2.25,
-      },
-    },
-    {
-      id: 92,
-      levels: [1],
-      name: "Boss III · Cross laser",
-      page: "sq256",
-      row: 4,
-      source: "hd_boss_laser_caps.jpg",
-      key: "green",
-      projection: "beam_3part",
-      anchor: [0.5, 0.5],
-      yOffset: 0.48,
-      scale: 1.0,
-      spin: 0,
-      chargeFrames: [0, 1],
-      muzzleFrames: [2, 4],
-      impactFrames: [5, 6, 7],
-      colors: 56,
-      pixelMargin: 5,
-      layer: "world",
-      featherRight: true,
-      paletteBias: "warm",
-      beam: {
-        col: 1,
-        rowStart: 0,
-        variants: 3,
-        source: "hd_boss_laser_strip.jpg",
-        scrollSpeed: 3.1,
-        heightRatio: 2.45,
-      },
-    },
+    { id: 4, levels: [1, 2, 3, 4, 5], name: "Quake Slam", shot: shot128(2, 0.48, 1.15, 4.5), polar: polar("seismic_quake", 0.075) },
+    { id: 4, levels: [6], name: "Tectonic Rupture", shot: shot256(1, 0.56, 1.32, 0), polar: polar("seismic_quake", 0.075) },
+    { id: 7, levels: allLv, name: "Starfall", polar: polar("astral_ward", 0.075) },
+    { id: 8, levels: [1, 2, 3, 4, 5], name: "Solar Beam", beam: beamSolar(0, 2.2, 2.25) },
+    { id: 8, levels: [6], name: "Hyper Prism", beam: beamSolar(1, 2.8, 2.45) },
+    { id: 9, levels: [1, 2, 3, 4, 5], name: "Crescent Cleave", arc: windArc },
+    { id: 11, levels: allLv, name: "Volt Turret", polar: polar("electric_field", 0.075), beam: beamJagged(3, 4.2, 2.6, false) },
+    { id: 12, levels: allLv, name: "Tidal Geyser", polar: polar("water_ripple", 0.075) },
+    { id: 13, levels: allLv, name: "Bramble Bloom", polar: polar("spore_pool", 0.075) },
+    { id: 15, levels: allLv, name: "Glacial Prism", polar: polar("frost_domain", 0.075), beam: beamSolar(4, 2.6, 2.4) },
+    { id: 16, levels: allLv, name: "Magma Mines", polar: polar("seismic_quake", 0.075) },
+    { id: 17, levels: allLv, name: "Astral Ward", polar: polar("astral_ward", 0.075) },
+
+    // === Spirits (18..65): HD Fire/Rock shots, Elemental Beams, Arcs & ALL 16 AoE Ultimates ===
+    { id: 18, levels: [1, 2, 3], name: "Kindlet Basic", shot: shot128(0, 0.5, 1.05, 0) },
+    { id: 19, levels: [1, 2, 3], name: "Kindlet Third Strike", shot: shot128(0, 0.5, 1.15, 0), polar: polar("fire_nova", 0.075) },
+    { id: 20, levels: [1, 2, 3], name: "Solar Rain", shot: shot128(1, 0.56, 1.15, 0), polar: polar("fire_nova", 0.075) },
+    { id: 22, levels: [1, 2, 3], name: "Dewfin Third Strike", beam: beamSolar(2, 2.8, 2.2) },
+    { id: 23, levels: [1, 2, 3], name: "Tsunami Pulse", polar: polar("water_ripple", 0.075) },
+    { id: 25, levels: [1, 2, 3], name: "Briar Third Strike", arc: windArc },
+    { id: 26, levels: [1, 2, 3], name: "Verdant Bloom", polar: polar("spore_pool", 0.075) },
+    { id: 27, levels: [1, 2, 3], name: "Raijinx Basic", beam: beamJagged(3, 4.0, 2.4, false) },
+    { id: 28, levels: [1, 2, 3], name: "Raijinx Third Strike", beam: beamJagged(3, 4.6, 2.6, false) },
+    { id: 29, levels: [1, 2, 3], name: "Thunder Prison", polar: polar("electric_field", 0.075) },
+    { id: 30, levels: [1, 2, 3], name: "Craglet Basic", shot: shot128(2, 0.48, 1.08, 4.2) },
+    { id: 31, levels: [1, 2, 3], name: "Craglet Third Strike", shot: shot128(2, 0.48, 1.18, 4.8), polar: polar("seismic_quake", 0.075) },
+    { id: 32, levels: [1, 2, 3], name: "Mountain Bastion", shot: shot256(1, 0.54, 1.25, 0), polar: polar("seismic_quake", 0.075) },
+    { id: 35, levels: [1, 2, 3], name: "Tempest Domain", polar: polar("wind_cyclone", 0.075) },
+    { id: 37, levels: [1, 2, 3], name: "Frostel Third Strike", polar: polar("frost_domain", 0.075) },
+    { id: 38, levels: [1, 2, 3], name: "Absolute Zero", polar: polar("frost_domain", 0.075) },
+    { id: 40, levels: [1, 2, 3], name: "Luminel Third Strike", beam: beamSolar(5, 2.5, 2.3) },
+    { id: 41, levels: [1, 2, 3], name: "Celestial Judgment", polar: polar("astral_ward", 0.075) },
+    { id: 42, levels: [1, 2, 3], name: "Fire Horn Basic", shot: shot128(0, 0.5, 1.05, 0) },
+    { id: 43, levels: [1, 2, 3], name: "Fire Horn Third Strike", shot: shot128(0, 0.5, 1.15, 0), polar: polar("fire_nova", 0.075) },
+    { id: 44, levels: [1, 2, 3], name: "Volcanic Charge", shot: shot128(1, 0.54, 1.18, 0), polar: polar("fire_nova", 0.075) },
+    { id: 47, levels: [1, 2, 3], name: "Breaker Wave", polar: polar("water_ripple", 0.075) },
+    { id: 49, levels: [1, 2, 3], name: "Mushroom Third Strike", polar: polar("spore_pool", 0.075) },
+    { id: 50, levels: [1, 2, 3], name: "Forest Court", polar: polar("spore_pool", 0.075) },
+    { id: 52, levels: [1, 2, 3], name: "Gold Spark Third Strike", beam: beamJagged(3, 4.4, 2.5, false) },
+    { id: 53, levels: [1, 2, 3], name: "Storm Shears", polar: polar("electric_field", 0.075) },
+    { id: 54, levels: [1, 2, 3], name: "Amber Pebble Basic", shot: shot128(2, 0.46, 1.0, 4.0) },
+    { id: 55, levels: [1, 2, 3], name: "Amber Pebble Third Strike", shot: shot128(2, 0.46, 1.12, 4.5) },
+    { id: 56, levels: [1, 2, 3], name: "Amber Citadel", shot: shot256(1, 0.54, 1.24, 0), polar: polar("seismic_quake", 0.075) },
+    { id: 59, levels: [1, 2, 3], name: "Teal Gust Crosswinds", polar: polar("wind_cyclone", 0.075) },
+    { id: 61, levels: [1, 2, 3], name: "Cyan Floe Third Strike", polar: polar("frost_domain", 0.075) },
+    { id: 62, levels: [1, 2, 3], name: "Ice Shelf", polar: polar("frost_domain", 0.075) },
+    { id: 65, levels: [1, 2, 3], name: "Constellation", polar: polar("astral_ward", 0.075) },
+
+    // === Enemies, Elites, Boss & Triggers (66..96) ===
+    { id: 67, levels: [1], name: "Flame Charge", beam: beamJagged(6, 3.6, 2.3, true) },
+    { id: 69, levels: [1], name: "Fire Mortar", polar: polar("boss_hazard", 0.075) },
+    { id: 71, levels: [1], name: "Vine Slam", polar: polar("spore_pool", 0.075) },
+    { id: 73, levels: [1], name: "Lightning Laser", beam: beamJagged(3, 4.2, 2.4, true) },
+    { id: 75, levels: [1], name: "Rock Slam", polar: polar("boss_hazard", 0.075) },
+    { id: 77, levels: [1], name: "Frost Mine", polar: polar("boss_hazard", 0.075) },
+    { id: 79, levels: [1], name: "Astral Ray", beam: beamSolar(5, 2.9, 2.35) },
+    { id: 81, levels: [1], name: "Burrow Slam", polar: polar("boss_hazard", 0.075) },
+    { id: 82, levels: [1], name: "Mirror Guard", polar: polar("astral_ward", 0.075) },
+    { id: 83, levels: [1], name: "Rally", polar: polar("spore_pool", 0.075) },
+    { id: 84, levels: [1], name: "Slime Pounce", polar: polar("water_ripple", 0.075) },
+    { id: 85, levels: [1], name: "Bat Dive", beam: beamJagged(6, 3.8, 2.25, true) },
+    { id: 86, levels: [1], name: "Laser Grid", beam: beamJagged(3, 4.4, 2.4, true) },
+    { id: 89, levels: [1], name: "Boss I · Charge", beam: beamJagged(6, 3.8, 2.55, true) },
+    { id: 92, levels: [1], name: "Boss III · Cross laser", beam: beamJagged(0, 3.1, 2.45, true) },
+    { id: 93, levels: [1], name: "Boss III · Mortar", polar: polar("boss_hazard", 0.075) },
+    { id: 95, levels: [1], name: "Elemental Reaction", polar: polar("prismatic_reaction", 0.08) },
+    { id: 96, levels: [1], name: "Relic Counter", polar: polar("prismatic_reaction", 0.08) },
   ],
 };
 
 mkdirSync(join(outRoot, "vfx"), { recursive: true });
 
 // Record source SHA-256 hashes
-for (const entry of spec.entries) {
-  if (entry.source) {
-    const full = join(srcDir, entry.source);
-    entry.sha256 = createHash("sha256").update(readFileSync(full)).digest("hex");
-  }
-  if (entry.beam) {
-    const bFull = join(srcDir, entry.beam.source);
-    entry.beam.sha256 = createHash("sha256").update(readFileSync(bFull)).digest("hex");
-  }
+for (const s of spec.sheets) {
+  s.sha256 = createHash("sha256").update(readFileSync(join(srcDir, s.source))).digest("hex");
+}
+for (const b of spec.beamSheets) {
+  b.sha256 = createHash("sha256").update(readFileSync(join(srcDir, b.source))).digest("hex");
 }
 
 const pyPack = `
 import json, math, os, sys
-from collections import deque
 from PIL import Image
 
 spec = json.loads(sys.argv[1])
@@ -474,8 +455,6 @@ def key_image(path, key_kind, palette_bias):
     px = im.load()
     out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     opx = out.load()
-
-    # Pass 1: Remove pure chroma-key background (handles outer bg + enclosed ring holes)
     for y in range(h):
         for x in range(w):
             r, g, b = px[x, y]
@@ -487,12 +466,8 @@ def key_image(path, key_kind, palette_bias):
                 excess = g - max(r, b)
                 is_core = excess > 72 and g > 115
                 is_dark_fringe = excess > 48 and g > 95 and max(r, b) < 85
-            if is_core or is_dark_fringe:
-                opx[x, y] = (0, 0, 0, 0)
-            else:
-                opx[x, y] = (r, g, b, 255)
+            opx[x, y] = (0, 0, 0, 0) if (is_core or is_dark_fringe) else (r, g, b, 255)
 
-    # Pass 2: 3-iteration edge de-spill & halo cleanup around transparent neighbors
     for it in range(3):
         to_clear = []
         to_despill = []
@@ -512,17 +487,12 @@ def key_image(path, key_kind, palette_bias):
                 if key_kind == "magenta":
                     excess = min(r, b) - g
                     if excess > 32 and (g < 110 or it == 0):
-                        # Remove JPEG magenta halo around outlines
                         to_clear.append((x, y))
                     elif excess > 14:
                         cap = g + 12
                         nr = min(r, cap) if palette_bias == "cool" else r
-                        nb = min(b, cap)
-                        # If warm sprite, pull strong blue-magenta tint down cleanly
-                        if palette_bias == "warm" and b > g + 14:
-                            nb = min(b, g + 10)
+                        nb = min(b, g + 10) if palette_bias == "warm" else min(b, cap)
                         if nr < r or nb < b:
-                            # Pull towards darker outline tone if near shadow
                             to_despill.append((x, y, nr, g, nb, 255))
                     elif palette_bias == "warm" and b > g + 22 and b > 70 and r > 70:
                         to_despill.append((x, y, r, g, g + 12, 255))
@@ -537,7 +507,6 @@ def key_image(path, key_kind, palette_bias):
         for x, y, r, g, b, a in to_despill:
             opx[x, y] = (r, g, b, a)
 
-    # Pass 3: Remove isolated 1-2px magenta/green JPEG speck islands anywhere inside
     for y in range(h):
         for x in range(w):
             r, g, b, a = opx[x, y]
@@ -547,10 +516,9 @@ def key_image(path, key_kind, palette_bias):
                 opx[x, y] = (0, 0, 0, 0)
             elif key_kind == "green" and g > max(r, b) + 28 and g > 100:
                 opx[x, y] = (0, 0, 0, 0)
-
     return out
 
-def find_grid_bands(im, expected_count, axis, min_fg=4):
+def find_grid_bands(im, expected_count, axis):
     w, h = im.size
     a = im.getchannel("A")
     if axis == "y":
@@ -561,7 +529,6 @@ def find_grid_bands(im, expected_count, axis, min_fg=4):
         means = list(a.resize((w, 1), Image.Resampling.BOX).getdata())
         counts = [m * h / 255.0 for m in means]
         length = w
-
     edges = [0]
     for k in range(1, expected_count):
         target = length * k / float(expected_count)
@@ -599,19 +566,13 @@ def find_tight_y_bands(im, expected=3, min_fg=8):
     assert len(bands) == expected, f"Expected {expected} beam bands, got {bands}"
     return bands
 
-def snap_and_quantize(tile_img, n_colors, clear_border=True, clear_x=True, preserve_rgb_key=None):
+def snap_and_quantize(tile_img, n_colors, clear_border=True, clear_x=True):
     w, h = tile_img.size
     px = tile_img.load()
-    # Hard-snap alpha edges to crisp pixel art (zero muddy fringe)
     for y in range(h):
         for x in range(w):
             r, g, b, a = px[x, y]
-            if a < 96:
-                px[x, y] = (0, 0, 0, 0)
-            else:
-                px[x, y] = (r, g, b, 255)
-
-    # Clear transparent margin guard
+            px[x, y] = (0, 0, 0, 0) if a < 96 else (r, g, b, 255)
     if clear_border:
         for x in range(w):
             px[x, 0] = (0, 0, 0, 0)
@@ -626,98 +587,75 @@ def snap_and_quantize(tile_img, n_colors, clear_border=True, clear_x=True, prese
             if w > 3:
                 px[1, y] = (0, 0, 0, 0)
                 px[w - 2, y] = (0, 0, 0, 0)
-
-    # Adaptive color quantization ONLY on opaque foreground pixels (zero alpha contamination, no dithering)
     opaque_rgb = []
     coords = []
     for y in range(h):
         for x in range(w):
             r, g, b, a = px[x, y]
-            if a == 255:
-                # Keep pure hot white cores crisp
-                if r > 246 and g > 244 and b > 228:
-                    continue
+            if a == 255 and not (r > 246 and g > 244 and b > 228):
                 opaque_rgb.append((r, g, b))
                 coords.append((x, y))
     if len(opaque_rgb) > n_colors:
         strip = Image.new("RGB", (len(opaque_rgb), 1))
         strip.putdata(opaque_rgb)
         qstrip = strip.quantize(colors=n_colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
-        qdata = list(qstrip.getdata())
-        for (x, y), (r, g, b) in zip(coords, qdata):
+        for (x, y), (r, g, b) in zip(coords, list(qstrip.getdata())):
             px[x, y] = (r, g, b, 255)
-
-    # Zero RGB wherever alpha == 0
     for y in range(h):
         for x in range(w):
-            r, g, b, a = px[x, y]
-            if a == 0:
+            if px[x, y][3] == 0:
                 px[x, y] = (0, 0, 0, 0)
     return tile_img
 
-def make_horizontal_seamless(strip_img, overlap=48):
+def make_horizontal_seamless(strip_img, overlap=56):
     w, h = strip_img.size
     px = strip_img.load()
     out = strip_img.copy()
     opx = out.load()
-    # Cross-fade a half-shifted copy across a seam window centered at x=0/w
     for x in range(w):
-        # Distance from nearest edge
         d = min(x, w - 1 - x)
         if d < overlap:
-            t = d / float(overlap) # 0 at edge, 1 at interior
-            # Smoothstep
+            t = d / float(overlap)
             s = t * t * (3.0 - 2.0 * t)
             mx = (x + w // 2) % w
             for y in range(h):
                 r1, g1, b1, a1 = px[x, y]
                 r2, g2, b2, a2 = px[mx, y]
-                # Edge converges cleanly to center-shifted sample
                 wa = s * a1 + (1.0 - s) * a2
                 if wa < 64:
                     opx[x, y] = (0, 0, 0, 0)
                 else:
-                    # Premultiplied blend
                     w1 = s * a1
                     w2 = (1.0 - s) * a2
                     denom = max(1.0, w1 + w2)
-                    nr = int(round((r1 * w1 + r2 * w2) / denom))
-                    ng = int(round((g1 * w1 + g2 * w2) / denom))
-                    nb = int(round((b1 * w1 + b2 * w2) / denom))
-                    opx[x, y] = (nr, ng, nb, 255)
+                    opx[x, y] = (
+                        int(round((r1 * w1 + r2 * w2) / denom)),
+                        int(round((g1 * w1 + g2 * w2) / denom)),
+                        int(round((b1 * w1 + b2 * w2) / denom)),
+                        255,
+                    )
     return out
 
-def feather_right_edge(cell_img, width_px=22):
+def feather_right_edge(cell_img, width_px=36):
     w, h = cell_img.size
     px = cell_img.load()
     for x in range(max(0, w - width_px), w):
         t = (w - 1 - x) / float(width_px)
-        # Keep slight taper so clipped right beam exit never reads as a blunt vertical chop
         for y in range(h):
-            r, g, b, a = px[x, y]
-            if a == 0:
+            if px[x, y][3] == 0:
                 continue
-            if t < 0.08:
-                px[x, y] = (0, 0, 0, 0)
-            elif t < 0.45 and ((x + y) % 2 == 0):
+            if t < 0.08 or (t < 0.45 and ((x + y) % 2 == 0)):
                 px[x, y] = (0, 0, 0, 0)
     return cell_img
 
 def generate_polar_atlas(width=256, row_h=64):
-    """Generates a compact 256x128 mathematically seamless (periodic) RGBA polar pattern atlas.
-    Row 0 (water_wave_strip):
-      R = organic multi-octave wave crest heightfield (periodic in x)
-      G = crisp foam cluster & spray mask (periodic in x)
-      B = radial current streaks (periodic in x)
-      A = 255
-    Row 1 (water_caustic_strip):
-      R = periodic Worley/Voronoi caustic ridge network (periodic in x & y)
-      G = offset secondary caustic + swirl ridge layer (periodic in x & y)
-      B = crisp droplet/sparkle hash clusters (periodic in x & y)
-      A = 255
+    """Generates a 256x256 4-row mathematically seamless polar utility atlas:
+      Row 0 (water):    R=wave crest heightfield, G=foam clusters, B=radial streaks
+      Row 1 (caustics): R=Worley caustics, G=offset caustics, B=sparkle droplets
+      Row 2 (tectonic): R=inverted Voronoi fissures, G=bubbling spore cells, B=spiral gale ribbons
+      Row 3 (arcane):   R=stepped pixel rune glyphs, G=6-fold hex crystal lattice, B=radial rays
     """
-    import random
-    out = Image.new("RGBA", (width, row_h * 2), (0, 0, 0, 255))
+    out = Image.new("RGBA", (width, row_h * 4), (0, 0, 0, 255))
     px = out.load()
 
     def clamp_u8(v):
@@ -728,11 +666,11 @@ def generate_polar_atlas(width=256, row_h=64):
         n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
         return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
 
-    def periodic_fbm_x(u, v, seed=1):
+    def periodic_fbm(u, v, seed=1, octaves=((4, 2), (8, 3), (16, 5), (32, 8))):
         val = 0.0
         amp = 0.52
         norm = 0.0
-        for freq_x, freq_y in ((4, 2), (8, 3), (16, 5), (32, 8)):
+        for freq_x, freq_y in octaves:
             fx = u * freq_x
             fy = v * freq_y
             ix0 = int(math.floor(fx))
@@ -756,7 +694,7 @@ def generate_polar_atlas(width=256, row_h=64):
             amp *= 0.5
         return val / max(1e-6, norm)
 
-    def worley_periodic(u, v, cells_x, cells_y, seed):
+    def worley_pair(u, v, cells_x, cells_y, seed):
         px_c = u * cells_x
         py_c = v * cells_y
         ix = int(math.floor(px_c))
@@ -767,60 +705,101 @@ def generate_polar_atlas(width=256, row_h=64):
             for dx in (-1, 0, 1):
                 cx = (ix + dx) % cells_x
                 cy = (iy + dy) % cells_y
-                ox = hash2(cx, cy, seed)
-                oy = hash2(cx, cy, seed + 17)
-                fx = (ix + dx + ox) - px_c
-                fy = (iy + dy + oy) - py_c
+                fx = (ix + dx + hash2(cx, cy, seed)) - px_c
+                fy = (iy + dy + hash2(cx, cy, seed + 17)) - py_c
                 d = math.sqrt(fx * fx + fy * fy)
                 if d < d1:
                     d2 = d1
                     d1 = d
                 elif d < d2:
                     d2 = d
-        # Bright ridge along cell borders (classic water caustics)
-        edge = max(0.0, 1.0 - min(1.0, (d2 - d1) * 3.1))
-        return edge * edge
+        return d1, d2
 
-    # Row 0: wave crest heightfield (R), crisp foam clusters (G), radial streaks (B)
+    # Row 0: wave crests (R), crisp foam clusters (G), radial streaks (B)
     for y in range(row_h):
         v = y / float(row_h)
         for x in range(width):
             u = x / float(width)
             ang = u * math.pi * 2.0
-            # Multi-harmonic crest profile guarantees silky smooth wrap + jagged pixel ridges
-            lobe = (
-                0.50
-                + 0.22 * math.sin(ang * 5.0 + 0.4)
-                + 0.14 * math.sin(ang * 11.0 - 1.1)
-                + 0.08 * math.sin(ang * 19.0 + 2.2)
-            )
-            turb = periodic_fbm_x(u, v, seed=11)
-            crest = max(0.0, min(1.0, lobe * 0.62 + turb * 0.48 - 0.05))
-            # Crisp foamy froth ridge + droplet spray clusters
-            f_noise = periodic_fbm_x(u, v * 1.4, seed=29)
-            w_edge = worley_periodic(u, v, 12, 4, seed=43)
-            foam = max(0.0, min(1.0, (f_noise - 0.28) * 1.65 + w_edge * 0.45))
-            # Radial current streaks (high frequency in angle, stretched across v)
-            s_noise = periodic_fbm_x(u, v * 0.35, seed=71)
+            lobe = 0.50 + 0.22 * math.sin(ang * 5.0 + 0.4) + 0.14 * math.sin(ang * 11.0 - 1.1) + 0.08 * math.sin(ang * 19.0 + 2.2)
+            crest = max(0.0, min(1.0, lobe * 0.62 + periodic_fbm(u, v, 11) * 0.48 - 0.05))
+            d1, d2 = worley_pair(u, v, 12, 4, 43)
+            w_edge = max(0.0, 1.0 - min(1.0, (d2 - d1) * 3.1))
+            foam = max(0.0, min(1.0, (periodic_fbm(u, v * 1.4, 29) - 0.28) * 1.65 + (w_edge * w_edge) * 0.45))
+            s_noise = periodic_fbm(u, v * 0.35, 71)
             streak = max(0.0, min(1.0, (math.sin(ang * 18.0 + s_noise * 5.0) * 0.5 + 0.5) * 0.6 + s_noise * 0.45))
             px[x, y] = (clamp_u8(crest), clamp_u8(foam), clamp_u8(streak), 255)
 
-    # Row 1: periodic Worley caustic web (R), offset secondary caustics (G), crisp sparkle mask (B)
+    # Row 1: Worley caustics (R), offset caustics (G), sparkle dots (B)
     for y in range(row_h):
         v = y / float(row_h)
         for x in range(width):
             u = x / float(width)
-            c1 = worley_periodic(u, v, 10, 4, seed=101)
-            c2 = worley_periodic((u + 0.37) % 1.0, (v + 0.29) % 1.0, 14, 5, seed=131)
-            sp = periodic_fbm_x(u, v, seed=173)
-            # Sharpen sparkling pixel droplets
+            d1, d2 = worley_pair(u, v, 10, 4, 101)
+            c1 = max(0.0, 1.0 - min(1.0, (d2 - d1) * 3.1)) ** 2
+            d3, d4 = worley_pair((u + 0.37) % 1.0, (v + 0.29) % 1.0, 14, 5, 131)
+            c2 = max(0.0, 1.0 - min(1.0, (d4 - d3) * 3.1)) ** 2
+            sp = periodic_fbm(u, v, 173)
             dot = hash2(x, y, 211)
             spark = max(0.0, min(1.0, (sp - 0.45) * 2.2 + (0.65 if dot > 0.94 else 0.0)))
             px[x, row_h + y] = (clamp_u8(c1), clamp_u8(c2), clamp_u8(spark), 255)
 
+    # Row 2: Voronoi magma fissures (R), bubbling spore pockets (G), spiral gale ribbons (B)
+    for y in range(row_h):
+        v = y / float(row_h)
+        for x in range(width):
+            u = x / float(width)
+            d1, d2 = worley_pair(u, v, 8, 3, 251)
+            # Razor-sharp glowing fissure cracks
+            fissure = max(0.0, 1.0 - min(1.0, (d2 - d1) * 6.5)) ** 2.2
+            # Bubbling organic cellular interiors (spore pods / lava blisters)
+            b1, _ = worley_pair((u + 0.13) % 1.0, (v + 0.21) % 1.0, 14, 4, 293)
+            bubble = max(0.0, 1.0 - min(1.0, b1 * 2.0)) ** 1.4
+            # Sweeping diagonal gale / vine ribbons periodic in x
+            ang = u * math.pi * 2.0
+            fbm = periodic_fbm(u, v, 317)
+            ribbon = max(0.0, math.sin(ang * 6.0 + v * 9.0 + fbm * 2.4)) ** 2.0
+            gale = max(0.0, min(1.0, ribbon * 0.8 + periodic_fbm(u, v, 331) * 0.35))
+            px[x, row_h * 2 + y] = (clamp_u8(fissure), clamp_u8(bubble), clamp_u8(gale), 255)
+
+    # Row 3: stepped pixel arcane rune glyphs (R), hex crystal lattice (G), radial sharp rays (B)
+    for y in range(row_h):
+        v = y / float(row_h)
+        for x in range(width):
+            u = x / float(width)
+            # 16 periodic stepped pixel glyph cells across x
+            gx = x % 16
+            cell_id = x // 16
+            gy = y % 16
+            h_val = hash2(cell_id, y // 16, 401)
+            rune = 0.0
+            # Crisp symmetric diamond / bar / cross arcane pixel glyph patterns
+            if gy in (2, 13) and 2 <= gx <= 13:
+                rune = 0.9
+            elif gx == 7 or gx == 8:
+                if 4 <= gy <= 11 and h_val > 0.3:
+                    rune = 1.0
+            if abs(gx - 7.5) + abs(gy - 7.5) < 4.8 and abs(gx - 7.5) + abs(gy - 7.5) > 2.6:
+                rune = 1.0
+            elif (gx in (3, 12) and gy in (5, 6, 9, 10)) and h_val > 0.45:
+                rune = 0.85
+
+            # Hex/triangular crystal lattice (periodic in x & y)
+            ang = u * math.pi * 2.0
+            hx = math.sin(u * math.pi * 12.0 + v * math.pi * 4.0)
+            hy = math.sin(u * math.pi * 12.0 - v * math.pi * 4.0)
+            hz = math.sin(v * math.pi * 8.0)
+            crystal = max(0.0, 1.0 - min(1.0, min(abs(hx), abs(hy), abs(hz)) * 2.8))
+            crystal = max(0.0, min(1.0, crystal ** 1.15))
+
+            # Sharp electric / sunburst radial rays (periodic in x, seam-smooth)
+            r1 = max(0.0, math.sin(ang * 10.0 + periodic_fbm(u, v, 449) * 2.2)) ** 2.2
+            r2 = max(0.0, math.sin(ang * 14.0 - v * 4.0)) ** 2.6
+            rays = max(0.0, min(1.0, r1 * 0.72 + r2 * 0.52))
+
+            px[x, row_h * 3 + y] = (clamp_u8(rune), clamp_u8(crystal), clamp_u8(rays), 255)
     return out
 
-# Build atlas canvases
 canvases = {}
 for pid, pinfo in spec["pages"].items():
     if pid == "polar":
@@ -828,28 +807,17 @@ for pid, pinfo in spec["pages"].items():
     else:
         canvases[pid] = Image.new("RGBA", (pinfo["cols"] * pinfo["cellW"], pinfo["rows"] * pinfo["cellH"]), (0, 0, 0, 0))
 
-stats = {"pages": {}, "entries": []}
+stats = {"pages": {}, "sheets": []}
 
-for entry in spec["entries"]:
-    pid = entry["page"]
-    if pid == "polar":
-        stats["entries"].append({
-            "name": entry["name"],
-            "page": pid,
-            "row": entry["row"],
-            "projection": entry["projection"],
-            "pixelDensity": entry.get("pixelDensity", 32),
-        })
-        continue
+for s in spec["sheets"]:
+    pid = s["page"]
     pinfo = spec["pages"][pid]
     cell = pinfo["cellW"]
-    margin = entry["pixelMargin"]
+    margin = s["pixelMargin"]
     inner = cell - margin * 2
-    src_path = os.path.join(src_dir, entry["source"])
-    keyed = key_image(src_path, entry["key"], entry["paletteBias"])
+    keyed = key_image(os.path.join(src_dir, s["source"]), s["key"], s["paletteBias"])
     ys = find_grid_bands(keyed, 2, "y")
 
-    # Gather raw cells + bounding boxes
     cells = []
     max_span = 1
     for r_i in range(2):
@@ -859,74 +827,42 @@ for entry in spec["entries"]:
         for c_i in range(4):
             x0, x1 = xs[c_i], xs[c_i + 1]
             c_img = band.crop((x0, 0, x1, y1 - y0))
-            if entry["featherRight"] and r_i == 0 and c_i == 3:
+            if s["featherRight"] and r_i == 0 and c_i == 3:
                 c_img = feather_right_edge(c_img, 36)
             bbox = c_img.getchannel("A").getbbox()
             if bbox is None:
-                raise RuntimeError(f"Empty frame in {entry['name']} r={r_i} c={c_i}")
-            bw = bbox[2] - bbox[0]
-            bh = bbox[3] - bbox[1]
-            max_span = max(max_span, bw, bh)
-            cells.append((c_img, bbox, (x1 - x0, y1 - y0)))
+                raise RuntimeError(f"Empty frame in {s['name']} r={r_i} c={c_i}")
+            max_span = max(max_span, bbox[2] - bbox[0], bbox[3] - bbox[1])
+            cells.append((c_img, bbox))
 
-    # Shared scale across all 8 frames preserves true size progression (charge -> peak -> burst)!
     base_scale = inner / float(max_span)
-    entry_stats = {"name": entry["name"], "page": pid, "row": entry["row"], "maxSpan": max_span, "frames": []}
-
-    for f_idx, (c_img, bbox, (cw, ch)) in enumerate(cells):
-        bw = bbox[2] - bbox[0]
-        bh = bbox[3] - bbox[1]
-        # Crop to bbox with small symmetric breathing room
+    for f_idx, (c_img, bbox) in enumerate(cells):
         cropped = c_img.crop(bbox)
-        nw = max(1, round(bw * base_scale))
-        nh = max(1, round(bh * base_scale))
-        # Clamp strictly within inner
-        if nw > inner or nh > inner:
-            s = inner / float(max(nw, nh))
-            nw = max(1, round(nw * s))
-            nh = max(1, round(nh * s))
-
-        # Downsample in premultiplied RGBa space for clean colors, then crisp-snap alpha & palette
+        nw = max(1, min(inner, round((bbox[2] - bbox[0]) * base_scale)))
+        nh = max(1, min(inner, round((bbox[3] - bbox[1]) * base_scale)))
         pm = cropped.convert("RGBa").resize((nw, nh), Image.Resampling.BOX).convert("RGBA")
         tile = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
-
-        # Anchor placement: vertical_pillar aligns bottom of bolt near bottom margin!
-        if entry["projection"] == "vertical_pillar":
-            px_pos = (cell - nw) // 2
-            py_pos = cell - margin - nh
-        else:
-            px_pos = (cell - nw) // 2
-            py_pos = (cell - nh) // 2
+        px_pos = (cell - nw) // 2
+        py_pos = (cell - margin - nh) if s["bottomAnchor"] else ((cell - nh) // 2)
         tile.paste(pm, (px_pos, py_pos))
-        tile = snap_and_quantize(tile, entry["colors"], clear_border=True, clear_x=True)
+        tile = snap_and_quantize(tile, s["colors"], clear_border=True, clear_x=True)
+        canvases[pid].paste(tile, (f_idx * cell, s["row"] * cell))
+    stats["sheets"].append({"name": s["name"], "page": pid, "row": s["row"], "maxSpan": max_span})
 
-        canvases[pid].paste(tile, (f_idx * cell, entry["row"] * cell))
-        entry_stats["frames"].append([nw, nh])
-
-    # Pack beam strips if present
-    if "beam" in entry:
-        binfo = entry["beam"]
-        bp = spec["pages"]["beams"]
-        bw_cell, bh_cell = bp["cellW"], bp["cellH"]
-        b_src = os.path.join(src_dir, binfo["source"])
-        b_keyed = key_image(b_src, entry["key"], entry["paletteBias"])
-        bands = find_tight_y_bands(b_keyed, binfo["variants"])
-        for v_i, (y0, y1) in enumerate(bands):
-            pad_y = 6
-            cy0 = max(0, y0 - pad_y)
-            cy1 = min(b_keyed.size[1], y1 + pad_y + 1)
-            band = b_keyed.crop((0, cy0, b_keyed.size[0], cy1))
-            inner_h = bh_cell - 12
-            # Resize full width to 512, preserving clean top/bottom transparent border
-            pm = band.convert("RGBa").resize((bw_cell, inner_h), Image.Resampling.BOX).convert("RGBA")
-            pm = make_horizontal_seamless(pm, overlap=56)
-            tile = Image.new("RGBA", (bw_cell, bh_cell), (0, 0, 0, 0))
-            tile.paste(pm, (0, 6))
-            tile = snap_and_quantize(tile, entry["colors"], clear_border=True, clear_x=False)
-            canvases["beams"].paste(tile, (binfo["col"] * bw_cell, (binfo["rowStart"] + v_i) * bh_cell))
-        entry_stats["beamBands"] = bands
-
-    stats["entries"].append(entry_stats)
+bp = spec["pages"]["beams"]
+bw_cell, bh_cell = bp["cellW"], bp["cellH"]
+for b in spec["beamSheets"]:
+    b_keyed = key_image(os.path.join(src_dir, b["source"]), b["key"], b["paletteBias"])
+    bands = find_tight_y_bands(b_keyed, b["variants"])
+    for v_i, (y0, y1) in enumerate(bands):
+        pad_y = 6
+        band = b_keyed.crop((0, max(0, y0 - pad_y), b_keyed.size[0], min(b_keyed.size[1], y1 + pad_y + 1)))
+        pm = band.convert("RGBa").resize((bw_cell, bh_cell - 12), Image.Resampling.BOX).convert("RGBA")
+        pm = make_horizontal_seamless(pm, overlap=56)
+        tile = Image.new("RGBA", (bw_cell, bh_cell), (0, 0, 0, 0))
+        tile.paste(pm, (0, 6))
+        tile = snap_and_quantize(tile, b["colors"], clear_border=True, clear_x=False)
+        canvases["beams"].paste(tile, (b["col"] * bw_cell, (b["rowStart"] + v_i) * bh_cell))
 
 for pid, canvas in canvases.items():
     out_path = os.path.join(out_root, spec["pages"][pid]["path"].lstrip("/"))

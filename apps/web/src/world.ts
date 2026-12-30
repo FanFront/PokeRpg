@@ -137,6 +137,7 @@ export function world(
 
   const fxDirector = effects(scene);
   const moves=moveRenderer(scene);
+  moves.prewarm(renderer, cam);
 
   const shadowGeo = new T.CircleGeometry(0.37, 16);
   const shadowMat = new T.MeshBasicMaterial({
