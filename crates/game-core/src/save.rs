@@ -367,3 +367,22 @@ fn old_report_does_not_infer_rewards() {
     assert_eq!(old.meta.roster[0].practice, 17);
     assert!(report.practice.is_none() && report.unlocked.is_none() && !report.first_crest);
 }
+
+#[test]
+fn v7_before_tactics_keeps_squad_and_assist() {
+    let mut g = Game::default();
+    g.act(Command::Choose(0));
+    g.meta.eggs[3] = 1;
+    g.hatch_egg(3);
+    g.enter_wild();
+    g.run.assist_charge[1] = 97.5;
+    let mut env: Envelope = serde_json::from_str(&g.save()).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
+    v["run"].as_object_mut().unwrap().remove("tactics");
+    env.payload = v.to_string();
+    env.checksum = checksum(&env.payload);
+    let old = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert_eq!(old.team, g.team);
+    assert_eq!(old.run.assist_charge, g.run.assist_charge);
+    assert_eq!(old.run.tactics, Default::default());
+}

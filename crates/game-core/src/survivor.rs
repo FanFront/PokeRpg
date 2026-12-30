@@ -10,6 +10,7 @@ pub struct RunReport {
     pub first_crest: bool,
     pub unlocked: Option<u8>,
 }
+mod assist_tactics;
 mod roster;
 mod moves;
 mod preview;
@@ -209,6 +210,8 @@ pub struct FxEvent {
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct SurvivorRun {
+    #[serde(default)]
+    pub tactics: assist_tactics::Record,
     pub status: RunStatus,
     pub elapsed: f32,
     pub wave: u32,
@@ -392,6 +395,7 @@ impl Default for SurvivorRun {
             dmg_acc: 0.0,
             regen_acc: 0.0,
             bench_regen_acc: [0.0; 6],
+            tactics: Default::default(),
             assist_charge: [0.0; 6],
             endless: false,
             auto_assist_cd: 0.0,
@@ -502,6 +506,8 @@ pub struct BossView {
 
 #[derive(Serialize, Debug)]
 pub struct HudSnapshot {
+    pub tactic: Option<assist_tactics::Preview>,
+    pub tactics: assist_tactics::Record,
     pub report: Option<RunReport>,
     pub milestones: [f32; 3],
     pub next_target: Option<(&'static str, f32)>,
@@ -1267,6 +1273,8 @@ impl Game {
             if self.run.switch_cd > 0.0 {
                 return vec![];
             }
+            let outgoing = self.active;
+            let mut field = assist_tactics::Field::default();
             let assist_ready = i < 6 && self.run.assist_charge[i] >= 100.0;
             if assist_ready {
                 self.run.assist_charge[i] = 0.0;
@@ -1288,7 +1296,7 @@ impl Game {
                 self.add_shield(15.0);
             }
             let elem = data().species[self.team[i].id].kind;
-            let radius = if assist_ready { 5.5 } else { 3.2 };
+            let radius = if assist_ready { assist_tactics::RANGE } else { 3.2 };
             let dmg = (if assist_ready { 38.0 } else { 14.0 }) * self.stats().dmg_mult;
             self.run.moves.push(MoveSource::spirit(self.team[i].id, self.team[i].evo, 1).impact(elem, self.x, self.y, radius));
             if assist_ready && self.relic_tag_counts()[4] >= 4 {
@@ -1334,29 +1342,36 @@ impl Game {
                 });
                 // Clear nearby bullets on Assist Burst
                 let (px, py) = (self.x, self.y);
-                self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 4.2);
+                let before = self.run.bullets.len();
+                self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > assist_tactics::CLEAR);
+                field.shots = before - self.run.bullets.len();
             }
             let (px, py) = (self.x, self.y);
             let mut hits = vec![];
             for (ei, e) in self.run.enemies.iter().enumerate() {
                 let d = (e.x - px).hypot(e.y - py);
                 if d <= radius && e.hp > 0.0 {
+                    field.hit(ei, e, d);
                     hits.push((ei, e.x - px, e.y - py, d.max(0.05)));
                 }
             }
+            let mut effect = if assist_ready { self.start_tactic(outgoing, &field) } else { None };
             for (ei, dx, dy, d) in hits {
                 let push = 1.6 / d;
                 if !self.run.enemies[ei].boss {
                     self.run.enemies[ei].vx += dx * push * (if assist_ready { 6.5 } else { 4.5 });
                     self.run.enemies[ei].vy += dy * push * (if assist_ready { 6.5 } else { 4.5 });
                 }
+                let (extra, mult) = effect.as_mut()
+                    .map_or((0, 1.0), |t| t.boost(ei, &self.run.enemies[ei]));
                 if assist_ready {
-                    self.damage_break_shield(ei, 2, true);
+                    self.damage_break_shield(ei, assist_tactics::SHRED + extra, true);
                 }
-                self.apply_enemy_damage(ei, dmg, elem, false);
+                self.apply_enemy_damage(ei, dmg * mult, elem, false);
             }
             return vec![if assist_ready {
-                format!("Assist Burst · {}!", self.team[i].display_name())
+                let feedback = effect.map(|t| t.finish(&mut self.run.tactics)).unwrap_or_default();
+                format!("Assist Burst · {}!{feedback}", self.team[i].display_name())
             } else {
                 format!("Go, {}!", self.team[i].display_name())
             }];
@@ -2147,6 +2162,7 @@ curve: 0.0,
         // === Wild Survivor Simulation ===
         let prev_elapsed = self.run.elapsed;
         self.run.elapsed += dt;
+        self.run.tactics.cooldown = (self.run.tactics.cooldown - dt).max(0.0);
         if self.run.elapsed > self.best_time {
             self.best_time = self.run.elapsed;
         }
@@ -6497,6 +6513,8 @@ curve: 0.0,
             boss_kills: self.run.boss_kills,
             enemy_scale: self.enemy_scaling().display_scale,
             auto_cast: self.auto_cast,
+            tactic: self.tactic_preview(),
+            tactics: self.run.tactics.clone(),
             assist_charge: self.run.assist_charge,
             relics: self.run.relics.clone(),
             relic_choices: self.run.relic_choices.clone(),
