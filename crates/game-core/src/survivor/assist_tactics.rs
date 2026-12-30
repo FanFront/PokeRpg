@@ -54,7 +54,7 @@ pub(super) struct Field {
     pub shots: usize,
 }
 fn ordinary(e: &Enemy) -> bool {
-    !(e.elite || e.treasure || e.boss || e.mini_boss)
+    !(e.elite || e.treasure || e.boss || e.mini_boss || e.burrowed())
 }
 impl Field {
     pub fn hit(&mut self, i: usize, e: &Enemy, d: f32) {
@@ -140,7 +140,8 @@ impl Effect {
             Breach => "shred",
             Relief => "HP",
         };
-        format!(" · {:?} +{} {}", self.tactic, self.amount, unit)
+        let amount = (self.amount * 100.).round() / 100.;
+        format!(" · {:?} +{} {}", self.tactic, amount, unit)
     }
 }
 const MAX_WAIT: f32 = 0.6;

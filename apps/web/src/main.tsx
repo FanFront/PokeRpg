@@ -427,9 +427,11 @@ function render() {
   root.render(<App />);
 }
 
-function toast(s: string) {
+let assistNotice = false;
+function toast(s: string, events: string[] = []) {
   if (!s) return;
   clearTimeout(toastTimer);
+  assistNotice = events.some(e => e.startsWith("Assist Burst · "));
   note = t(s);
   render();
   toastTimer = window.setTimeout(() => {
@@ -515,7 +517,7 @@ function send(c: Command) {
     for (const n of fx) commandFx.push(n);
   }
   hud = readHud();
-  observe(before, hud);
+  observe(before, hud, false, events);
   if (events[0] === "Choose") {
     return open("Choose a companion");
   }
@@ -532,7 +534,7 @@ function send(c: Command) {
   }
   const change = receipt(c, before, hud);
   if (change || events.length) {
-    toast(change || events.map(t).join(" "));
+    toast(change || events.map(t).join(" "), events);
   } else {
     render();
   }
@@ -681,7 +683,7 @@ const view = world(
       }
       const previous = hud;
       hud = readHud();
-      if (!paused) observe(previous, hud, !!(mx || my));
+      if (!paused) observe(previous, hud, !!(mx || my), events);
       if (beforeStatus !== hud.status) clearControls();
       if (hud.map === 2) updateRadar(bufs);
       // Trigger boss arrival banner
@@ -710,7 +712,7 @@ const view = world(
       if (events[0] === "Choose") {
         open("Choose a companion");
       } else if (events.length) {
-        toast(events.map(t).join(" "));
+        toast(events.map(t).join(" "), events);
       } else {
         render();
       }
@@ -2578,7 +2580,7 @@ function App() {
       )}
 
       {note && (
-        <div role="status" className={inWild ? "toast casting" : "toast"}>
+        <div role="status" className={inWild ? (assistNotice ? "toast casting assist-notice" : "toast casting") : "toast"}>
           {note}
         </div>
       )}

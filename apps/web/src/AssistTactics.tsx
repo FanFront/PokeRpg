@@ -25,15 +25,15 @@ export function TacticInfo({ kind, solo }: { kind: number; solo: boolean }) {
   const n = ([0, 1, 3, 2, 2, 0, 1, 3] as const)[kind];
   const detail = [
     tr(
-      "范围内至少 5 敌，援护对普通怪伤害 +40%",
+      "范围内 ≥5 敌，援护对普通怪 +40%",
       "5+ foes in range give +40% assist damage to common foes",
     ),
     tr(
-      "每清除 1 枚敌弹获得 2 护盾，最多 10",
+      "每清 1 枚敌弹 +2 盾，最多 10",
       "Gain 2 shield per hostile shot cleared, up to 10",
     ),
     tr(
-      "最近的 3 盾以上首领额外削盾 1",
+      "对最近的 ≥3 盾首领多削 1 盾",
       "Deal 1 extra shield damage to the nearest boss with 3+ shield",
     ),
     tr("生命 ≤50% 时自身回复最大生命的 8%", "At ≤50% HP, recover 8% max HP"),

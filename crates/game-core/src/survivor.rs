@@ -126,6 +126,12 @@ pub struct Enemy {
     pub swarm: bool,
 }
 
+impl Enemy {
+    fn burrowed(&self) -> bool {
+        self.species == MOLE && self.state == EnemyState::Windup
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Bullet {
     #[serde(default)]
@@ -5488,7 +5494,7 @@ curve: 0.0,
             return;
         }
         let victim = &self.run.enemies[ei];
-        if victim.species == MOLE && victim.state == EnemyState::Windup { return; }
+        if victim.burrowed() { return; }
         let stats = self.stats();
         let (def_kind, is_broken, is_weak, is_boss_or_elite, is_burn_dot, is_low_hp) = {
             let e = &self.run.enemies[ei];

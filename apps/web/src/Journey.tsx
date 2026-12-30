@@ -30,7 +30,7 @@ export const reviewTips = () => {
   mark("started");
 };
 export const showTip = (id: string) => !seen.has("skip") && !seen.has(id);
-export function observe(b: HudSnapshot, h: HudSnapshot, moving = false) {
+export function observe(b: HudSnapshot, h: HudSnapshot, moving = false, events: string[] = []) {
   if (!h.team.length) return;
   mark("started", "lab");
   if (h.map === 2) mark("depart");
@@ -41,8 +41,8 @@ export function observe(b: HudSnapshot, h: HudSnapshot, moving = false) {
     mark("move");
   }
   if (b.status === "LevelUp" && h.status !== "LevelUp") mark("level");
-  if (h.tactic && (h.tactic.reason !== "waiting" ||
-    (b.active !== h.active && b.team[b.active]?.hp > 0 && h.team[b.active]?.hp > 0 && b.assist_charge[h.active] >= 99 && h.assist_charge[h.active] === 0)))
+  // Automatic assistance can consume a full charge between HUD samples.
+  if (h.tactic && (h.tactic.reason !== "waiting" || events.some(e => e.startsWith("Assist Burst · "))))
     relayTip = true;
   if (b.active !== h.active) mark("switch");
   if (b.resonance >= 100 && h.resonance < 100) mark("burst");
@@ -75,7 +75,7 @@ export function Hint({ h, refresh }: { h: HudSnapshot; refresh: () => void }) {
           !!h.tactic && (relayTip || h.tactic.reason !== "waiting"),
           h.auto_cast
             ? tr("自动换入满充能伙伴时，换下的伙伴决定战术", "Auto swaps to charged allies use the outgoing spirit’s tactic")
-            : tr(`点满充能队友换人，换下的伙伴决定战术`, "Select a charged ally to use the outgoing spirit’s tactic"),
+            : tr("点选满充能队友换人，换下的伙伴决定战术", "Select a charged ally to use the outgoing spirit’s tactic"),
         ],
         [
           "shield",
@@ -154,6 +154,7 @@ export function Hint({ h, refresh }: { h: HudSnapshot; refresh: () => void }) {
         (wild ? (id === "move" && fading ? "field fading" : "field") : "")
       }
       key={id}
+      data-tip={id}
     >
       <span>✦ {message}</span>
       <button

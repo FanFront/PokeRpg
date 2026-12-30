@@ -160,7 +160,6 @@ fn ineligible() {
     assert_eq!(g.run.tactics, Record::default());
 }
 #[test]
-#[test]
 fn auto_wait_once_and_cancel() {
     let mut g = field(&[0, 1]);
     for _ in 0..4 {
@@ -226,4 +225,73 @@ fn approaching_shots_only() {
             assert_eq!(g.run.tactics.gains[1], 2.);
         }
     }
+}
+
+#[test]
+#[ignore = "long paired simulation"]
+fn relay_balance() {
+    println!("team,tier,seed,mode,status,seconds,assists,first_break,breakout,escort,breach,relief,hits,shield,shred,hp");
+    for (name, ids) in [
+        ("solo", &[0][..]),
+        ("duo", &[0, 1]),
+        ("storm", &[3, 4, 1]),
+        ("leaf", &[2, 7, 0]),
+    ] {
+        for tier in [0, 2] {
+            for seed in 0..20 {
+                for mode in 0..3 {
+                    let mut g = field(ids);
+                    for &id in ids {
+                        g.meta.roster[id].evo = 1;
+                        g.meta.roster[id].stars = 2;
+                    }
+                    g.meta.threat_unlocked = 2;
+                    g.meta.selected_threat = tier;
+                    g.seed = seed;
+                    g.enter_wild();
+                    g.auto_cast = true;
+                    g.run.tactics.disabled = mode == 0;
+                    g.run.tactics.immediate = mode == 1;
+                    let mut assists = 0;
+                    let mut first = None;
+                    for step in 0..12001 {
+                        let a = step as f32 * 0.045;
+                        let events = g.tick(0.05, a.cos(), a.sin(), step % 55 == 0);
+                        if events.iter().any(|e| e.starts_with("Assist Burst")) {
+                            assists += 1;
+                        }
+                        if first.is_none() && g.run.fx.iter().any(|e| e.kind == 10 && e.value == 9.)
+                        {
+                            first = Some(g.run.elapsed);
+                        }
+                        if matches!(g.run.status, RunStatus::LevelUp | RunStatus::RelicDraft) {
+                            g.act(Command::PickUpgrade(0));
+                        }
+                        if matches!(g.run.status, RunStatus::Victory | RunStatus::Defeat)
+                            || g.run.elapsed >= 600.
+                        {
+                            break;
+                        }
+                    }
+                    let [a, b, c, d] = g.run.tactics.counts;
+                    let [h, s, r, p] = g.run.tactics.gains;
+                    println!("{name},{},{seed},{mode},{:?},{:.2},{assists},{},{a},{b},{c},{d},{h},{s},{r},{p}",tier+1,g.run.status,g.run.elapsed,first.map(|x|format!("{x:.2}")).unwrap_or_default());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn invulnerable_targets_do_not_spend_cooldown() {
+    let mut g = field(&[0, 1]);
+    for _ in 0..5 {
+        spawn(&mut g, 1., false);
+        let e = g.run.enemies.last_mut().unwrap();
+        e.species = MOLE;
+        e.state = EnemyState::Windup;
+    }
+    assert_eq!(g.tactic_preview().unwrap().reason, "ordinary");
+    g.switch_spirit(1);
+    assert_eq!(g.run.tactics, Record::default());
 }
