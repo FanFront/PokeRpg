@@ -4,7 +4,9 @@ An original single-player, HD-2D monster RPG demo. Explore Firstlight Village an
 
 ## 微光谷 · 初遇
 
-游戏默认使用简体中文。点击右上角菜单，进入「设置」可切换中文或英文，选择会保存在当前设备上。进入北面的红顶研究所领取伙伴，向东走到微风小径，在草丛里收服精灵，再过桥挑战罗文。战斗中点选招式即可出招，按钮显示属性、剩余次数和克制倍率。共鸣值满后可先选「共鸣」再选招式。左侧的 1× / 2× 按钮可以调整演出速度。
+默认使用简体中文，可在设置中切换语言或重新开启教学。向北进入红顶研究所，靠近博士互动并选择伙伴。选好险度后进入野外，伙伴会自动攻击。移动避开怪潮，适时闪避，升级时选择本局强化。前 12 波每完成 40 秒，出战伙伴各获 1 修习点。
+
+战败也保留收益。回村到微光工坊孵蛋，重复伙伴可转为灵核和晶尘。在编队页消耗修习点和晶尘研习专精，已学专精可免费切换。8 分钟时区域首领出现，用弱点属性破盾。首次胜利可继续无尽，也可回村找博士交付风之徽章，领取一次性 60 晶尘。
 
 本次更新兼容旧存档。若安卓测试版签名不同，请先在旧版的「存档与读档」中导出存档，确认文件已保存后再卸载旧版。
 
@@ -12,11 +14,13 @@ An original single-player, HD-2D monster RPG demo. Explore Firstlight Village an
 
 The default language is Simplified Chinese. Open the top-right menu, choose 设置 (Settings), then select English. Your preference persists locally.
 
-Use a recent WebGL 2 browser. Walk north through the red lab door, approach Aster and press **E**. Pick a starter, walk south out of the lab and follow the road east. Explore the grass or meet Mistral in the northwest. Use an orb from the Bag during a wild battle. Take two spirits across the bridge to challenge Rowan. Aster restores health, PP, orbs and tonics.
+Use a WebGL 2 browser. Enter the red lab to the north, press **E** near Aster and choose a spirit. Select a threat tier and enter the wild. Attacks are automatic. Dodge the horde with **Space**, swap with **Q** and fire full resonance with **E**. Each of the first twelve 40-second waves grants deployed spirits one practice point.
+
+Defeat keeps your rewards. Hatch eggs in the Sanctuary. Duplicates give cores and Shards. Spend practice points and Shards on mastery in town. Switching learned paths is free. Break the regional boss’s shield at 08:00 using its weakness. After victory, continue Endless or return to Aster with the Wind Crest for a one-time 60 Shards.
 
 - **Keyboard** — WASD or arrows, E / Enter to interact, Escape to open or close a menu.
 - **Touch** — directional pad and A, tap menus and battle commands.
-- **Gamepad** — standard directional buttons / left stick, A to confirm and B to go back.
+- **Gamepad** — left stick to move, D-pad to navigate dialogs, A to confirm or dash, B to go back. In town use X to depart, Y for Sanctuary and LB/RB to cycle tiers. In combat LB/RB swaps spirits and Y fires resonance.
 - **Progress** — auto-resume, three manual slots and portable .sav files under Save & load. Manual saves and imports replace their destination. A checksum detects accidental damage. Export before clearing site data.
 - **Settings** — select quality, toggle audio, enter fullscreen or change time to find night spirits. The first gesture starts the original instrumental loop.
 
@@ -30,6 +34,8 @@ cargo install wasm-bindgen-cli --version 0.2.105 --locked
 pnpm install --frozen-lockfile
 pnpm dev:web
 ```
+
+Run `node test-progression.mjs` after WASM generation for four full expeditions. With the web server running on port 3000, run `node smoke-expedition.mjs` for Chromium screenshots in `/tmp/vale-expedition/`. Set `CHROME` to the browser executable and `VALE_URL` to the local root URL with a trailing slash if needed. The smoke test uses isolated browser contexts and staged saves for result screens.
 
 Open http://localhost:3000. The development server rebuilds bindings after Rust and content edits. For a standalone refresh, run `pnpm wasm`. Generated bindings are ignored. To test the installable offline build, run `pnpm build` and `pnpm exec vite preview apps/web --port 3000`. Serve apps/web/dist at the origin root over HTTPS or localhost. The service worker caches the current build after the first successful load.
 
@@ -57,7 +63,7 @@ The Android initializer patches the generated project for immersive landscape. B
 
 ## Architecture and status
 
-- **crates/game-core** owns seeded turns, movement, encounters, progression and v1 to v2 save migration. **game-wasm** exports commands via tsify-next and exposes the frame buffer. **game-tools** validates data and runs simulations.
+- **crates/game-core** owns seeded real-time combat, movement, encounters, progression and save migration through schema 7. **game-wasm** exports commands via tsify-next and exposes the frame buffer. **game-tools** validates data and runs simulations.
 - **content/data/vale.json** holds maps, dialogue, six spirits, eight types, twenty moves and six items. Species and move indexes are save IDs. Append entries or migrate saves when changing IDs. Map symbols include T trees, ~ water, = paths, s steps, g grass, i lamps, W visible encounter, P professor and R trainer.
 - **apps/web** uses React 19 for menus and an independent Three.js loop with instanced scenery, pixel art, day/night lighting, bloom, tilt-shift and camera transitions. IndexedDB backs browser saves. **apps/tauri** uses the same web build with native file storage and haptics.
 

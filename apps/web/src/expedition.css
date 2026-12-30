@@ -212,3 +212,55 @@ button.run-spirit {
   top: 3%;
   border: 1px solid var(--gold);
 }
+/* Keep the close action available when navigating to a lower training row. */
+.sanctuary-modal > h2 {
+  position: sticky;
+  top: -8px;
+  z-index: 5;
+  background: #181d34;
+  padding: 4px 0;
+  margin-bottom: 6px;
+}
+.sanctuary-modal {
+  scroll-padding: 48px 0 6px;
+}
+.sanctuary-modal .mastery-strip button:disabled:not(.wide) {
+  opacity: 0.85;
+}
+@media (max-height: 500px) {
+  .sanctuary-modal .inspector-panel {
+    gap: 4px;
+  }
+  .sanctuary-modal .mastery-strip {
+    gap: 2px;
+  }
+  .sanctuary-modal .insp-head img {
+    height: 36px;
+    width: 36px;
+  }
+  .sanctuary-modal .m-btn {
+    gap: 2px;
+  }
+}
+@media (max-width: 520px) {
+  .sanctuary-modal .tabs.jrpg-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sanctuary-modal .jrpg-tabs button {
+    white-space: normal;
+    min-width: 0;
+    min-height: 42px;
+    line-height: 1.25;
+  }
+  .sanctuary-modal .jrpg-tabs button span {
+    overflow-wrap: anywhere;
+  }
+  .sanctuary-modal .roster-grid.compact-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .sanctuary-modal .tile-lv {
+    max-width: 100%;
+    font-size: 9px;
+    white-space: normal;
+  }
+}

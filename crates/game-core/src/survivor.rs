@@ -6449,7 +6449,7 @@ curve: 0.0,
                     unlocked: self.run.new_threat,
                 }),
             milestones: [MINI_TIMES[0], MINI_TIMES[1], REGION_TIME],
-            next_target: if self.map != 2 || self.run.enemies.iter().any(|e| e.boss) {
+            next_target: if self.map != 2 || boss.as_ref().is_some_and(|b| !b.mini_boss) {
                 None
             } else if self.run.endless {
                 Some(("endless", self.run.next_boss_time))

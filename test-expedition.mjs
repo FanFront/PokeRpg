@@ -71,4 +71,26 @@ assert.equal(hud().status, "Defeat");
 assert.equal(hud().endless, true);
 assert.deepEqual(hud().report.practice, report.practice);
 assert.deepEqual(hud().report.cores, report.cores);
-console.log("WASM expedition and training passed");
+core.send("ReturnVillage");
+assert.equal(hud().report, null);
+assert.equal(hud().quest, 6);
+assert(core.load(core.save()));
+// Walk from the east gate to the lab and trigger the real interaction.
+for (let i = 0; i < 45; i++) core.tick(0.05, -1, 0, false);
+for (let i = 0; i < 60 && hud().near_npc !== "P"; i++)
+  core.tick(0.05, 0, -1, false);
+assert.equal(hud().map, 1);
+assert.equal(hud().near_npc, "P");
+const balance = hud().meta.shards;
+core.send("Talk");
+assert.equal(hud().quest, 7);
+assert(core.load(core.save()));
+core.send("Talk");
+assert.equal(hud().meta.shards, balance + 60);
+core.send({ SetThreat: 1 });
+core.send("EnterWild");
+assert.equal(hud().threat_tier, 1);
+assert.equal(hud().earned_shards, 0);
+assert.equal(hud().endless, false);
+assert.deepEqual(hud().next_target, ["mini", 150]);
+console.log("WASM expedition, training and lab delivery passed");

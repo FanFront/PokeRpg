@@ -31,6 +31,7 @@ import { language, setLocale, t, palette } from "./i18n";
 import { CombatEffects, MoveGuide } from "./CombatEffects";
 import { vfxSettings } from "./vfxSettings";
 import "./style.css";
+import { Hint, Threat, Timeline, resumeTips, reviewTips, observe, padInput, showTip } from "./Journey";
 import { Training, receipt } from "./Training";
 import { growth, readySpirits, tr } from "./growth";
 import { Expedition } from "./Expedition";
@@ -421,17 +422,6 @@ const totalEggs = (m: MetaSnapshot) => m.eggs.reduce((a, b) => a + b, 0);
 const upgradeCost = (id: number, lv: number) =>
   db.meta_upgrades[id].base_cost + db.meta_upgrades[id].cost_step * lv;
 
-const hasSanctuaryAlert = (m: MetaSnapshot) => {
-  if (totalEggs(m) > 0) return true;
-  if (
-    db.meta_upgrades.some(
-      (u) => m.upgrades[u.id] < u.max_lv && m.shards >= upgradeCost(u.id, m.upgrades[u.id]),
-    )
-  )
-    return true;
-  return readySpirits(m).length > 0;
-};
-
 function render() {
   root.render(<App />);
 }
@@ -460,6 +450,7 @@ function restore(s: string) {
   if (!core.load(s)) return toast("Invalid or incompatible save");
   syncAutoCastPref();
   hud = readHud();
+  resumeTips(hud);
   open("");
   save();
   toast("Journey restored");
@@ -523,6 +514,7 @@ function send(c: Command) {
     for (const n of fx) commandFx.push(n);
   }
   hud = readHud();
+  observe(before, hud);
   if (events[0] === "Choose") {
     return open("Choose a companion");
   }
@@ -533,6 +525,7 @@ function send(c: Command) {
     c === "ContinueEndless" ||
     (typeof c === "object" && "Choose" in c)
   ) {
+    clearControls();
     panel = "";
     menuTab = "actions";
   }
@@ -545,6 +538,7 @@ function send(c: Command) {
   if (
     (typeof c === "object" && ("Train" in c || "EquipPath" in c)) ||
     before.status !== hud.status || before.report !== null ||
+    before.meta.selected_threat !== hud.meta.selected_threat ||
     before.map !== hud.map ||
     before.team.length !== hud.team.length ||
     before.meta.shards !== hud.meta.shards ||
@@ -684,7 +678,9 @@ const view = world(
         view?.hit();
         pal.vibrate();
       }
+      const previous = hud;
       hud = readHud();
+      if (!paused) observe(previous, hud, !!(mx || my));
       if (beforeStatus !== hud.status) clearControls();
       if (hud.map === 2) updateRadar(bufs);
       // Trigger boss arrival banner
@@ -1462,6 +1458,9 @@ function panelContent() {
     return (
       <>
         <div className="row">
+          <button onClick={() => { reviewTips(); toast(tr("已重新开启教学", "Tutorial tips enabled")); }}>
+            {tr("重新查看教学", "Replay tutorial tips")}
+          </button>
           {(["zh-CN", "en"] as const).map((lang) => (
             <button
               key={lang}
@@ -1800,6 +1799,7 @@ function WildHud() {
             </span>
           )}
         </div>
+        {!bossBannerName && <Timeline h={hud} format={formatTime} />}
         {(hud.synergies.length > 0 || hud.relics.length > 0) && (
           <button
             className="build-strip"
@@ -2184,6 +2184,7 @@ function WildHud() {
                 </button>
               )}
             </h2>
+            {showTip("level") && <small className="gold">{tr("选择一项强化，仅本次远征生效", "Pick one upgrade for this run only")}</small>}
             <div className="draft-grid">
               {hud.level_choices.map((ch, idx) => {
                 if (ch.kind === "HealBonus") {
@@ -2417,8 +2418,10 @@ function App() {
   const hour = Math.floor(hud.minutes / 60);
   const inWild = hud.map === 2;
   const eggTotal = totalEggs(hud.meta);
-  const sanctAlert = !inWild && hasSanctuaryAlert(hud.meta);
   const ready = inWild ? [] : readySpirits(hud.meta);
+  const sanctAlert = !inWild && (eggTotal > 0 || ready.length > 0 || db.meta_upgrades.some(
+    u => hud.meta.upgrades[u.id] < u.max_lv && hud.meta.shards >= upgradeCost(u.id, hud.meta.upgrades[u.id]),
+  ));
   const visit = () => {
     if (ready.length) selSpecies = ready[0].id;
     openSanctuary(eggTotal && !ready.length ? "incubator" : "squad");
@@ -2467,7 +2470,7 @@ function App() {
               title={t("Sanctuary")}
               aria-label={t("Sanctuary")}
               className={sanctAlert ? "has-badge" : ""}
-              onClick={() => openSanctuary("incubator")}
+              onClick={visit}
             >
               <PixelUiIcon name="sparkles" size={17} />
             </button>
@@ -2487,12 +2490,12 @@ function App() {
           </nav>
           <footer>
             <div className="footer-left">
-              <button className="quest" onClick={() => open("Journal")}>
+              <button className={hud.quest === 6 ? "quest lab-target" : "quest"} onClick={() => open("Journal")}>
                 <div className="diamond">
                   <Sparkles />
                 </div>
                 <div>
-                  <small>{t("FIRST LIGHT")}</small>
+                  <small>{hud.quest === 6 ? (hud.map === 1 ? tr("靠近博士互动", "Talk to Aster") : tr("↑ 北面红顶研究所", "↑ Red lab to the north")) : t("FIRST LIGHT")}</small>
                   <div>{t(db.quests[hud.quest])}</div>
                 </div>
               </button>
@@ -2507,19 +2510,7 @@ function App() {
                     {ready.length > 0 && ` ↑${ready.length}`}
                     {eggTotal > 0 && ` · ${tr("蛋","Eggs")} ${eggTotal}`}
                   </button>
-                  <div className="threat-picker">
-                    {db.threat_tiers.map((tier) => (
-                      <button
-                        key={tier.id}
-                        disabled={tier.id > hud.meta.threat_unlocked}
-                        className={hud.meta.selected_threat === tier.id ? "active" : ""}
-                        title={t(tier.name) + " · " + t(tier.desc)}
-                        onClick={() => send({ SetThreat: tier.id })}
-                      >
-                        {["I", "II", "III"][tier.id]}
-                      </button>
-                    ))}
-                  </div>
+                  <Threat h={hud} format={formatTime} choose={id => send({ SetThreat: id })} />
                   <button
                     className="wild-cta"
                     onClick={() => send("EnterWild")}
@@ -2551,6 +2542,8 @@ function App() {
         </>
       )}
 
+      {!onTitle && !panel && (!inWild || (hud.status === "Fighting" && !bossBannerName)) &&
+        <Hint h={hud} refresh={render} />}
       {panel && (
         <div className="shade" onClick={back}>
           <section
@@ -2595,9 +2588,13 @@ window.addEventListener("keydown", (e) => {
   // Let native sliders, selects and buttons handle keyboard navigation.
   if ((panel || (!onTitle && hud.report)) && k !== "escape") {
     const dialog = document.querySelector(".shade > section[aria-modal]");
+    if (e.repeat && (k === "enter" || k === " ")) {
+      e.preventDefault();
+      return;
+    }
     if (dialog && !dialog.contains(e.target as Node)) {
       e.preventDefault();
-      dialog.querySelector("button")?.focus();
+      (dialog.querySelector<HTMLButtonElement>(".run-actions .btn-gold") || dialog.querySelector("button"))?.focus();
     } else if (dialog && k === "tab") {
       const inputs = Array.from(dialog.querySelectorAll<HTMLElement>(
         "button:enabled, input:enabled, select, summary",
@@ -2609,6 +2606,8 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (!onTitle && hud.map !== 2 && k === "tab") return;
+  if (!onTitle && hud.map !== 2 && (k === "enter" || k === " ") && e.target instanceof HTMLButtonElement) return;
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab"].includes(k)) {
     e.preventDefault();
   }
@@ -2669,7 +2668,10 @@ setInterval(() => {
   if (document.hidden) return;
   const pad = navigator.getGamepads?.()[0];
   if (!pad) return;
-  const cur = pad.buttons[0]?.pressed
+  const modal = !!panel || !!hud.report || ["LevelUp", "RelicDraft"].includes(hud.status);
+  const cur = modal && (pad.buttons[12]?.pressed || pad.buttons[14]?.pressed) ? "prev"
+    : modal && (pad.buttons[13]?.pressed || pad.buttons[15]?.pressed) ? "next"
+    : pad.buttons[2]?.pressed ? "x" : pad.buttons[0]?.pressed
     ? "a"
     : pad.buttons[1]?.pressed || pad.buttons[9]?.pressed
       ? "b"
@@ -2680,6 +2682,27 @@ setInterval(() => {
           : "";
   if (cur !== padBtns) {
     padBtns = cur;
+    if (cur) padInput();
+    if (modal && ["prev", "next", "a"].includes(cur) && (!onTitle || panel)) {
+      const items = Array.from(document.querySelectorAll<HTMLElement>(
+        ".shade section button:enabled, .shade section summary, .shade section input:enabled"
+      )).filter(el => el.getClientRects().length);
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      const first = items.find(el => el.matches(".run-actions .btn-gold, .draft-card")) || items[0];
+      if (cur === "a") (items[current] || first)?.click();
+      else if (current < 0) first?.focus();
+      else items[(current + (cur === "prev" ? -1 : 1) + items.length) % items.length]?.focus();
+      return;
+    }
+    if (onTitle && !panel) {
+      if (cur === "a") enterGame();
+      return;
+    }
+    if (!modal && hud.map !== 2 && hud.team.length) {
+      if (cur === "x") return send("EnterWild");
+      if (cur === "y") return document.querySelector<HTMLButtonElement>(".sanct-cta")?.click();
+      if (cur === "q") return send({ SetThreat: (hud.meta.selected_threat + 1) % (hud.meta.threat_unlocked + 1) });
+    }
     if (cur === "a") {
       if (hud.map === 2 && !panel && hud.status === "Fighting") {
         dashQueued = true;
@@ -2719,6 +2742,7 @@ try {
 } catch {
   toast("Storage unavailable");
 }
+resumeTips(hud);
 setInterval(() => {
   if (!document.hidden && panel !== "Move guide") save();
 }, 15000);

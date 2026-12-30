@@ -110,7 +110,8 @@ export function Expedition({
                 </div>
               )}
               <div className="run-facts">
-                {time}　{t("Wave")} {h.wave}　{t("Kills")} {h.kills}　
+                {time}　{t("Wave")} {h.wave}　{t("Kills")} {h.kills}
+                {"　"}
                 {tr("擦弹", "Graze")} {h.graze_count}
               </div>
               <div className="kept">
@@ -147,7 +148,8 @@ export function Expedition({
                     <img src={portrait(id, rec.evo)} alt="" />
                     <strong>{t(db.species[id].evolutions[rec.evo])}</strong>
                     <span>
-                      {r.practice && tr("修习", "PT") + " +" + r.practice[id]}　
+                      {r.practice &&
+                        tr("修习", "PT") + " +" + r.practice[id] + " · "}
                       {tr("灵核", "Core")} +{r.cores[id]}
                     </span>
                     <em>{g.label || tr("查看", "View")} ›</em>
