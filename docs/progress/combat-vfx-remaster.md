@@ -171,3 +171,38 @@
 | 5 | `hd_astral_beam_strip.jpg` | `beams` | `#00FF00` | `3 stacked horizontal seamless looping royal violet and starlight gold rune beam strips` |
 | 6 | `hd_charge_rush_strip.jpg` | `beams` | `#00FF00` | `3 stacked horizontal seamless looping hostile crimson-orange speedline charge dash strips` |
 
+---
+
+## HD-2D 像素特效 Wave B · 100% 全量收官 (Manifest v4)
+
+- **合并基线**：已无冲突合并 `origin/main`（`b63fbbe`，含 `generated_images/hd_*.png` 全部 18 张原图、新 HD-2D 场景地砖及远征/引导更新）。
+- **分支状态**：`feat/hd-vfx-remaster`（本地提交，**未合并或推送至 `main`**，等待视觉审阅授权）。
+- **覆盖率**：**100%（97 / 97 招式 ID 全等级全形态）** — 彻底清零 `/moves.webp` 运行时回退！
+
+### Wave B (v4) 图集体积与 `--verify` 校验
+
+| 页面 | 尺寸 | 单元格 | 体积（无损 WebP） | 校验结果 |
+|---|---|---:|---:|---|
+| `apps/web/public/vfx/vfx-hd-128.webp` | `1024×1408` | `8×11 = 88` | `227,878` B | `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| `apps/web/public/vfx/vfx-hd-256.webp` | `2048×2048` | `8×8 = 64` | `616,700` B | `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| `apps/web/public/vfx/vfx-hd-256b.webp` | `2048×2048` | `8×8 = 64` | `591,790` B | `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| `apps/web/public/vfx/vfx-hd-beams.webp` | `1024×384` | `2×3 = 6` | `164,478` B | `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| `apps/web/public/vfx/vfx-hd-polar.webp` | `256×256` | `1×4 = 4` | `80,694` B | `meanSeam=16.29`, `maxRowSeam=20.31 (<25)`, `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0` |
+| **合计（v4 清单）** | 均 `≤ 2048×2048` | **`27 sheets + 2 beamSheets` / `106 entries`** | **`1,681,540` B (~1.60 MB)** | **全绿（比旧 `moves.webp` 2.77 MB 小 ~1.1 MB）** |
+
+### 渲染器新增能力 (`apps/web/src/moveRenderer.ts`)
+- 新增第 5 张图集页 `sq256b`（`hd256bAtlas`, `hdGround256b`, `hd256b` 及 `batchFor` / `groundBatchFor` 路由与释放）。
+- 新增 `falling_meteor` 投影（`Starfall` 紫金陨星蓄力→斜坠→爆炸落地 + `astral_ward` 地面符文）。
+- 支持 `spin < 0` 竖直朝上护盾（`Crystal Aegis` Lv.1–5 与 `Bastion Monolith` Lv.6 环绕时不随轨道翻转）。
+- 弧斩支持旋转（`Phantom Tempest` Lv.6 旋转双层风弧）。
+
+### Wave B 验证结果
+- `node pack-moves-hd.mjs "$ART/scratch/hd_sources" && node pack-moves-hd.mjs --verify`: exit 0（`version=4`, `sheets=27`, `beamSheets=2`, `entries=106`, `emptyTiles=0`, `borderLeaks=0`, `chromaLeaks=0`, `maxRowSeam=20.31`）。
+- `pnpm test`: exit 0（40/40 Rust 单测、`simulate 10000`、`test-effects.mjs`、`test-music.mjs`、`test-vfx-ui.mjs` 100% 97/97 v4 断言、`test-moves.mjs` 283 timelines、`test-expedition.mjs`、`test-journey.mjs`）。
+- `pnpm build`: exit 0（`index-C0cqA9Gg.js` `325.26 kB`, `game_wasm_bg-CyLETme_.wasm` `626.44 kB`）。
+- `VFX_URL=http://127.0.0.1:3000 node smoke-vfx.mjs`: exit 0。
+- `CHROME=/usr/bin/google-chrome node smoke.mjs`: exit 0（0 错误，未修改 `smoke.mjs`）。
+- 16 张 Wave B 实机/图鉴截图全部 0 错误通过人工审阅（含 `wb_combat_hd_tiles.png` 新 HD 地砖白昼实战）。
+- 可选后续项：6 张专用无缝光束条纹（当前由 `hdBeamFragmentShader` + `hdArtFragmentShader` 7 套 5 阶元素色带无缝覆盖）。
+
+

@@ -264,8 +264,9 @@ if (!srcDir) {
   throw new Error("Usage: node pack-moves-hd.mjs <sources-dir> | --verify");
 }
 
-// Helper constructors for compact, consistent v3 move entries
+// Helper constructors for compact, consistent v4 move entries (100% coverage of IDs 0..96)
 const allLv = [1, 2, 3, 4, 5, 6];
+const allSp = [1, 2, 3];
 const polar = (style, yOffset = 0.075, radiusScale = 1.0) => ({ style, yOffset, radiusScale });
 const beamSolar = (palette, scrollSpeed = 2.2, heightRatio = 2.25) => ({
   col: 0,
@@ -313,132 +314,224 @@ const shot256 = (row, yOffset = 0.6, scale = 1.24, spin = 0) => ({
   motionFrames: [2, 3, 4, 3],
   impactFrames: [5, 6, 7],
 });
-const windArc = {
-  page: "sq256",
-  row: 3,
-  yOffset: 0.34,
-  scale: 1.18,
+const shot256b = (row, yOffset = 0.6, scale = 1.24, spin = 0) => ({
+  page: "sq256b",
+  row,
+  yOffset,
+  scale,
+  spin,
+  chargeFrames: [0, 1],
+  motionFrames: [2, 3, 4, 3],
+  impactFrames: [5, 6, 7],
+});
+const makeArc = (page, row, yOffset = 0.34, scale = 1.18, spin = 0) => ({
+  page,
+  row,
+  yOffset,
+  scale,
+  spin,
   chargeFrames: [0, 1],
   motionFrames: [2, 3, 4, 3],
   impactFrames: [2, 3, 4, 5, 6, 7],
-};
+});
+const makePrimary = (page, row, projection, yOffset = 0.06, scale = 1.0) => ({
+  page,
+  row,
+  projection,
+  yOffset,
+  scale,
+  spin: 0,
+  chargeFrames: [0, 1],
+  motionFrames: [2, 3, 4, 3],
+  impactFrames: [2, 3, 4, 5, 6, 7],
+});
 
-// Phase 2A HD-2D manifest specification (version 3)
-// All 11 available HD sheets + 4-row seamless polar atlas + 7 beam palette styles
+// Phase 2B HD-2D manifest specification (version 4)
+// 100% coverage of IDs 0..96: 27 square HD sheets + 2 seamless beam strips + 4-row polar atlas
 const spec = {
-  version: 3,
-  generator: "image_gen_hd2d_per_move+polar_procedural_v3",
+  version: 4,
+  generator: "image_gen_hd2d_per_move+polar_procedural_v4",
   pages: {
-    sq128: { path: "/vfx/vfx-hd-128.webp", cellW: 128, cellH: 128, cols: 8, rows: 3 },
-    sq256: { path: "/vfx/vfx-hd-256.webp", cellW: 256, cellH: 256, cols: 8, rows: 6 },
+    sq128: { path: "/vfx/vfx-hd-128.webp", cellW: 128, cellH: 128, cols: 8, rows: 11 },
+    sq256: { path: "/vfx/vfx-hd-256.webp", cellW: 256, cellH: 256, cols: 8, rows: 8 },
+    sq256b: { path: "/vfx/vfx-hd-256b.webp", cellW: 256, cellH: 256, cols: 8, rows: 8 },
     beams: { path: "/vfx/vfx-hd-beams.webp", cellW: 512, cellH: 128, cols: 2, rows: 3 },
     polar: { path: "/vfx/vfx-hd-polar.webp", cellW: 256, cellH: 64, cols: 1, rows: 4 },
   },
   sheets: [
+    // sq128 rows 0..10 (1024x1408)
     { name: "flame_orbit_base", page: "sq128", row: 0, source: "hd_flame_orbit_base.jpg", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
     { name: "flame_orbit_mid", page: "sq128", row: 1, source: "hd_flame_orbit_mid.jpg", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
     { name: "quake_boulder", page: "sq128", row: 2, source: "hd_quake_boulder.jpg", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "gale_boomerang", page: "sq128", row: 3, source: "hd_gale_boomerang.png", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "frost_shards", page: "sq128", row: 4, source: "hd_frost_shards.png", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "homing_wisp", page: "sq128", row: 5, source: "hd_homing_wisp.png", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "crystal_aegis", page: "sq128", row: 6, source: "hd_crystal_aegis.png", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "water_bubble_shot", page: "sq128", row: 7, source: "hd_water_bubble_shot.png", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "thorn_leaf_shot", page: "sq128", row: 8, source: "hd_thorn_leaf_shot.png", key: "magenta", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "astral_star_shot", page: "sq128", row: 9, source: "hd_astral_star_shot.png", key: "green", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "enemy_crimson_orb", page: "sq128", row: 10, source: "hd_enemy_crimson_orb.png", key: "green", colors: 48, pixelMargin: 3, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+
+    // sq256 rows 0..7 (2048x2048)
     { name: "solar_corona", page: "sq256", row: 0, source: "hd_flame_orbit_evo.jpg", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
     { name: "quake_tectonic", page: "sq256", row: 1, source: "hd_quake_tectonic.jpg", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
     { name: "thunder_call", page: "sq256", row: 2, source: "hd_thunder_call.jpg", key: "magenta", colors: 48, pixelMargin: 4, featherRight: false, paletteBias: "cool", bottomAnchor: true },
     { name: "crescent_cleave", page: "sq256", row: 3, source: "hd_crescent_cleave.jpg", key: "magenta", colors: 48, pixelMargin: 6, featherRight: false, paletteBias: "cool", bottomAnchor: false },
     { name: "solar_beam_caps", page: "sq256", row: 4, source: "hd_solar_beam_caps.jpg", key: "magenta", colors: 56, pixelMargin: 5, featherRight: true, paletteBias: "warm", bottomAnchor: false },
     { name: "boss_laser_caps", page: "sq256", row: 5, source: "hd_boss_laser_caps.jpg", key: "green", colors: 56, pixelMargin: 5, featherRight: true, paletteBias: "warm", bottomAnchor: false },
+    { name: "gale_skyrender", page: "sq256", row: 6, source: "hd_gale_skyrender.png", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "blizzard_nova", page: "sq256", row: 7, source: "hd_blizzard_nova.png", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+
+    // sq256b rows 0..7 (2048x2048)
+    { name: "starfall_meteor", page: "sq256b", row: 0, source: "hd_starfall_meteor.png", key: "green", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "phantom_tempest", page: "sq256b", row: 1, source: "hd_phantom_tempest.png", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "phoenix_swarm", page: "sq256b", row: 2, source: "hd_phoenix_swarm.png", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "bastion_monolith", page: "sq256b", row: 3, source: "hd_bastion_monolith.png", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "tidal_geyser", page: "sq256b", row: 4, source: "hd_tidal_geyser.png", key: "magenta", colors: 56, pixelMargin: 4, featherRight: false, paletteBias: "cool", bottomAnchor: true },
+    { name: "flame_claw_arc", page: "sq256b", row: 5, source: "hd_flame_claw_arc.png", key: "green", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
+    { name: "electric_slash", page: "sq256b", row: 6, source: "hd_electric_slash.png", key: "magenta", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "cool", bottomAnchor: false },
+    { name: "boss_void_bolt", page: "sq256b", row: 7, source: "hd_boss_void_bolt.png", key: "green", colors: 56, pixelMargin: 6, featherRight: false, paletteBias: "warm", bottomAnchor: false },
   ],
   beamSheets: [
     { name: "solar_beam_strip", col: 0, rowStart: 0, variants: 3, source: "hd_solar_beam_strip.jpg", key: "magenta", colors: 56, paletteBias: "warm" },
     { name: "boss_laser_strip", col: 1, rowStart: 0, variants: 3, source: "hd_boss_laser_strip.jpg", key: "green", colors: 56, paletteBias: "warm" },
   ],
   entries: [
-    // === Active Skills (0..17) ===
+    // === Active Skills (0..17, all 108 level combos) ===
     { id: 0, levels: [1, 2], name: "Flame Orbit", shot: shot128(0, 0.55, 1.08, 0) },
     { id: 0, levels: [3, 4, 5], name: "Flame Orbit Mid", shot: shot128(1, 0.58, 1.18, 0) },
     { id: 0, levels: [6], name: "Solar Corona", shot: shot256(0, 0.62, 1.24, 2.8) },
     { id: 1, levels: allLv, name: "Tide Nova", polar: polar("water_ripple", 0.075) },
     { id: 2, levels: allLv, name: "Spore Pods", polar: polar("spore_pool", 0.075) },
-    {
-      id: 3, levels: allLv, name: "Thunder Call",
-      primary: { page: "sq256", row: 2, projection: "vertical_pillar", yOffset: 0.06, scale: 1.0, spin: 0, chargeFrames: [0, 1], motionFrames: [2, 3, 4, 3], impactFrames: [2, 3, 4, 5, 6, 7] },
-      polar: polar("electric_field", 0.065),
-    },
+    { id: 3, levels: allLv, name: "Thunder Call", primary: makePrimary("sq256", 2, "vertical_pillar", 0.06, 1.0), polar: polar("electric_field", 0.065) },
     { id: 4, levels: [1, 2, 3, 4, 5], name: "Quake Slam", shot: shot128(2, 0.48, 1.15, 4.5), polar: polar("seismic_quake", 0.075) },
     { id: 4, levels: [6], name: "Tectonic Rupture", shot: shot256(1, 0.56, 1.32, 0), polar: polar("seismic_quake", 0.075) },
-    { id: 7, levels: allLv, name: "Starfall", polar: polar("astral_ward", 0.075) },
+    { id: 5, levels: [1, 2, 3, 4, 5], name: "Gale Boomerang", shot: shot128(3, 0.52, 1.15, 8.5) },
+    { id: 5, levels: [6], name: "Skyrender Gale", shot: shot256(6, 0.56, 1.28, 9.5) },
+    { id: 6, levels: [1, 2, 3, 4, 5], name: "Frost Shards", shot: shot128(4, 0.50, 1.12, 0), polar: polar("frost_domain", 0.075) },
+    { id: 6, levels: [6], name: "Blizzard Nova", shot: shot256(7, 0.56, 1.28, 0), polar: polar("frost_domain", 0.075) },
+    { id: 7, levels: allLv, name: "Starfall", primary: makePrimary("sq256b", 0, "falling_meteor", 0.45, 1.35), polar: polar("astral_ward", 0.065) },
     { id: 8, levels: [1, 2, 3, 4, 5], name: "Solar Beam", beam: beamSolar(0, 2.2, 2.25) },
     { id: 8, levels: [6], name: "Hyper Prism", beam: beamSolar(1, 2.8, 2.45) },
-    { id: 9, levels: [1, 2, 3, 4, 5], name: "Crescent Cleave", arc: windArc },
+    { id: 9, levels: [1, 2, 3, 4, 5], name: "Crescent Cleave", arc: makeArc("sq256", 3, 0.34, 1.18, 0) },
+    { id: 9, levels: [6], name: "Phantom Tempest", arc: makeArc("sq256b", 1, 0.36, 1.30, 5.2) },
+    { id: 10, levels: [1, 2, 3, 4, 5], name: "Homing Wisps", shot: shot128(5, 0.52, 1.10, 0) },
+    { id: 10, levels: [6], name: "Phoenix Swarm", shot: shot256b(2, 0.60, 1.32, 0) },
     { id: 11, levels: allLv, name: "Volt Turret", polar: polar("electric_field", 0.075), beam: beamJagged(3, 4.2, 2.6, false) },
-    { id: 12, levels: allLv, name: "Tidal Geyser", polar: polar("water_ripple", 0.075) },
-    { id: 13, levels: allLv, name: "Bramble Bloom", polar: polar("spore_pool", 0.075) },
+    { id: 12, levels: allLv, name: "Tidal Geyser", primary: makePrimary("sq256b", 4, "vertical_pillar", 0.06, 1.0), polar: polar("water_ripple", 0.065) },
+    { id: 13, levels: allLv, name: "Bramble Bloom", shot: shot128(8, 0.48, 1.12, 0), polar: polar("spore_pool", 0.075) },
+    { id: 14, levels: [1, 2, 3, 4, 5], name: "Crystal Aegis", shot: shot128(6, 0.56, 1.18, -1) },
+    { id: 14, levels: [6], name: "Bastion Monolith", shot: shot256b(3, 0.64, 1.34, -1) },
     { id: 15, levels: allLv, name: "Glacial Prism", polar: polar("frost_domain", 0.075), beam: beamSolar(4, 2.6, 2.4) },
     { id: 16, levels: allLv, name: "Magma Mines", polar: polar("seismic_quake", 0.075) },
     { id: 17, levels: allLv, name: "Astral Ward", polar: polar("astral_ward", 0.075) },
 
-    // === Spirits (18..65): HD Fire/Rock shots, Elemental Beams, Arcs & ALL 16 AoE Ultimates ===
-    { id: 18, levels: [1, 2, 3], name: "Kindlet Basic", shot: shot128(0, 0.5, 1.05, 0) },
-    { id: 19, levels: [1, 2, 3], name: "Kindlet Third Strike", shot: shot128(0, 0.5, 1.15, 0), polar: polar("fire_nova", 0.075) },
-    { id: 20, levels: [1, 2, 3], name: "Solar Rain", shot: shot128(1, 0.56, 1.15, 0), polar: polar("fire_nova", 0.075) },
-    { id: 22, levels: [1, 2, 3], name: "Dewfin Third Strike", beam: beamSolar(2, 2.8, 2.2) },
-    { id: 23, levels: [1, 2, 3], name: "Tsunami Pulse", polar: polar("water_ripple", 0.075) },
-    { id: 25, levels: [1, 2, 3], name: "Briar Third Strike", arc: windArc },
-    { id: 26, levels: [1, 2, 3], name: "Verdant Bloom", polar: polar("spore_pool", 0.075) },
-    { id: 27, levels: [1, 2, 3], name: "Raijinx Basic", beam: beamJagged(3, 4.0, 2.4, false) },
-    { id: 28, levels: [1, 2, 3], name: "Raijinx Third Strike", beam: beamJagged(3, 4.6, 2.6, false) },
-    { id: 29, levels: [1, 2, 3], name: "Thunder Prison", polar: polar("electric_field", 0.075) },
-    { id: 30, levels: [1, 2, 3], name: "Craglet Basic", shot: shot128(2, 0.48, 1.08, 4.2) },
-    { id: 31, levels: [1, 2, 3], name: "Craglet Third Strike", shot: shot128(2, 0.48, 1.18, 4.8), polar: polar("seismic_quake", 0.075) },
-    { id: 32, levels: [1, 2, 3], name: "Mountain Bastion", shot: shot256(1, 0.54, 1.25, 0), polar: polar("seismic_quake", 0.075) },
-    { id: 35, levels: [1, 2, 3], name: "Tempest Domain", polar: polar("wind_cyclone", 0.075) },
-    { id: 37, levels: [1, 2, 3], name: "Frostel Third Strike", polar: polar("frost_domain", 0.075) },
-    { id: 38, levels: [1, 2, 3], name: "Absolute Zero", polar: polar("frost_domain", 0.075) },
-    { id: 40, levels: [1, 2, 3], name: "Luminel Third Strike", beam: beamSolar(5, 2.5, 2.3) },
-    { id: 41, levels: [1, 2, 3], name: "Celestial Judgment", polar: polar("astral_ward", 0.075) },
-    { id: 42, levels: [1, 2, 3], name: "Fire Horn Basic", shot: shot128(0, 0.5, 1.05, 0) },
-    { id: 43, levels: [1, 2, 3], name: "Fire Horn Third Strike", shot: shot128(0, 0.5, 1.15, 0), polar: polar("fire_nova", 0.075) },
-    { id: 44, levels: [1, 2, 3], name: "Volcanic Charge", shot: shot128(1, 0.54, 1.18, 0), polar: polar("fire_nova", 0.075) },
-    { id: 47, levels: [1, 2, 3], name: "Breaker Wave", polar: polar("water_ripple", 0.075) },
-    { id: 49, levels: [1, 2, 3], name: "Mushroom Third Strike", polar: polar("spore_pool", 0.075) },
-    { id: 50, levels: [1, 2, 3], name: "Forest Court", polar: polar("spore_pool", 0.075) },
-    { id: 52, levels: [1, 2, 3], name: "Gold Spark Third Strike", beam: beamJagged(3, 4.4, 2.5, false) },
-    { id: 53, levels: [1, 2, 3], name: "Storm Shears", polar: polar("electric_field", 0.075) },
-    { id: 54, levels: [1, 2, 3], name: "Amber Pebble Basic", shot: shot128(2, 0.46, 1.0, 4.0) },
-    { id: 55, levels: [1, 2, 3], name: "Amber Pebble Third Strike", shot: shot128(2, 0.46, 1.12, 4.5) },
-    { id: 56, levels: [1, 2, 3], name: "Amber Citadel", shot: shot256(1, 0.54, 1.24, 0), polar: polar("seismic_quake", 0.075) },
-    { id: 59, levels: [1, 2, 3], name: "Teal Gust Crosswinds", polar: polar("wind_cyclone", 0.075) },
-    { id: 61, levels: [1, 2, 3], name: "Cyan Floe Third Strike", polar: polar("frost_domain", 0.075) },
-    { id: 62, levels: [1, 2, 3], name: "Ice Shelf", polar: polar("frost_domain", 0.075) },
-    { id: 65, levels: [1, 2, 3], name: "Constellation", polar: polar("astral_ward", 0.075) },
+    // === Spirits (18..65, all 48 actions) ===
+    { id: 18, levels: allSp, name: "Kindlet Basic", shot: shot128(0, 0.5, 1.05, 0) },
+    { id: 19, levels: allSp, name: "Kindlet Third Strike", shot: shot128(0, 0.5, 1.15, 0), polar: polar("fire_nova", 0.075) },
+    { id: 20, levels: allSp, name: "Kindlet Ult · Solar Rain", shot: shot128(1, 0.56, 1.15, 0), polar: polar("fire_nova", 0.075) },
+    { id: 21, levels: allSp, name: "Dewfin Basic", shot: shot128(7, 0.5, 1.05, 0) },
+    { id: 22, levels: allSp, name: "Dewfin Third Strike", shot: shot128(7, 0.52, 1.12, 0), beam: beamSolar(2, 2.8, 2.2) },
+    { id: 23, levels: allSp, name: "Dewfin Ult · Tsunami Pulse", polar: polar("water_ripple", 0.075) },
+    { id: 24, levels: allSp, name: "Briar Basic", shot: shot128(8, 0.48, 1.06, 0) },
+    { id: 25, levels: allSp, name: "Briar Third Strike", shot: shot128(8, 0.48, 1.12, 0), arc: makeArc("sq256", 3, 0.34, 1.18, 0) },
+    { id: 26, levels: allSp, name: "Briar Ult · Verdant Bloom", polar: polar("spore_pool", 0.075) },
+    { id: 27, levels: allSp, name: "Zipkit Basic", beam: beamJagged(3, 4.0, 2.4, false) },
+    { id: 28, levels: allSp, name: "Zipkit Third Strike", beam: beamJagged(3, 4.6, 2.6, false) },
+    { id: 29, levels: allSp, name: "Zipkit Ult · Thunder Prison", polar: polar("electric_field", 0.075) },
+    { id: 30, levels: allSp, name: "Craglet Basic", shot: shot128(2, 0.48, 1.08, 4.2) },
+    { id: 31, levels: allSp, name: "Craglet Third Strike", shot: shot128(2, 0.48, 1.18, 4.8), polar: polar("seismic_quake", 0.075) },
+    { id: 32, levels: allSp, name: "Craglet Ult · Mountain Bastion", shot: shot256(1, 0.54, 1.25, 0), polar: polar("seismic_quake", 0.075) },
+    { id: 33, levels: allSp, name: "Mistral Basic", shot: shot128(3, 0.50, 1.05, 8.0) },
+    { id: 34, levels: allSp, name: "Mistral Third Strike", shot: shot128(3, 0.52, 1.16, 9.0), polar: polar("wind_cyclone", 0.075) },
+    { id: 35, levels: allSp, name: "Mistral Ult · Tempest Domain", shot: shot256(6, 0.54, 1.22, 9.5), polar: polar("wind_cyclone", 0.075) },
+    { id: 36, levels: allSp, name: "Frostel Basic", shot: shot128(4, 0.50, 1.08, 0) },
+    { id: 37, levels: allSp, name: "Frostel Third Strike", shot: shot128(4, 0.52, 1.18, 0), polar: polar("frost_domain", 0.075) },
+    { id: 38, levels: allSp, name: "Frostel Ult · Absolute Zero", polar: polar("frost_domain", 0.075) },
+    { id: 39, levels: allSp, name: "Luminel Basic", shot: shot128(9, 0.52, 1.10, 0) },
+    { id: 40, levels: allSp, name: "Luminel Third Strike", shot: shot128(9, 0.54, 1.18, 0), beam: beamSolar(5, 2.5, 2.3) },
+    { id: 41, levels: allSp, name: "Luminel Ult · Celestial Judgment", polar: polar("astral_ward", 0.075) },
+    { id: 42, levels: allSp, name: "Cindhorn Basic", shot: shot128(0, 0.50, 1.05, 0), polar: polar("fire_nova", 0.075) },
+    { id: 43, levels: allSp, name: "Cindhorn Third Strike", shot: shot128(5, 0.52, 1.12, 0), arc: makeArc("sq256b", 5, 0.34, 1.22, 0) },
+    { id: 44, levels: allSp, name: "Cindhorn Ult · Volcanic Charge", shot: shot128(1, 0.54, 1.18, 0), polar: polar("fire_nova", 0.075) },
+    { id: 45, levels: allSp, name: "Pinclet Basic", shot: shot128(7, 0.50, 1.06, 0), polar: polar("water_ripple", 0.075) },
+    { id: 46, levels: allSp, name: "Pinclet Third Strike", shot: shot128(7, 0.52, 1.14, 0), polar: polar("water_ripple", 0.075) },
+    { id: 47, levels: allSp, name: "Pinclet Ult · Breaker Wave", shot: shot128(7, 0.54, 1.18, 0), polar: polar("water_ripple", 0.075) },
+    { id: 48, levels: allSp, name: "Sporelet Basic", shot: shot128(8, 0.48, 1.06, 0), polar: polar("spore_pool", 0.075) },
+    { id: 49, levels: allSp, name: "Sporelet Third Strike", shot: shot128(8, 0.50, 1.14, 0), polar: polar("spore_pool", 0.075) },
+    { id: 50, levels: allSp, name: "Sporelet Ult · Forest Court", shot: shot128(8, 0.52, 1.18, 0), polar: polar("spore_pool", 0.075) },
+    { id: 51, levels: allSp, name: "Sparkid Basic", arc: makeArc("sq256b", 6, 0.34, 1.16, 0) },
+    { id: 52, levels: allSp, name: "Sparkid Third Strike", arc: makeArc("sq256b", 6, 0.34, 1.22, 0), beam: beamJagged(3, 4.4, 2.5, false), polar: polar("electric_field", 0.075) },
+    { id: 53, levels: allSp, name: "Sparkid Ult · Storm Shears", arc: makeArc("sq256b", 6, 0.36, 1.26, 0), polar: polar("electric_field", 0.075) },
+    { id: 54, levels: allSp, name: "Pebblin Basic", shot: shot128(2, 0.46, 1.0, 4.0) },
+    { id: 55, levels: allSp, name: "Pebblin Third Strike", shot: shot128(2, 0.46, 1.12, 4.5) },
+    { id: 56, levels: allSp, name: "Pebblin Ult · Amber Citadel", shot: shot256(1, 0.54, 1.24, 0), polar: polar("seismic_quake", 0.075) },
+    { id: 57, levels: allSp, name: "Wispelt Basic", shot: shot128(3, 0.50, 1.05, 8.0) },
+    { id: 58, levels: allSp, name: "Wispelt Third Strike", shot: shot128(3, 0.52, 1.15, 9.0), polar: polar("wind_cyclone", 0.075) },
+    { id: 59, levels: allSp, name: "Wispelt Ult · Teal Gust Crosswinds", shot: shot256(6, 0.54, 1.22, 9.5), polar: polar("wind_cyclone", 0.075) },
+    { id: 60, levels: allSp, name: "Floeling Basic", shot: shot128(4, 0.50, 1.05, 0) },
+    { id: 61, levels: allSp, name: "Floeling Third Strike", shot: shot128(4, 0.52, 1.16, 0), polar: polar("frost_domain", 0.075) },
+    { id: 62, levels: allSp, name: "Floeling Ult · Ice Shelf", polar: polar("frost_domain", 0.075) },
+    { id: 63, levels: allSp, name: "Chimlet Basic", shot: shot128(9, 0.50, 1.08, 0), polar: polar("astral_ward", 0.075) },
+    { id: 64, levels: allSp, name: "Chimlet Third Strike", shot: shot128(9, 0.52, 1.14, 0), polar: polar("astral_ward", 0.075) },
+    { id: 65, levels: allSp, name: "Chimlet Ult · Constellation", polar: polar("astral_ward", 0.075) },
 
-    // === Enemies, Elites, Boss & Triggers (66..96) ===
-    { id: 67, levels: [1], name: "Flame Charge", beam: beamJagged(6, 3.6, 2.3, true) },
+    // === Enemies, Elites, Mini-Boss, Boss & Triggers (66..96) ===
+    { id: 66, levels: [1], name: "Contact", shot: shot128(10, 0.50, 1.05, 0), polar: polar("boss_hazard", 0.075) },
+    { id: 67, levels: [1], name: "Flame Charge", beam: beamJagged(6, 3.6, 2.3, true), polar: polar("boss_hazard", 0.075) },
+    { id: 68, levels: [1], name: "Ember Trail", shot: shot128(10, 0.50, 1.06, 0), polar: polar("boss_hazard", 0.075) },
     { id: 69, levels: [1], name: "Fire Mortar", polar: polar("boss_hazard", 0.075) },
+    { id: 70, levels: [1], name: "Tide Ring", shot: shot128(7, 0.50, 1.08, 0), polar: polar("water_ripple", 0.075) },
     { id: 71, levels: [1], name: "Vine Slam", polar: polar("spore_pool", 0.075) },
+    { id: 72, levels: [1], name: "Spore Fan", shot: shot128(8, 0.48, 1.08, 0), polar: polar("spore_pool", 0.075) },
     { id: 73, levels: [1], name: "Lightning Laser", beam: beamJagged(3, 4.2, 2.4, true) },
+    { id: 74, levels: [1], name: "Lightning Fan", shot: shot128(10, 0.50, 1.06, 0), polar: polar("electric_field", 0.075) },
     { id: 75, levels: [1], name: "Rock Slam", polar: polar("boss_hazard", 0.075) },
+    { id: 76, levels: [1], name: "Gale Fan", shot: shot128(3, 0.48, 1.08, 8.0), polar: polar("wind_cyclone", 0.075) },
     { id: 77, levels: [1], name: "Frost Mine", polar: polar("boss_hazard", 0.075) },
-    { id: 79, levels: [1], name: "Astral Ray", beam: beamSolar(5, 2.9, 2.35) },
+    { id: 78, levels: [1], name: "Frost Ring", shot: shot128(4, 0.50, 1.08, 0), polar: polar("frost_domain", 0.075) },
+    { id: 79, levels: [1], name: "Star Cross", beam: beamSolar(5, 2.9, 2.35) },
+    { id: 80, levels: [1], name: "Starburst", shot: shot128(9, 0.50, 1.08, 0), polar: polar("astral_ward", 0.075) },
     { id: 81, levels: [1], name: "Burrow Slam", polar: polar("boss_hazard", 0.075) },
     { id: 82, levels: [1], name: "Mirror Guard", polar: polar("astral_ward", 0.075) },
     { id: 83, levels: [1], name: "Rally", polar: polar("spore_pool", 0.075) },
     { id: 84, levels: [1], name: "Slime Pounce", polar: polar("water_ripple", 0.075) },
-    { id: 85, levels: [1], name: "Bat Dive", beam: beamJagged(6, 3.8, 2.25, true) },
+    { id: 85, levels: [1], name: "Bat Dive", beam: beamJagged(6, 3.8, 2.25, true), polar: polar("boss_hazard", 0.075) },
     { id: 86, levels: [1], name: "Laser Grid", beam: beamJagged(3, 4.4, 2.4, true) },
-    { id: 89, levels: [1], name: "Boss I · Charge", beam: beamJagged(6, 3.8, 2.55, true) },
+    { id: 87, levels: [1], name: "Mortar Fragments", shot: shot128(10, 0.50, 1.08, 0), polar: polar("boss_hazard", 0.075) },
+    { id: 88, levels: [1], name: "Boss IV · Spiral", shot: shot256b(7, 0.54, 1.25, 0), polar: polar("boss_hazard", 0.075) },
+    { id: 89, levels: [1], name: "Boss I · Charge", beam: beamJagged(6, 3.8, 2.55, true), polar: polar("boss_hazard", 0.075) },
+    { id: 90, levels: [1], name: "Boss I · Charge Volley", shot: shot256b(7, 0.54, 1.22, 0), polar: polar("boss_hazard", 0.075) },
+    { id: 91, levels: [1], name: "Boss II · Twin Rings", shot: shot256b(7, 0.54, 1.22, 0), polar: polar("boss_hazard", 0.075) },
     { id: 92, levels: [1], name: "Boss III · Cross laser", beam: beamJagged(0, 3.1, 2.45, true) },
     { id: 93, levels: [1], name: "Boss III · Mortar", polar: polar("boss_hazard", 0.075) },
+    { id: 94, levels: [1], name: "Boss III · Shrapnel", shot: shot128(10, 0.50, 1.08, 0), polar: polar("boss_hazard", 0.075) },
     { id: 95, levels: [1], name: "Elemental Reaction", polar: polar("prismatic_reaction", 0.08) },
-    { id: 96, levels: [1], name: "Relic Counter", polar: polar("prismatic_reaction", 0.08) },
+    { id: 96, levels: [1], name: "Relic Counter", shot: shot128(9, 0.50, 1.15, 0), polar: polar("prismatic_reaction", 0.08) },
   ],
 };
 
 mkdirSync(join(outRoot, "vfx"), { recursive: true });
 
-// Record source SHA-256 hashes
+function resolveSource(dir, file) {
+  const p1 = join(dir, file);
+  if (existsSync(p1)) return p1;
+  const p2 = join("generated_images", file);
+  if (existsSync(p2)) return p2;
+  throw new Error(`Missing HD VFX source file: ${file} (checked ${p1} and ${p2})`);
+}
+
+// Record source SHA-256 hashes & resolved source paths
+const sourcePaths = {};
 for (const s of spec.sheets) {
-  s.sha256 = createHash("sha256").update(readFileSync(join(srcDir, s.source))).digest("hex");
+  const resolved = resolveSource(srcDir, s.source);
+  sourcePaths[s.source] = resolved;
+  s.sha256 = createHash("sha256").update(readFileSync(resolved)).digest("hex");
 }
 for (const b of spec.beamSheets) {
-  b.sha256 = createHash("sha256").update(readFileSync(join(srcDir, b.source))).digest("hex");
+  const resolved = resolveSource(srcDir, b.source);
+  sourcePaths[b.source] = resolved;
+  b.sha256 = createHash("sha256").update(readFileSync(resolved)).digest("hex");
 }
 
 const pyPack = `
@@ -448,6 +541,7 @@ from PIL import Image
 spec = json.loads(sys.argv[1])
 src_dir = sys.argv[2]
 out_root = sys.argv[3]
+source_paths = json.loads(sys.argv[4])
 
 def key_image(path, key_kind, palette_bias):
     im = Image.open(path).convert("RGB")
@@ -815,7 +909,7 @@ for s in spec["sheets"]:
     cell = pinfo["cellW"]
     margin = s["pixelMargin"]
     inner = cell - margin * 2
-    keyed = key_image(os.path.join(src_dir, s["source"]), s["key"], s["paletteBias"])
+    keyed = key_image(source_paths[s["source"]], s["key"], s["paletteBias"])
     ys = find_grid_bands(keyed, 2, "y")
 
     cells = []
@@ -852,7 +946,7 @@ for s in spec["sheets"]:
 bp = spec["pages"]["beams"]
 bw_cell, bh_cell = bp["cellW"], bp["cellH"]
 for b in spec["beamSheets"]:
-    b_keyed = key_image(os.path.join(src_dir, b["source"]), b["key"], b["paletteBias"])
+    b_keyed = key_image(source_paths[b["source"]], b["key"], b["paletteBias"])
     bands = find_tight_y_bands(b_keyed, b["variants"])
     for v_i, (y0, y1) in enumerate(bands):
         pad_y = 6
@@ -872,7 +966,7 @@ for pid, canvas in canvases.items():
 print(json.dumps(stats, indent=2))
 `;
 
-const result = execFileSync("python3", ["-c", pyPack, JSON.stringify(spec), srcDir, outRoot], {
+const result = execFileSync("python3", ["-c", pyPack, JSON.stringify(spec), srcDir, outRoot, JSON.stringify(sourcePaths)], {
   encoding: "utf8",
   maxBuffer: 16 * 1024 * 1024,
 });

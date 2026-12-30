@@ -17,13 +17,13 @@ assert.equal(verify.tiles, 152 * 8);
 const hdVerify = JSON.parse(
   execFileSync("node", ["pack-moves-hd.mjs", "--verify"], { encoding: "utf8" }),
 );
-assert.equal(hdVerify.version, 3);
-assert.equal(hdVerify.sheets, 9);
+assert.equal(hdVerify.version, 4);
+assert.equal(hdVerify.sheets, 27);
 assert.equal(hdVerify.beamSheets, 2);
 assert.equal(hdVerify.emptyTiles, 0);
 assert.equal(hdVerify.borderLeaks, 0);
 assert.equal(hdVerify.chromaLeaks, 0);
-assert.equal(hdVerify.entries, 69);
+assert.equal(hdVerify.entries, 106);
 const polarReport = hdVerify.pages.find((p) => p.page === "polar");
 assert.ok(polarReport && polarReport.maxRowSeam < 25, "polar seam discontinuity too high");
 await init({module_or_path:readFileSync('apps/web/src/pkg/game_wasm_bg.wasm')})

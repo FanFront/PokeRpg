@@ -11,7 +11,7 @@ export function atlasRow(id: number, level: number) {
 }
 
 export interface HdShotSpec {
-  page: "sq128" | "sq256";
+  page: "sq128" | "sq256" | "sq256b";
   row: number;
   yOffset: number;
   scale: number;
@@ -22,7 +22,7 @@ export interface HdShotSpec {
 }
 
 export interface HdPrimarySpec extends HdShotSpec {
-  projection: "billboard" | "vertical_pillar";
+  projection: "billboard" | "vertical_pillar" | "falling_meteor";
 }
 
 export interface HdPolarSpec {
@@ -48,7 +48,7 @@ export interface HdBeamSpec {
   scrollSpeed: number;
   heightRatio: number;
   palette: number; // 0=native, 1=hyper_prism, 2=water, 3=lightning, 4=frost, 5=astral, 6=charge_rush
-  capPage: "sq128" | "sq256";
+  capPage: "sq128" | "sq256" | "sq256b";
   capRow: number;
   chargeFrames: number[];
   muzzleFrames: number[];
@@ -875,6 +875,7 @@ export function moveRenderer(worldScene?: T.Scene) {
   const legacyAtlas = loadPixelTexture(atlasPath, true);
   const hd128Atlas = loadPixelTexture(hdManifest.pages.sq128.path, false);
   const hd256Atlas = loadPixelTexture(hdManifest.pages.sq256.path, false);
+  const hd256bAtlas = loadPixelTexture(hdManifest.pages.sq256b.path, false);
   const hdBeamAtlas = loadPixelTexture(hdManifest.pages.beams.path, false);
   const hdPolarAtlas = loadPixelTexture(hdManifest.pages.polar.path, false, true);
 
@@ -894,6 +895,13 @@ export function moveRenderer(worldScene?: T.Scene) {
   const hd256Uniforms = {
     atlas: { value: hd256Atlas },
     grid: { value: new T.Vector2(hdManifest.pages.sq256.cols, hdManifest.pages.sq256.rows) },
+    clock: sharedClock,
+    glow: sharedGlow,
+    previewMode: sharedPreview,
+  };
+  const hd256bUniforms = {
+    atlas: { value: hd256bAtlas },
+    grid: { value: new T.Vector2(hdManifest.pages.sq256b.cols, hdManifest.pages.sq256b.rows) },
     clock: sharedClock,
     glow: sharedGlow,
     previewMode: sharedPreview,
@@ -922,10 +930,17 @@ export function moveRenderer(worldScene?: T.Scene) {
   const groundRunes = makeBatch(worldGroup, 2, 1024, runeUniforms, groundRuneFragmentShader, true);
   const hdPolar = makeBatch(worldGroup, 3, 384, hdPolarUniforms, hdPolarFragmentShader, true);
   const hdGround256 = makeBatch(worldGroup, 3, 512, hd256Uniforms, hdArtFragmentShader, true);
+  const hdGround256b = makeBatch(worldGroup, 3, 512, hd256bUniforms, hdArtFragmentShader, true);
   const legacyArt = makeBatch(worldGroup, 4, 2048, legacyUniforms, legacyArtFragmentShader, true);
   const hdBeams = makeBatch(worldGroup, 5, 256, hdBeamUniforms, hdBeamFragmentShader, true);
   const hd128 = makeBatch(worldGroup, 6, 1024, hd128Uniforms, hdArtFragmentShader, true);
   const hd256 = makeBatch(worldGroup, 6, 1024, hd256Uniforms, hdArtFragmentShader, true);
+  const hd256b = makeBatch(worldGroup, 6, 1024, hd256bUniforms, hdArtFragmentShader, true);
+
+  const batchFor = (page: "sq128" | "sq256" | "sq256b") =>
+    page === "sq128" ? hd128 : page === "sq256b" ? hd256b : hd256;
+  const groundBatchFor = (page: "sq128" | "sq256" | "sq256b") =>
+    page === "sq256b" ? hdGround256b : hdGround256;
 
   const dangerRim = makeBatch(overlayScene, 2, 1024, rimUniforms, priorityRimFragmentShader, false);
   const bossDangerRim = makeBatch(overlayScene, 3, 512, rimUniforms, priorityRimFragmentShader, false);
@@ -934,10 +949,12 @@ export function moveRenderer(worldScene?: T.Scene) {
     groundRunes,
     hdPolar,
     hdGround256,
+    hdGround256b,
     legacyArt,
     hdBeams,
     hd128,
     hd256,
+    hd256b,
     dangerRim,
     bossDangerRim,
   ];
@@ -1042,7 +1059,7 @@ export function moveRenderer(worldScene?: T.Scene) {
     coreBoost: number,
     particleBudget: number,
   ) {
-    const artBatch = sSpec.page === "sq128" ? hd128 : hd256;
+    const artBatch = batchFor(sSpec.page);
     const hit = stage === 2;
     const baseTile = sSpec.row * 8;
     const sparkIdx = baseTile + 7;
@@ -1065,11 +1082,13 @@ export function moveRenderer(worldScene?: T.Scene) {
     const diameter =
       (shot ? 3.05 * r : Math.min(12.0, Math.max(0.95, r * 2.3))) * sSpec.scale;
     const roll =
-      sSpec.spin > 0
-        ? age * sSpec.spin
-        : shot && !hit && stage === 1
-          ? Math.atan2(-Math.sin(a) * COS_TILT, Math.cos(a))
-          : 0;
+      sSpec.spin < 0
+        ? 0
+        : sSpec.spin > 0
+          ? age * sSpec.spin
+          : shot && !hit && stage === 1
+            ? Math.atan2(-Math.sin(a) * COS_TILT, Math.cos(a))
+            : 0;
     const drawY = sSpec.yOffset + (shot && !hit ? Math.sin(age * 8 + id) * 0.03 : 0);
 
     if (shot && stage === 1 && sSpec.spin === 0 && prefs.trails > 0 && (!prefs.adaptive || load < 0.03)) {
@@ -1146,7 +1165,7 @@ export function moveRenderer(worldScene?: T.Scene) {
     artOpacity: number,
     coreBoost: number,
   ) {
-    const capBatch = bSpec.capPage === "sq128" ? hd128 : hd256;
+    const capBatch = batchFor(bSpec.capPage);
     const baseTile = bSpec.capRow * 8;
     const chargeIdx = Math.min(1, Math.floor(progress * 2));
     if (stage === 0) {
@@ -1375,10 +1394,12 @@ export function moveRenderer(worldScene?: T.Scene) {
             ? pickFrame(frameList, Math.floor(progress * frameList.length), 5)
             : frameList[Math.floor(age * 12) % frameList.length];
           const tile = hd.arc.row * 8 + fIdx;
+          const arcAngle = a + (hd.arc.spin ? age * hd.arc.spin : 0);
+          const gBatch = groundBatchFor(hd.arc.page);
           if (prefs.trails > 0 && !hit) {
-            hdGround256.addGround(sx - Math.cos(a) * arcSize * 0.14, hd.arc.yOffset - 0.01, sz - Math.sin(a) * arcSize * 0.14, arcSize * 0.92, arcSize * 0.92, a, tile, artOpacity * 0.36 * prefs.trails, 0, 0, arcSize / 2, arcSize / 2, coreBoost * 0.5, 0);
+            gBatch.addGround(sx - Math.cos(a) * arcSize * 0.14, hd.arc.yOffset - 0.01, sz - Math.sin(a) * arcSize * 0.14, arcSize * 0.92, arcSize * 0.92, arcAngle, tile, artOpacity * 0.36 * prefs.trails, 0, 0, arcSize / 2, arcSize / 2, coreBoost * 0.5, 0);
           }
-          hdGround256.addGround(sx, hd.arc.yOffset, sz, arcSize, arcSize, a, tile, artOpacity, 0, 0, arcSize / 2, arcSize / 2, coreBoost + 0.25, 0);
+          gBatch.addGround(sx, hd.arc.yOffset, sz, arcSize, arcSize, arcAngle, tile, artOpacity, 0, 0, arcSize / 2, arcSize / 2, coreBoost + 0.25, 0);
           handled = true;
         } else if (shot && hd.shot) {
           emitShot(hd.shot, id, level, true, stage, x, z, r, a, age, duration, progress, artOpacity, coreBoost, particleBudget);
@@ -1396,7 +1417,7 @@ export function moveRenderer(worldScene?: T.Scene) {
                 : frameList[Math.floor(age * 12) % frameList.length];
             const pillarH = Math.min(6.4, Math.max(4.8, r * 3.0));
             const pillarW = Math.min(4.6, Math.max(3.0, r * 2.25));
-            const artBatch = hd.primary.page === "sq128" ? hd128 : hd256;
+            const artBatch = batchFor(hd.primary.page);
             artBatch.addBillboard(
               x,
               0.06 + pillarH * 0.46 * COS_TILT,
@@ -1408,6 +1429,27 @@ export function moveRenderer(worldScene?: T.Scene) {
               artOpacity,
               coreBoost + 0.45,
             );
+            renderedPolar = Boolean(hd.polar);
+            handled = true;
+          } else if (hd.primary?.projection === "falling_meteor") {
+            if (hd.polar) {
+              emitPolar(hd.polar, cx, cz, r, level, stage, age, duration, progress, artOpacity * 0.9);
+            }
+            const artBatch = batchFor(hd.primary.page);
+            const meteorSize = Math.min(5.2, Math.max(2.6, r * 2.4 * hd.primary.scale * 0.78));
+            if (stage === 0) {
+              const fIdx = pickFrame(hd.primary.chargeFrames, Math.min(1, Math.floor(progress * 2)), 0);
+              artBatch.addBillboard(x - 2.2, 3.0, z - 0.7, meteorSize * 0.85, meteorSize * 0.85, 0, hd.primary.row * 8 + fIdx, artOpacity, coreBoost + 0.35);
+            } else if (stage === 1) {
+              const frames = hd.primary.motionFrames ?? [2, 3, 4, 3];
+              const fIdx = frames[Math.floor(age * 12) % frames.length];
+              const rem = 1 - progress;
+              artBatch.addBillboard(x - 2.4 * rem, 0.45 + 3.2 * rem, z - 0.7 * rem, meteorSize, meteorSize, 0, hd.primary.row * 8 + fIdx, artOpacity, coreBoost + 0.45);
+            } else {
+              const frames = hd.primary.impactFrames ?? [5, 6, 7];
+              const fIdx = pickFrame(frames, Math.floor(progress * frames.length), 5);
+              artBatch.addBillboard(x, 0.55, z, meteorSize * 1.15, meteorSize * 1.15, 0, hd.primary.row * 8 + fIdx, artOpacity, coreBoost + 0.55);
+            }
             renderedPolar = Boolean(hd.polar);
             handled = true;
           } else if (hd.polar && (r >= 0.95 || !hd.shot)) {
@@ -1543,6 +1585,7 @@ export function moveRenderer(worldScene?: T.Scene) {
       legacyAtlas.dispose();
       hd128Atlas.dispose();
       hd256Atlas.dispose();
+      hd256bAtlas.dispose();
       hdBeamAtlas.dispose();
       hdPolarAtlas.dispose();
       cinematic.geometry.dispose();

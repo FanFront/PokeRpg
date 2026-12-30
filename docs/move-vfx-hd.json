@@ -1,20 +1,27 @@
 {
-  "version": 3,
-  "generator": "image_gen_hd2d_per_move+polar_procedural_v3",
+  "version": 4,
+  "generator": "image_gen_hd2d_per_move+polar_procedural_v4",
   "pages": {
     "sq128": {
       "path": "/vfx/vfx-hd-128.webp",
       "cellW": 128,
       "cellH": 128,
       "cols": 8,
-      "rows": 3
+      "rows": 11
     },
     "sq256": {
       "path": "/vfx/vfx-hd-256.webp",
       "cellW": 256,
       "cellH": 256,
       "cols": 8,
-      "rows": 6
+      "rows": 8
+    },
+    "sq256b": {
+      "path": "/vfx/vfx-hd-256b.webp",
+      "cellW": 256,
+      "cellH": 256,
+      "cols": 8,
+      "rows": 8
     },
     "beams": {
       "path": "/vfx/vfx-hd-beams.webp",
@@ -70,6 +77,110 @@
       "paletteBias": "warm",
       "bottomAnchor": false,
       "sha256": "20407eeac7737aa1ec65b284cac54381abea3eca75f6bb79d11f64dccb532ac1"
+    },
+    {
+      "name": "gale_boomerang",
+      "page": "sq128",
+      "row": 3,
+      "source": "hd_gale_boomerang.png",
+      "key": "magenta",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "cb98a10004fcd0b91aeb9c29246213308e8525663f835022a96adf239666f532"
+    },
+    {
+      "name": "frost_shards",
+      "page": "sq128",
+      "row": 4,
+      "source": "hd_frost_shards.png",
+      "key": "magenta",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "9aa482a2f88c6bc447c2276ff909906a5c866da480bbd74b901e2d775c19d61e"
+    },
+    {
+      "name": "homing_wisp",
+      "page": "sq128",
+      "row": 5,
+      "source": "hd_homing_wisp.png",
+      "key": "magenta",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "54cb5edfccfb8ffd4acd54c99059fb96571d3e48945591bc3e026a427991b305"
+    },
+    {
+      "name": "crystal_aegis",
+      "page": "sq128",
+      "row": 6,
+      "source": "hd_crystal_aegis.png",
+      "key": "magenta",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "762e19c8bb800f6b494256ed6f2b02487e734c9ef5c8ee1b6ab1fdc609f42b02"
+    },
+    {
+      "name": "water_bubble_shot",
+      "page": "sq128",
+      "row": 7,
+      "source": "hd_water_bubble_shot.png",
+      "key": "magenta",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "c2efb7112968adb57f78cd9b0a33059e927d961103b9b94414a3c0d7a3dd5e67"
+    },
+    {
+      "name": "thorn_leaf_shot",
+      "page": "sq128",
+      "row": 8,
+      "source": "hd_thorn_leaf_shot.png",
+      "key": "magenta",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "e3853616bacf72714225cca3677e56192662a0f9d79c53d2748dcc6db11e931e"
+    },
+    {
+      "name": "astral_star_shot",
+      "page": "sq128",
+      "row": 9,
+      "source": "hd_astral_star_shot.png",
+      "key": "green",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "3e40935c8aa4fa5a4e80cf998ec657e02f46cccbefa8a1190dcfd9b9c29e2049"
+    },
+    {
+      "name": "enemy_crimson_orb",
+      "page": "sq128",
+      "row": 10,
+      "source": "hd_enemy_crimson_orb.png",
+      "key": "green",
+      "colors": 48,
+      "pixelMargin": 3,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "efbb69be5eec958da8d1718adae48ab755d440fe6533c17e38bed243c50c582e"
     },
     {
       "name": "solar_corona",
@@ -148,6 +259,136 @@
       "paletteBias": "warm",
       "bottomAnchor": false,
       "sha256": "cc0b6eb201479398bb89ed0653257672a0f8c10de8b2f7474318882306069448"
+    },
+    {
+      "name": "gale_skyrender",
+      "page": "sq256",
+      "row": 6,
+      "source": "hd_gale_skyrender.png",
+      "key": "magenta",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "2086a24979071045ad0d1b02319dacb34f0f98d3e60eb55120905086a3df99b5"
+    },
+    {
+      "name": "blizzard_nova",
+      "page": "sq256",
+      "row": 7,
+      "source": "hd_blizzard_nova.png",
+      "key": "magenta",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "20646f756d446a1e977e028757eca6a912158c5dd3bba26b8a1d88f0fca56dbf"
+    },
+    {
+      "name": "starfall_meteor",
+      "page": "sq256b",
+      "row": 0,
+      "source": "hd_starfall_meteor.png",
+      "key": "green",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "d953e3ad2ceedb15c6307ce82e813ade56b446ad6d654e077685042eb3a323a3"
+    },
+    {
+      "name": "phantom_tempest",
+      "page": "sq256b",
+      "row": 1,
+      "source": "hd_phantom_tempest.png",
+      "key": "magenta",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "0d12bb9ac9e0fca0c641ad330a8159321220d51c2942e3adad9d33c918f17272"
+    },
+    {
+      "name": "phoenix_swarm",
+      "page": "sq256b",
+      "row": 2,
+      "source": "hd_phoenix_swarm.png",
+      "key": "magenta",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "99d08dc952186bc2eeeb0919251e92a9f8832c46e981908d00c9ccba9c0e3434"
+    },
+    {
+      "name": "bastion_monolith",
+      "page": "sq256b",
+      "row": 3,
+      "source": "hd_bastion_monolith.png",
+      "key": "magenta",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "b61a4144b9f0d55e29ffb42eb489ebc0c34799e1a117ba4564a9cce26fa458b9"
+    },
+    {
+      "name": "tidal_geyser",
+      "page": "sq256b",
+      "row": 4,
+      "source": "hd_tidal_geyser.png",
+      "key": "magenta",
+      "colors": 56,
+      "pixelMargin": 4,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": true,
+      "sha256": "12ec7187c0c1f80970d371a814e9eea76221c537f8cc2e61f8024f6bd25689ae"
+    },
+    {
+      "name": "flame_claw_arc",
+      "page": "sq256b",
+      "row": 5,
+      "source": "hd_flame_claw_arc.png",
+      "key": "green",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "b8215bd853b3886ae230ea72bc68ba2b03e8e9246ef526a92de566247c177e18"
+    },
+    {
+      "name": "electric_slash",
+      "page": "sq256b",
+      "row": 6,
+      "source": "hd_electric_slash.png",
+      "key": "magenta",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "cool",
+      "bottomAnchor": false,
+      "sha256": "f6a7024faf4317adf937cc0713f63fa556cdc1de2cb5120efbe745f56196515f"
+    },
+    {
+      "name": "boss_void_bolt",
+      "page": "sq256b",
+      "row": 7,
+      "source": "hd_boss_void_bolt.png",
+      "key": "green",
+      "colors": 56,
+      "pixelMargin": 6,
+      "featherRight": false,
+      "paletteBias": "warm",
+      "bottomAnchor": false,
+      "sha256": "e1c1cf6970a301dfd7ae45f18cb3e956897411fcb22bf75408553775ec88b25d"
     }
   ],
   "beamSheets": [
@@ -415,6 +656,140 @@
       }
     },
     {
+      "id": 5,
+      "levels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "name": "Gale Boomerang",
+      "shot": {
+        "page": "sq128",
+        "row": 3,
+        "yOffset": 0.52,
+        "scale": 1.15,
+        "spin": 8.5,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "levels": [
+        6
+      ],
+      "name": "Skyrender Gale",
+      "shot": {
+        "page": "sq256",
+        "row": 6,
+        "yOffset": 0.56,
+        "scale": 1.28,
+        "spin": 9.5,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "levels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "name": "Frost Shards",
+      "shot": {
+        "page": "sq128",
+        "row": 4,
+        "yOffset": 0.5,
+        "scale": 1.12,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "frost_domain",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 6,
+      "levels": [
+        6
+      ],
+      "name": "Blizzard Nova",
+      "shot": {
+        "page": "sq256",
+        "row": 7,
+        "yOffset": 0.56,
+        "scale": 1.28,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "frost_domain",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 7,
       "levels": [
         1,
@@ -425,9 +800,35 @@
         6
       ],
       "name": "Starfall",
+      "primary": {
+        "page": "sq256b",
+        "row": 0,
+        "projection": "falling_meteor",
+        "yOffset": 0.45,
+        "scale": 1.35,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "astral_ward",
-        "yOffset": 0.075,
+        "yOffset": 0.065,
         "radiusScale": 1
       }
     },
@@ -510,6 +911,7 @@
         "row": 3,
         "yOffset": 0.34,
         "scale": 1.18,
+        "spin": 0,
         "chargeFrames": [
           0,
           1
@@ -524,6 +926,100 @@
           2,
           3,
           4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "levels": [
+        6
+      ],
+      "name": "Phantom Tempest",
+      "arc": {
+        "page": "sq256b",
+        "row": 1,
+        "yOffset": 0.36,
+        "scale": 1.3,
+        "spin": 5.2,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "levels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "name": "Homing Wisps",
+      "shot": {
+        "page": "sq128",
+        "row": 5,
+        "yOffset": 0.52,
+        "scale": 1.1,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "levels": [
+        6
+      ],
+      "name": "Phoenix Swarm",
+      "shot": {
+        "page": "sq256b",
+        "row": 2,
+        "yOffset": 0.6,
+        "scale": 1.32,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
           5,
           6,
           7
@@ -581,9 +1077,35 @@
         6
       ],
       "name": "Tidal Geyser",
+      "primary": {
+        "page": "sq256b",
+        "row": 4,
+        "projection": "vertical_pillar",
+        "yOffset": 0.06,
+        "scale": 1,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "water_ripple",
-        "yOffset": 0.075,
+        "yOffset": 0.065,
         "radiusScale": 1
       }
     },
@@ -598,10 +1120,94 @@
         6
       ],
       "name": "Bramble Bloom",
+      "shot": {
+        "page": "sq128",
+        "row": 8,
+        "yOffset": 0.48,
+        "scale": 1.12,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "spore_pool",
         "yOffset": 0.075,
         "radiusScale": 1
+      }
+    },
+    {
+      "id": 14,
+      "levels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "name": "Crystal Aegis",
+      "shot": {
+        "page": "sq128",
+        "row": 6,
+        "yOffset": 0.56,
+        "scale": 1.18,
+        "spin": -1,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 14,
+      "levels": [
+        6
+      ],
+      "name": "Bastion Monolith",
+      "shot": {
+        "page": "sq256b",
+        "row": 3,
+        "yOffset": 0.64,
+        "scale": 1.34,
+        "spin": -1,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
       }
     },
     {
@@ -752,7 +1358,7 @@
         2,
         3
       ],
-      "name": "Solar Rain",
+      "name": "Kindlet Ult · Solar Rain",
       "shot": {
         "page": "sq128",
         "row": 1,
@@ -782,6 +1388,37 @@
       }
     },
     {
+      "id": 21,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Dewfin Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 7,
+        "yOffset": 0.5,
+        "scale": 1.05,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
       "id": 22,
       "levels": [
         1,
@@ -789,6 +1426,28 @@
         3
       ],
       "name": "Dewfin Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 7,
+        "yOffset": 0.52,
+        "scale": 1.12,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "beam": {
         "col": 0,
         "rowStart": 0,
@@ -820,11 +1479,42 @@
         2,
         3
       ],
-      "name": "Tsunami Pulse",
+      "name": "Dewfin Ult · Tsunami Pulse",
       "polar": {
         "style": "water_ripple",
         "yOffset": 0.075,
         "radiusScale": 1
+      }
+    },
+    {
+      "id": 24,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Briar Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 8,
+        "yOffset": 0.48,
+        "scale": 1.06,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
       }
     },
     {
@@ -835,11 +1525,34 @@
         3
       ],
       "name": "Briar Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 8,
+        "yOffset": 0.48,
+        "scale": 1.12,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "arc": {
         "page": "sq256",
         "row": 3,
         "yOffset": 0.34,
         "scale": 1.18,
+        "spin": 0,
         "chargeFrames": [
           0,
           1
@@ -867,7 +1580,7 @@
         2,
         3
       ],
-      "name": "Verdant Bloom",
+      "name": "Briar Ult · Verdant Bloom",
       "polar": {
         "style": "spore_pool",
         "yOffset": 0.075,
@@ -881,7 +1594,7 @@
         2,
         3
       ],
-      "name": "Raijinx Basic",
+      "name": "Zipkit Basic",
       "beam": {
         "col": 1,
         "rowStart": 0,
@@ -913,7 +1626,7 @@
         2,
         3
       ],
-      "name": "Raijinx Third Strike",
+      "name": "Zipkit Third Strike",
       "beam": {
         "col": 1,
         "rowStart": 0,
@@ -945,7 +1658,7 @@
         2,
         3
       ],
-      "name": "Thunder Prison",
+      "name": "Zipkit Ult · Thunder Prison",
       "polar": {
         "style": "electric_field",
         "yOffset": 0.075,
@@ -1026,7 +1739,7 @@
         2,
         3
       ],
-      "name": "Mountain Bastion",
+      "name": "Craglet Ult · Mountain Bastion",
       "shot": {
         "page": "sq256",
         "row": 1,
@@ -1056,17 +1769,137 @@
       }
     },
     {
+      "id": 33,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Mistral Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 3,
+        "yOffset": 0.5,
+        "scale": 1.05,
+        "spin": 8,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 34,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Mistral Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 3,
+        "yOffset": 0.52,
+        "scale": 1.16,
+        "spin": 9,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "wind_cyclone",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 35,
       "levels": [
         1,
         2,
         3
       ],
-      "name": "Tempest Domain",
+      "name": "Mistral Ult · Tempest Domain",
+      "shot": {
+        "page": "sq256",
+        "row": 6,
+        "yOffset": 0.54,
+        "scale": 1.22,
+        "spin": 9.5,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "wind_cyclone",
         "yOffset": 0.075,
         "radiusScale": 1
+      }
+    },
+    {
+      "id": 36,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Frostel Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 4,
+        "yOffset": 0.5,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
       }
     },
     {
@@ -1077,6 +1910,28 @@
         3
       ],
       "name": "Frostel Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 4,
+        "yOffset": 0.52,
+        "scale": 1.18,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "frost_domain",
         "yOffset": 0.075,
@@ -1090,11 +1945,42 @@
         2,
         3
       ],
-      "name": "Absolute Zero",
+      "name": "Frostel Ult · Absolute Zero",
       "polar": {
         "style": "frost_domain",
         "yOffset": 0.075,
         "radiusScale": 1
+      }
+    },
+    {
+      "id": 39,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Luminel Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 9,
+        "yOffset": 0.52,
+        "scale": 1.1,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
       }
     },
     {
@@ -1105,6 +1991,28 @@
         3
       ],
       "name": "Luminel Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 9,
+        "yOffset": 0.54,
+        "scale": 1.18,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "beam": {
         "col": 0,
         "rowStart": 0,
@@ -1136,7 +2044,7 @@
         2,
         3
       ],
-      "name": "Celestial Judgment",
+      "name": "Luminel Ult · Celestial Judgment",
       "polar": {
         "style": "astral_ward",
         "yOffset": 0.075,
@@ -1150,43 +2058,12 @@
         2,
         3
       ],
-      "name": "Fire Horn Basic",
+      "name": "Cindhorn Basic",
       "shot": {
         "page": "sq128",
         "row": 0,
         "yOffset": 0.5,
         "scale": 1.05,
-        "spin": 0,
-        "chargeFrames": [
-          0,
-          1
-        ],
-        "motionFrames": [
-          2,
-          3,
-          4,
-          3
-        ],
-        "impactFrames": [
-          5,
-          6,
-          7
-        ]
-      }
-    },
-    {
-      "id": 43,
-      "levels": [
-        1,
-        2,
-        3
-      ],
-      "name": "Fire Horn Third Strike",
-      "shot": {
-        "page": "sq128",
-        "row": 0,
-        "yOffset": 0.5,
-        "scale": 1.15,
         "spin": 0,
         "chargeFrames": [
           0,
@@ -1211,13 +2088,69 @@
       }
     },
     {
+      "id": 43,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Cindhorn Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 5,
+        "yOffset": 0.52,
+        "scale": 1.12,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "arc": {
+        "page": "sq256b",
+        "row": 5,
+        "yOffset": 0.34,
+        "scale": 1.22,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
       "id": 44,
       "levels": [
         1,
         2,
         3
       ],
-      "name": "Volcanic Charge",
+      "name": "Cindhorn Ult · Volcanic Charge",
       "shot": {
         "page": "sq128",
         "row": 1,
@@ -1247,15 +2180,145 @@
       }
     },
     {
+      "id": 45,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Pinclet Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 7,
+        "yOffset": 0.5,
+        "scale": 1.06,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "water_ripple",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 46,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Pinclet Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 7,
+        "yOffset": 0.52,
+        "scale": 1.14,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "water_ripple",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 47,
       "levels": [
         1,
         2,
         3
       ],
-      "name": "Breaker Wave",
+      "name": "Pinclet Ult · Breaker Wave",
+      "shot": {
+        "page": "sq128",
+        "row": 7,
+        "yOffset": 0.54,
+        "scale": 1.18,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "water_ripple",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 48,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Sporelet Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 8,
+        "yOffset": 0.48,
+        "scale": 1.06,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "spore_pool",
         "yOffset": 0.075,
         "radiusScale": 1
       }
@@ -1267,7 +2330,29 @@
         2,
         3
       ],
-      "name": "Mushroom Third Strike",
+      "name": "Sporelet Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 8,
+        "yOffset": 0.5,
+        "scale": 1.14,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "spore_pool",
         "yOffset": 0.075,
@@ -1281,11 +2366,67 @@
         2,
         3
       ],
-      "name": "Forest Court",
+      "name": "Sporelet Ult · Forest Court",
+      "shot": {
+        "page": "sq128",
+        "row": 8,
+        "yOffset": 0.52,
+        "scale": 1.18,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "spore_pool",
         "yOffset": 0.075,
         "radiusScale": 1
+      }
+    },
+    {
+      "id": 51,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Sparkid Basic",
+      "arc": {
+        "page": "sq256b",
+        "row": 6,
+        "yOffset": 0.34,
+        "scale": 1.16,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
       }
     },
     {
@@ -1295,7 +2436,32 @@
         2,
         3
       ],
-      "name": "Gold Spark Third Strike",
+      "name": "Sparkid Third Strike",
+      "arc": {
+        "page": "sq256b",
+        "row": 6,
+        "yOffset": 0.34,
+        "scale": 1.22,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
       "beam": {
         "col": 1,
         "rowStart": 0,
@@ -1318,6 +2484,11 @@
           6,
           7
         ]
+      },
+      "polar": {
+        "style": "electric_field",
+        "yOffset": 0.075,
+        "radiusScale": 1
       }
     },
     {
@@ -1327,7 +2498,32 @@
         2,
         3
       ],
-      "name": "Storm Shears",
+      "name": "Sparkid Ult · Storm Shears",
+      "arc": {
+        "page": "sq256b",
+        "row": 6,
+        "yOffset": 0.36,
+        "scale": 1.26,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "electric_field",
         "yOffset": 0.075,
@@ -1341,7 +2537,7 @@
         2,
         3
       ],
-      "name": "Amber Pebble Basic",
+      "name": "Pebblin Basic",
       "shot": {
         "page": "sq128",
         "row": 2,
@@ -1372,7 +2568,7 @@
         2,
         3
       ],
-      "name": "Amber Pebble Third Strike",
+      "name": "Pebblin Third Strike",
       "shot": {
         "page": "sq128",
         "row": 2,
@@ -1403,7 +2599,7 @@
         2,
         3
       ],
-      "name": "Amber Citadel",
+      "name": "Pebblin Ult · Amber Citadel",
       "shot": {
         "page": "sq256",
         "row": 1,
@@ -1433,17 +2629,137 @@
       }
     },
     {
+      "id": 57,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Wispelt Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 3,
+        "yOffset": 0.5,
+        "scale": 1.05,
+        "spin": 8,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": 58,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Wispelt Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 3,
+        "yOffset": 0.52,
+        "scale": 1.15,
+        "spin": 9,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "wind_cyclone",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 59,
       "levels": [
         1,
         2,
         3
       ],
-      "name": "Teal Gust Crosswinds",
+      "name": "Wispelt Ult · Teal Gust Crosswinds",
+      "shot": {
+        "page": "sq256",
+        "row": 6,
+        "yOffset": 0.54,
+        "scale": 1.22,
+        "spin": 9.5,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "wind_cyclone",
         "yOffset": 0.075,
         "radiusScale": 1
+      }
+    },
+    {
+      "id": 60,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Floeling Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 4,
+        "yOffset": 0.5,
+        "scale": 1.05,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
       }
     },
     {
@@ -1453,7 +2769,29 @@
         2,
         3
       ],
-      "name": "Cyan Floe Third Strike",
+      "name": "Floeling Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 4,
+        "yOffset": 0.52,
+        "scale": 1.16,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "frost_domain",
         "yOffset": 0.075,
@@ -1467,9 +2805,81 @@
         2,
         3
       ],
-      "name": "Ice Shelf",
+      "name": "Floeling Ult · Ice Shelf",
       "polar": {
         "style": "frost_domain",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 63,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Chimlet Basic",
+      "shot": {
+        "page": "sq128",
+        "row": 9,
+        "yOffset": 0.5,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "astral_ward",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 64,
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "name": "Chimlet Third Strike",
+      "shot": {
+        "page": "sq128",
+        "row": 9,
+        "yOffset": 0.52,
+        "scale": 1.14,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "astral_ward",
         "yOffset": 0.075,
         "radiusScale": 1
       }
@@ -1481,9 +2891,43 @@
         2,
         3
       ],
-      "name": "Constellation",
+      "name": "Chimlet Ult · Constellation",
       "polar": {
         "style": "astral_ward",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 66,
+      "levels": [
+        1
+      ],
+      "name": "Contact",
+      "shot": {
+        "page": "sq128",
+        "row": 10,
+        "yOffset": 0.5,
+        "scale": 1.05,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "boss_hazard",
         "yOffset": 0.075,
         "radiusScale": 1
       }
@@ -1516,6 +2960,45 @@
           6,
           7
         ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 68,
+      "levels": [
+        1
+      ],
+      "name": "Ember Trail",
+      "shot": {
+        "page": "sq128",
+        "row": 10,
+        "yOffset": 0.5,
+        "scale": 1.06,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
       }
     },
     {
@@ -1531,11 +3014,79 @@
       }
     },
     {
+      "id": 70,
+      "levels": [
+        1
+      ],
+      "name": "Tide Ring",
+      "shot": {
+        "page": "sq128",
+        "row": 7,
+        "yOffset": 0.5,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "water_ripple",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 71,
       "levels": [
         1
       ],
       "name": "Vine Slam",
+      "polar": {
+        "style": "spore_pool",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 72,
+      "levels": [
+        1
+      ],
+      "name": "Spore Fan",
+      "shot": {
+        "page": "sq128",
+        "row": 8,
+        "yOffset": 0.48,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "spore_pool",
         "yOffset": 0.075,
@@ -1573,6 +3124,40 @@
       }
     },
     {
+      "id": 74,
+      "levels": [
+        1
+      ],
+      "name": "Lightning Fan",
+      "shot": {
+        "page": "sq128",
+        "row": 10,
+        "yOffset": 0.5,
+        "scale": 1.06,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "electric_field",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 75,
       "levels": [
         1
@@ -1580,6 +3165,40 @@
       "name": "Rock Slam",
       "polar": {
         "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 76,
+      "levels": [
+        1
+      ],
+      "name": "Gale Fan",
+      "shot": {
+        "page": "sq128",
+        "row": 3,
+        "yOffset": 0.48,
+        "scale": 1.08,
+        "spin": 8,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "wind_cyclone",
         "yOffset": 0.075,
         "radiusScale": 1
       }
@@ -1597,11 +3216,45 @@
       }
     },
     {
+      "id": 78,
+      "levels": [
+        1
+      ],
+      "name": "Frost Ring",
+      "shot": {
+        "page": "sq128",
+        "row": 4,
+        "yOffset": 0.5,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "frost_domain",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 79,
       "levels": [
         1
       ],
-      "name": "Astral Ray",
+      "name": "Star Cross",
       "beam": {
         "col": 0,
         "rowStart": 0,
@@ -1624,6 +3277,40 @@
           6,
           7
         ]
+      }
+    },
+    {
+      "id": 80,
+      "levels": [
+        1
+      ],
+      "name": "Starburst",
+      "shot": {
+        "page": "sq128",
+        "row": 9,
+        "yOffset": 0.5,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "astral_ward",
+        "yOffset": 0.075,
+        "radiusScale": 1
       }
     },
     {
@@ -1702,6 +3389,11 @@
           6,
           7
         ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
       }
     },
     {
@@ -1735,6 +3427,74 @@
       }
     },
     {
+      "id": 87,
+      "levels": [
+        1
+      ],
+      "name": "Mortar Fragments",
+      "shot": {
+        "page": "sq128",
+        "row": 10,
+        "yOffset": 0.5,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 88,
+      "levels": [
+        1
+      ],
+      "name": "Boss IV · Spiral",
+      "shot": {
+        "page": "sq256b",
+        "row": 7,
+        "yOffset": 0.54,
+        "scale": 1.25,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 89,
       "levels": [
         1
@@ -1762,6 +3522,79 @@
           6,
           7
         ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 90,
+      "levels": [
+        1
+      ],
+      "name": "Boss I · Charge Volley",
+      "shot": {
+        "page": "sq256b",
+        "row": 7,
+        "yOffset": 0.54,
+        "scale": 1.22,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
+      "id": 91,
+      "levels": [
+        1
+      ],
+      "name": "Boss II · Twin Rings",
+      "shot": {
+        "page": "sq256b",
+        "row": 7,
+        "yOffset": 0.54,
+        "scale": 1.22,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
       }
     },
     {
@@ -1807,6 +3640,40 @@
       }
     },
     {
+      "id": 94,
+      "levels": [
+        1
+      ],
+      "name": "Boss III · Shrapnel",
+      "shot": {
+        "page": "sq128",
+        "row": 10,
+        "yOffset": 0.5,
+        "scale": 1.08,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
+      "polar": {
+        "style": "boss_hazard",
+        "yOffset": 0.075,
+        "radiusScale": 1
+      }
+    },
+    {
       "id": 95,
       "levels": [
         1
@@ -1824,6 +3691,28 @@
         1
       ],
       "name": "Relic Counter",
+      "shot": {
+        "page": "sq128",
+        "row": 9,
+        "yOffset": 0.5,
+        "scale": 1.15,
+        "spin": 0,
+        "chargeFrames": [
+          0,
+          1
+        ],
+        "motionFrames": [
+          2,
+          3,
+          4,
+          3
+        ],
+        "impactFrames": [
+          5,
+          6,
+          7
+        ]
+      },
       "polar": {
         "style": "prismatic_reaction",
         "yOffset": 0.08,
