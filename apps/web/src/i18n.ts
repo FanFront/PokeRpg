@@ -770,6 +770,15 @@ export function t(s: string) {
   if (zh[s]) return zh[s];
   const cleared = s.match(/^(.+) cleared!$/);
   if (cleared) return `${zh[cleared[1]] || cleared[1]}通关！`;
+  const relay = s.match(/^Assist Burst · (.+)! · (Breakout|Escort|Breach|Relief) \+([\d.]+) \w+$/);
+  if (relay) {
+    const [, name, tactic, a] = relay;
+    const result: Record<string,string> = {
+      Breakout: `突围强化 ${a} 次命中`, Escort: `护送 +${a} 护盾`,
+      Breach: `破阵额外削盾 ${a}`, Relief: `回援 +${a} 生命`,
+    };
+    return `连携爆发 · ${zh[name] || name} · ${result[tactic]}`;
+  }
   const assist = s.match(/^Assist Burst · (.+)!$/);
   if (assist) return `连携爆发 · ${zh[assist[1]] || assist[1]}！`;
   const relic = s.match(/^✦ (.+)$/);

@@ -1,3 +1,4 @@
+import { TacticReport } from "./AssistTactics";
 import { useState } from "react";
 import type { HudSnapshot } from "./main";
 import db from "../../../content/data/vale.json";
@@ -166,6 +167,7 @@ export function Expedition({
               )}
               <details>
                 <summary>{tr("战斗详情", "Battle details")}</summary>
+                <TacticReport h={h} />
                 <p>
                   {t("Boss")} ×{h.boss_kills} ·{" "}
                   {[

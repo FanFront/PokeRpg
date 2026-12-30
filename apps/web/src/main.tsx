@@ -34,6 +34,7 @@ import "./style.css";
 import { Hint, Threat, Timeline, resumeTips, reviewTips, observe, padInput, showTip } from "./Journey";
 import { Training, receipt } from "./Training";
 import { growth, readySpirits, tr } from "./growth";
+import { TacticInfo, TacticStatus, type TacticsHud } from "./AssistTactics";
 import { Expedition } from "./Expedition";
 
 interface TeamView {
@@ -102,7 +103,7 @@ interface BossView {
   mini_boss: boolean;
 }
 
-export interface HudSnapshot {
+export interface HudSnapshot extends TacticsHud {
   report: null | { cores: number[]; practice: number[] | null; first_crest: boolean; unlocked: number | null };
   milestones: number[];
   next_target: ["mini" | "region" | "endless", number] | null;
@@ -531,7 +532,7 @@ function send(c: Command) {
   }
   const change = receipt(c, before, hud);
   if (change || events.length) {
-    toast(change || events.join(" "));
+    toast(change || events.map(t).join(" "));
   } else {
     render();
   }
@@ -709,7 +710,7 @@ const view = world(
       if (events[0] === "Choose") {
         open("Choose a companion");
       } else if (events.length) {
-        toast(events.join(" "));
+        toast(events.map(t).join(" "));
       } else {
         render();
       }
@@ -992,6 +993,7 @@ function SanctuaryContent() {
                 </div>
                 {rec.unlocked ? (
                   <>
+                    <TacticInfo kind={sp.kind} solo={meta.squad.length < 2} />
                     <div className="insp-meta">
                       <span className="trait-line">
                         {t(sp.trait)} · {t("Resonance Burst")}: {t(sp.ult_name)}
@@ -1969,6 +1971,7 @@ function WildHud() {
             </div>
           );
         })()}
+        <TacticStatus h={hud} />
         <div className="spirit-row">
           {hud.team.map((m, i) => {
             const isAct = i === hud.active;
