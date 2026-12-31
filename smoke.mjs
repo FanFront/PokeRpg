@@ -69,10 +69,10 @@ try {
   await p.getByText("进入野外战斗").waitFor();
   await tap("进入野外战斗");
   await p.locator(".survivor-top").waitFor();
-  await p.locator(".active-hud-card").waitFor();
+  await p.locator(".build-strip").waitFor();
   await p.locator(".ult-btn:not(.context-btn)").waitFor();
   await p.locator(".spirit-dock .spirit-slot").first().waitFor();
-  await p.locator(".skill-dock .skill-slot.active-skill").first().waitFor();
+  assert.equal(await p.locator(".skill-dock").count(), 0);
 
   // 5. Kite smoothly with continuous movement + dash
   await p.keyboard.down("d");

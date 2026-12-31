@@ -1500,7 +1500,7 @@ export function effects(scene: T.Scene) {
     let hi = 0;
     for (let i = 0; i + 6 < hazards.length && hi < HAZARD_CAP; i += 7) {
       const kind = Math.floor(hazards[i]);
-      if(atlasActive && kind!==9)continue;
+      if (atlasActive && kind !== 9 && kind !== 17 && kind !== 18 && kind !== 19 && kind !== 20) continue;
       const elem = hazards[i + 1];
       const hx = hazards[i + 2];
       const hz = hazards[i + 3];

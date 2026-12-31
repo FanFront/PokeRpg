@@ -78,11 +78,14 @@ export function buildMapDataTexture(rows: string[], mapId: number): MapGridMeta 
         cls = 192;
       } else if (c === "=" || c === "s") {
         cls = 64;
-      } else if (mapId === 2) {
-        // Organic Central Mossy Ruin Courtyard + stone patches beneath U pillars
+      } else if (mapId >= 2) {
+        // Organic Central Mossy Ruin Courtyard (Breeze Trail map 2 only) + stone patches beneath U pillars on all wild maps
         const dx = (x - 54) / 11.8;
         const dz = (z - 36) / 9.8;
-        const r = Math.hypot(dx, dz) + (fbm2(x * 0.24, z * 0.24) - 0.5) * 0.42;
+        const r =
+          mapId === 2
+            ? Math.hypot(dx, dz) + (fbm2(x * 0.24, z * 0.24) - 0.5) * 0.42
+            : 99;
         let nearPillar = false;
         for (const [px, pz] of pillars) {
           if (Math.hypot(x - px, z - pz) <= 1.85 + (hash2(x, z) - 0.5) * 0.6) {
@@ -209,13 +212,14 @@ export function createTerrainMaterial(
     uTime: { value: 0 },
     uCloudStrength: { value: 0.16 },
     uPhenTint: { value: new T.Color(1, 1, 1) },
-    uGroundTint: { value: new T.Color(0.89, 0.90, 0.85) },
+    uGroundTint: { value: new T.Color(0.80, 0.83, 0.78) },
   };
 
   const material = new T.MeshLambertMaterial({
     color: 0xffffff,
     side: T.FrontSide,
   });
+  material.customProgramCacheKey = () => `hd2d_terrain_v2_${meta.mapId}`;
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uMapData = { value: meta.dataTex };
@@ -223,6 +227,7 @@ export function createTerrainMaterial(
     shader.uniforms.uMapPad = { value: new T.Vector2(meta.padX, meta.padZ) };
     shader.uniforms.uMapWorld = { value: new T.Vector2(meta.cols, meta.rows) };
     shader.uniforms.uIsWild = { value: meta.mapId >= 2 ? 1.0 : 0.0 };
+    shader.uniforms.uMapId = { value: meta.mapId };
     shader.uniforms.uBiome = { value: meta.mapId >= 3 ? (meta.mapId - 2) : 0.0 };
     shader.uniforms.uGrassTex = { value: uGrass };
     shader.uniforms.uRoadTex = { value: uRoad };
@@ -260,6 +265,7 @@ export function createTerrainMaterial(
         uniform vec2 uMapPad;
         uniform vec2 uMapWorld;
         uniform float uIsWild;
+        uniform float uMapId;
         uniform sampler2D uGrassTex;
         uniform sampler2D uRoadTex;
         uniform sampler2D uRuinTex;
@@ -345,8 +351,8 @@ export function createTerrainMaterial(
         grassVar *= mix(0.92, 1.06, macroB);
         grassCol *= grassVar;
 
-        // 4-Zone Biome Tinting on Breeze Trail (map 2)
-        if (uIsWild > 0.5) {
+        // 4-Zone Biome Tinting on Breeze Trail (map 2 only)
+        if (uMapId > 1.5 && uMapId < 2.5) {
           float autumnW = smoothstep(54.0, 74.0, px.x) * (1.0 - smoothstep(26.0, 42.0, px.y));
           float southW = smoothstep(38.0, 56.0, px.y);
           float ruinZoneW = (1.0 - smoothstep(9.0, 17.0, length((px - vec2(54.0, 36.0)) * vec2(0.85, 1.05))));
@@ -366,9 +372,9 @@ export function createTerrainMaterial(
         // Compose base terrain: grass -> mossy ruin flagstones -> road with soft dirt shoulder
         vec3 col = mix(grassCol, ruinCol * vec3(0.94, 0.94, 0.90), ruinMask * 0.84);
 
-        // Ancient Sun & Compass Star Floor Mosaic in Central Temple Courtyard (map 2, centered at 54,36)
+        // Ancient Sun & Compass Star Floor Mosaic in Central Temple Courtyard (map 2 only, centered at 54,36)
         float mosaicGroove = 0.0;
-        if (uIsWild > 0.5) {
+        if (uMapId > 1.5 && uMapId < 2.5) {
           vec2 mp = px - vec2(54.0, 36.0);
           float mr = length(mp);
           float ma = atan(mp.y, mp.x);
@@ -476,16 +482,30 @@ export function createTerrainMaterial(
           }
         }
 
-        // Biome color grading (1=Ember Caldera, 2=Frostspire Tundra, 3=Stormvault Ruins)
+        // Biome color grading (0=Village/Breeze Trail, 1=Ember Caldera, 2=Frostspire Tundra, 3=Stormvault Ruins)
+        float bLum = dot(col, vec3(0.299, 0.587, 0.114));
         if (uBiome > 0.5 && uBiome < 1.5) {
-          col = mix(col * vec3(0.72, 0.44, 0.36), vec3(0.42, 0.16, 0.10), 0.35);
+          // Ember Caldera: charred basalt slate + warm ash soil + subtle volcanic hairline cracks
+          vec3 ash = mix(vec3(bLum) * vec3(0.46, 0.36, 0.34), col * vec3(0.62, 0.36, 0.28), 0.55);
+          float crackNoise = tFbm(px * 0.65 + vec2(9.2, 4.7));
+          float hairline = (1.0 - smoothstep(0.015, 0.045, abs(crackNoise - 0.52))) * (ruinMask + smoothstep(0.3, 0.7, roadMask) * 0.5);
+          col = mix(ash, vec3(0.86, 0.30, 0.08), clamp(hairline * 0.42, 0.0, 0.42));
         } else if (uBiome >= 1.5 && uBiome < 2.5) {
-          col = mix(col * vec3(0.95, 1.06, 1.24), vec3(0.78, 0.90, 1.0), 0.40);
+          // Frostspire Tundra: crisp snowpack & glacial blue-grey stone capped below 0.82 lum
+          float drift = tFbm(px * 0.18 + vec2(5.1, 14.3));
+          vec3 snow = mix(vec3(0.48, 0.58, 0.72), vec3(0.70, 0.80, 0.90), clamp(bLum * 1.10 + drift * 0.16, 0.0, 1.0));
+          float isPath = clamp(smoothstep(0.38, 0.72, roadMask) + ruinMask * 0.85, 0.0, 1.0);
+          vec3 frostStone = mix(vec3(0.36, 0.44, 0.58), vec3(0.54, 0.64, 0.76), clamp(bLum * 1.1, 0.0, 1.0));
+          col = min(mix(snow, frostStone, isPath * 0.82), vec3(0.78, 0.84, 0.90));
         } else if (uBiome >= 2.5) {
-          col = mix(col * vec3(0.62, 0.58, 0.88), vec3(0.24, 0.20, 0.40), 0.32);
+          // Stormvault Ruins: weathered indigo-slate & damp storm-moss
+          col = mix(vec3(bLum) * vec3(0.38, 0.40, 0.56), col * vec3(0.48, 0.48, 0.72), 0.55);
+        } else {
+          // Village / Breeze Trail: desaturate slightly so sprites and enemy projectiles pop cleanly
+          col = mix(vec3(bLum), col, 0.80);
         }
 
-        // Ground readability calibration (~15% calmer/earthier) + phenomenon harmony
+        // Ground readability calibration + phenomenon harmony
         col *= uGroundTint * uPhenTint;
 
         // Soft drifting cloud shadows (0 on Low quality)
@@ -543,6 +563,7 @@ export function createWaterMaterial(meta: MapGridMeta): {
       uMapData: { value: meta.dataTex },
       uMapSize: { value: new T.Vector2(meta.width, meta.height) },
       uMapPad: { value: new T.Vector2(meta.padX, meta.padZ) },
+      uBiome: { value: meta.mapId >= 3 ? meta.mapId - 2 : 0.0 },
       uTime: uniforms.uTime,
       uLight: uniforms.uLight,
       uPhenTint: uniforms.uPhenTint,
@@ -570,6 +591,7 @@ export function createWaterMaterial(meta: MapGridMeta): {
       uniform sampler2D uMapData;
       uniform vec2 uMapSize;
       uniform vec2 uMapPad;
+      uniform float uBiome;
       uniform float uTime;
       uniform float uLight;
       uniform vec3 uPhenTint;
@@ -597,21 +619,46 @@ export function createWaterMaterial(meta: MapGridMeta): {
         float r2 = wHash(px * vec2(2.8, 7.5) - vec2(uTime * 0.55, 0.0));
         float wave = (r1 + 0.65 * r2) * 0.62;
 
-        // Shallow turquoise-jade -> rich deep cerulean
-        vec3 shallow = vec3(0.14, 0.58, 0.58);
-        vec3 deep    = vec3(0.035, 0.24, 0.36);
+        vec3 shallow = vec3(0.14, 0.50, 0.52);
+        vec3 deep    = vec3(0.04, 0.22, 0.34);
+        vec3 foamCol = vec3(0.80, 0.92, 0.92);
+        vec3 sheen   = vec3(0.06, 0.14, 0.12);
+        vec3 glint   = vec3(0.45, 0.58, 0.56);
+        if (uBiome > 0.5 && uBiome < 1.5) {
+          // Ember Caldera: smoldering dark magma pools
+          shallow = vec3(0.68, 0.22, 0.05);
+          deep    = vec3(0.14, 0.04, 0.03);
+          foamCol = vec3(0.98, 0.64, 0.22);
+          sheen   = vec3(0.20, 0.06, 0.02);
+          glint   = vec3(0.65, 0.36, 0.12);
+        } else if (uBiome >= 1.5 && uBiome < 2.5) {
+          // Frostspire Tundra: translucent frozen glacial ice
+          shallow = vec3(0.48, 0.72, 0.86);
+          deep    = vec3(0.16, 0.32, 0.48);
+          foamCol = vec3(0.88, 0.95, 1.0);
+          sheen   = vec3(0.10, 0.18, 0.24);
+          glint   = vec3(0.55, 0.72, 0.85);
+        } else if (uBiome >= 2.5) {
+          // Stormvault Ruins: deep midnight-violet storm water
+          shallow = vec3(0.20, 0.34, 0.58);
+          deep    = vec3(0.06, 0.09, 0.22);
+          foamCol = vec3(0.66, 0.74, 0.92);
+          sheen   = vec3(0.08, 0.10, 0.20);
+          glint   = vec3(0.42, 0.48, 0.74);
+        }
+
         vec3 col = mix(shallow, deep, smoothstep(0.12, 0.85, depth));
-        col = mix(col, col + vec3(0.07, 0.16, 0.14), wave * 0.52);
+        col = mix(col, col + sheen, wave * 0.52);
 
         // Animated pixel-snapped shoreline foam rim
         float foamEdge = smoothstep(0.26, 0.06, depth + sin(uTime * 2.2 + px.x * 3.1 + px.y * 2.7) * 0.055);
         if (foamEdge > 0.42 && (r1 > 0.28 || foamEdge > 0.72)) {
-          col = mix(col, vec3(0.84, 0.96, 0.94), 0.78);
+          col = mix(col, foamCol, 0.78);
         }
 
         // Crisp sun/moon sparkle glints
         if (wave > 0.90) {
-          col += vec3(0.55, 0.68, 0.62);
+          col += glint;
         }
 
         col *= uLight * uPhenTint;
@@ -641,7 +688,7 @@ export interface FoliageSharedUniforms {
 export function createFoliageMaterial(
   baseMat: T.MeshLambertMaterial,
   shared: FoliageSharedUniforms,
-  opts: { swayAmp?: number; swayFreq?: number; occlude?: boolean; occludeWidth?: number },
+  opts: { swayAmp?: number; swayFreq?: number; occlude?: boolean; occludeWidth?: number; tint?: number },
 ): T.MeshLambertMaterial {
   const swayAmp = opts.swayAmp ?? 0.06;
   const swayFreq = opts.swayFreq ?? 1.85;
@@ -649,6 +696,7 @@ export function createFoliageMaterial(
   const occludeWidth = opts.occludeWidth ?? 2.3;
 
   const mat = baseMat.clone();
+  if (opts.tint !== undefined) mat.color.setHex(opts.tint);
   mat.customProgramCacheKey = () => `hd2d_foliage_${occlude}_${swayAmp}_${occludeWidth}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
@@ -774,7 +822,7 @@ export function createGlowTexture(): T.CanvasTexture {
  */
 export function createStone3DMaterial(
   source: HTMLImageElement | HTMLCanvasElement,
-  opts: { mossTopColor?: number; aoHeight?: number; repeat?: number } = {},
+  opts: { mossTopColor?: number; aoHeight?: number; repeat?: number; tint?: number } = {},
 ): T.MeshLambertMaterial {
   const tex = new T.Texture(source);
   tex.colorSpace = T.SRGBColorSpace;
@@ -791,7 +839,7 @@ export function createStone3DMaterial(
 
   const mat = new T.MeshLambertMaterial({
     map: tex,
-    color: 0xffffff,
+    color: opts.tint ?? 0xffffff,
     side: T.FrontSide,
   });
   mat.customProgramCacheKey = () => `hd2d_stone3d_${aoHeight}_${mossColor.getHex()}`;
@@ -911,6 +959,8 @@ export interface CombatSpriteUniforms {
   uLift: { value: number };
   uFlashAmount: { value: number };
   uFlashColor: { value: T.Color };
+  uRimColor: { value: T.Color };
+  uRimStrength: { value: number };
   uTexSize: { value: number };
 }
 
@@ -919,7 +969,7 @@ export interface CombatSpriteUniforms {
  * - Keeps alphaTest for silhouette shadow casting and depthTest:true / depthWrite:false so
  *   opaque 3D terrain/walls/trees still occlude sprites while enemies never drown the player.
  * - Samples with 1-texel padding so sprites touching canvas borders keep a crisp 1px outer outline.
- * - Preserves dark #251e38 pixel ink outlines during hit-flash and caps values below Bloom threshold.
+ * - Adds directional warm/cool rim lighting and a night-safe ambient floor while preserving dark pixel ink.
  */
 export function createCombatSpriteMaterial(
   opts: { alphaTest?: number; texSize?: number } = {},
@@ -930,6 +980,8 @@ export function createCombatSpriteMaterial(
     uLift: { value: 0 },
     uFlashAmount: { value: 0 },
     uFlashColor: { value: new T.Color(0xfff2dc) },
+    uRimColor: { value: new T.Color(0xffe8a3) },
+    uRimStrength: { value: 0 },
     uTexSize: { value: opts.texSize ?? 48 },
   };
 
@@ -942,13 +994,15 @@ export function createCombatSpriteMaterial(
     depthWrite: false,
   });
 
-  material.customProgramCacheKey = () => "hd2d_combat_sprite_v1";
+  material.customProgramCacheKey = () => "hd2d_combat_sprite_v2";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOutlineColor = uniforms.uOutlineColor;
     shader.uniforms.uOutlineAlpha = uniforms.uOutlineAlpha;
     shader.uniforms.uLift = uniforms.uLift;
     shader.uniforms.uFlashAmount = uniforms.uFlashAmount;
     shader.uniforms.uFlashColor = uniforms.uFlashColor;
+    shader.uniforms.uRimColor = uniforms.uRimColor;
+    shader.uniforms.uRimStrength = uniforms.uRimStrength;
     shader.uniforms.uTexSize = uniforms.uTexSize;
 
     shader.vertexShader = shader.vertexShader
@@ -972,6 +1026,8 @@ export function createCombatSpriteMaterial(
         uniform float uLift;
         uniform float uFlashAmount;
         uniform vec3 uFlashColor;
+        uniform vec3 uRimColor;
+        uniform float uRimStrength;
         uniform float uTexSize;
         varying vec2 vCombatUv;
 
@@ -988,6 +1044,7 @@ export function createCombatSpriteMaterial(
         "#include <map_fragment>",
         `float cIsOutline = 0.0;
         float cIsInk = 0.0;
+        float cRimMask = 0.0;
         #ifdef USE_MAP
           float cPad = (uTexSize + 2.0) / uTexSize;
           float cOff = 1.0 / uTexSize;
@@ -997,6 +1054,12 @@ export function createCombatSpriteMaterial(
             diffuseColor *= cTex;
             float cLum = dot(cTex.rgb, vec3(0.299, 0.587, 0.114));
             cIsInk = 1.0 - smoothstep(0.03, 0.085, cLum);
+            if (uRimStrength > 0.01) {
+              float topOpen = sampleCombatSprite(cUv + vec2(0.0, cOff)).a < 0.45 ? 1.0 : 0.0;
+              float leftOpen = sampleCombatSprite(cUv - vec2(cOff, 0.0)).a < 0.45 ? 0.72 : 0.0;
+              float top2 = sampleCombatSprite(cUv + vec2(0.0, cOff * 2.0)).a < 0.45 ? 0.42 : 0.0;
+              cRimMask = max(topOpen, max(leftOpen, top2));
+            }
           } else if (uOutlineAlpha > 0.01) {
             float nMax = max(
               max(sampleCombatSprite(cUv + vec2(cOff, 0.0)).a, sampleCombatSprite(cUv - vec2(cOff, 0.0)).a),
@@ -1021,16 +1084,20 @@ export function createCombatSpriteMaterial(
       .replace(
         "#include <opaque_fragment>",
         `if (cIsOutline > 0.5) {
-          outgoingLight = uOutlineColor * 0.86;
+          outgoingLight = uOutlineColor * 0.88;
           diffuseColor.a = uOutlineAlpha * opacity;
         } else {
           float bodyMask = 1.0 - cIsInk;
+          outgoingLight = max(outgoingLight, diffuseColor.rgb * (0.28 + uLift) * bodyMask);
           outgoingLight += diffuseColor.rgb * uLift * bodyMask;
+          if (cRimMask > 0.01) {
+            outgoingLight = min(outgoingLight + uRimColor * uRimStrength * cRimMask * (0.45 + 0.55 * bodyMask), vec3(0.96));
+          }
           if (uFlashAmount > 0.001) {
             outgoingLight = mix(
               outgoingLight,
-              uFlashColor * 0.88,
-              clamp(uFlashAmount * 0.56 * bodyMask, 0.0, 0.60)
+              uFlashColor * 0.90,
+              clamp(uFlashAmount * 0.56 * bodyMask, 0.0, 0.62)
             );
           }
         }

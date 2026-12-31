@@ -130,7 +130,7 @@ void main() {
 const hdArtFragmentShader = `
 uniform sampler2D atlas;
 uniform vec2 grid;
-uniform float clock, glow, previewMode;
+uniform float clock, glow, previewMode, sceneLight;
 uniform vec3 playerPos;
 uniform float proximityEnabled, useProximity;
 varying vec4 meta, dim;
@@ -180,9 +180,9 @@ void main() {
   float proxHdr = 1.0;
   if (previewMode < 0.5 && proximityEnabled > 0.5 && useProximity > 0.5) {
     float pd = length(vWorldPos.xz - playerPos.xz);
-    float pt = smoothstep(0.65, 1.75, pd);
-    proxAlpha = mix(0.38, 1.0, pt);
-    proxHdr = mix(0.22, 1.0, pt);
+    float pt = smoothstep(0.9, 2.4, pd);
+    proxAlpha = mix(0.24, 1.0, pt);
+    proxHdr = mix(0.10, 1.0, pt);
   }
   float coreMask = smoothstep(0.42, 0.90, lum);
   float tierBoost = dim.z;
@@ -192,8 +192,9 @@ void main() {
     col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
     gl_FragColor = vec4(col, c.a * meta.y);
   } else {
-    float hdrBoost = coreMask * (0.30 + glow * 1.05 + tierBoost * 0.28) * proxHdr;
-    vec3 col = rgb * (1.0 + hdrBoost) + vec3(1.0, 0.97, 0.86) * hdrBoost * 0.22;
+    float sl = useProximity > 0.5 ? sceneLight : 1.0;
+    float hdrBoost = coreMask * (0.24 + glow * 0.82 + tierBoost * 0.22) * proxHdr * sl;
+    vec3 col = (rgb * (1.0 + hdrBoost) + vec3(1.0, 0.97, 0.86) * hdrBoost * 0.18) * sl;
     gl_FragColor = vec4(col, c.a * meta.y * proxAlpha);
   }
 }`;
@@ -204,7 +205,7 @@ void main() {
 const hdBeamFragmentShader = `
 uniform sampler2D atlas;
 uniform vec2 grid;
-uniform float clock, glow, previewMode;
+uniform float clock, glow, previewMode, sceneLight;
 uniform vec3 playerPos;
 uniform float proximityEnabled, useProximity;
 varying vec4 meta, dim;
@@ -266,9 +267,9 @@ void main() {
   float proxHdr = 1.0;
   if (previewMode < 0.5 && proximityEnabled > 0.5 && useProximity > 0.5) {
     float pd = length(vWorldPos.xz - playerPos.xz);
-    float pt = smoothstep(0.65, 1.75, pd);
-    proxAlpha = mix(0.38, 1.0, pt);
-    proxHdr = mix(0.22, 1.0, pt);
+    float pt = smoothstep(0.9, 2.4, pd);
+    proxAlpha = mix(0.24, 1.0, pt);
+    proxHdr = mix(0.10, 1.0, pt);
   }
   float coreMask = smoothstep(0.42, 0.92, lum);
   if (previewMode > 0.5) {
@@ -277,8 +278,9 @@ void main() {
     col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
     gl_FragColor = vec4(col, c.a * meta.y * edgeFade);
   } else {
-    float hdrBoost = coreMask * (0.38 + glow * 1.15 + dim.z * 0.28) * proxHdr;
-    vec3 col = rgb * (1.0 + hdrBoost) + vec3(1.0, 0.96, 0.86) * hdrBoost * 0.22;
+    float sl = useProximity > 0.5 ? sceneLight : 1.0;
+    float hdrBoost = coreMask * (0.28 + glow * 0.88 + dim.z * 0.22) * proxHdr * sl;
+    vec3 col = (rgb * (1.0 + hdrBoost) + vec3(1.0, 0.96, 0.86) * hdrBoost * 0.18) * sl;
     gl_FragColor = vec4(col, c.a * meta.y * edgeFade * proxAlpha);
   }
 }`;
@@ -290,7 +292,7 @@ void main() {
 // aSize = (halfW, halfH, trueHitboxRadius, ageSec)
 const hdPolarFragmentShader = `
 uniform sampler2D polarAtlas;
-uniform float clock, glow, previewMode;
+uniform float clock, glow, previewMode, sceneLight;
 uniform vec3 playerPos;
 uniform float proximityEnabled, useProximity;
 varying vec4 meta, dim;
@@ -442,11 +444,10 @@ void main() {
       else if (dither < 0.42) { stop = 2; pxAlpha = 0.72; }
     }
     if (evo && stage >= 0.5) {
-      float petal = 0.58 + 0.16 * cos(ang * 6.0 - age * 1.8);
+      float petal = 0.86 + 0.06 * cos(ang * 6.0 - age * 1.4);
       float dp = abs(rn - petal);
-      if (dp < 0.026) stop = 5;
-      else if (dp < 0.052) stop = 4;
-      else if (dp < 0.070 && stop == 0) stop = 1;
+      if (dp < 0.020) { stop = 4; pxAlpha = 0.62; }
+      else if (dp < 0.038 && stop == 0) { stop = 3; pxAlpha = 0.42; }
     }
     if (stage >= 1.5 && dither > (1.0 - prog) * 1.15) stop = 0;
   } else if (arch < 2.5) {
@@ -626,29 +627,46 @@ void main() {
     col = pickStop(stop, vec3(0.14, 0.02, 0.06), vec3(0.56, 0.06, 0.16), vec3(0.96, 0.16, 0.24), vec3(1.0, 0.72, 0.22), vec3(1.0, 0.96, 0.82));
   }
 
+  // Hollow out ally ground domain interiors so terrain, shadows & sprites stay unmistakable
+  float hollowAlpha = 1.0;
+  if (arch < 8.5 && useProximity > 0.5) {
+    float innerFade = smoothstep(0.32, 0.86, rn);
+    hollowAlpha = mix(0.18, 1.0, innerFade);
+    if (rn < 0.78 && stop == 5) {
+      stop = 4;
+      hollowAlpha *= 0.65;
+    }
+    if (rn < 0.76 && (stop == 1 || stop == 2)) {
+      hollowAlpha *= 0.45;
+    }
+  }
+
   float proxAlpha = 1.0;
   float proxHdr = 1.0;
   if (previewMode < 0.5 && proximityEnabled > 0.5 && useProximity > 0.5) {
     float pd = length(vWorldPos.xz - playerPos.xz);
-    float pt = smoothstep(0.65, 1.75, pd);
-    proxAlpha = mix(0.38, 1.0, pt);
-    proxHdr = mix(0.22, 1.0, pt);
+    float pt = smoothstep(0.9, 2.4, pd);
+    proxAlpha = mix(0.24, 1.0, pt);
+    proxHdr = mix(0.10, 1.0, pt);
   }
   float coreMask = (stop == 5) ? 1.0 : (stop == 4 ? 0.45 : 0.0);
   if (previewMode > 0.5) {
     float finalAlpha = (stop == 5) ? min(1.0, opacity * 1.2) : opacity * pxAlpha;
-    gl_FragColor = vec4(col, finalAlpha);
+    gl_FragColor = vec4(col, finalAlpha * (arch < 8.5 && useProximity > 0.5 ? hollowAlpha : 1.0));
   } else {
+    float sl = (arch < 8.5 && useProximity > 0.5) ? sceneLight : 1.0;
     vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
-    float hdrBoost = coreMask * (0.32 + glow * 0.85) * proxHdr;
-    gl_FragColor = vec4(lin * (1.0 + hdrBoost), opacity * pxAlpha * proxAlpha);
+    float hdrBoost = (arch < 8.5 && useProximity > 0.5)
+      ? coreMask * (0.12 + glow * 0.35) * proxHdr * sl
+      : coreMask * (0.32 + glow * 0.85) * proxHdr;
+    gl_FragColor = vec4(lin * (1.0 + hdrBoost) * sl, opacity * pxAlpha * proxAlpha * hollowAlpha);
   }
 }`;
 
 // Legacy fallback shader ONLY for un-generated custom bitmap sub-shapes still stored in /moves.webp.
 const legacyArtFragmentShader = `
 uniform sampler2D atlas;
-uniform float glow, previewMode;
+uniform float glow, previewMode, sceneLight;
 uniform vec3 playerPos;
 uniform float proximityEnabled, useProximity;
 varying vec4 meta, dim;
@@ -664,9 +682,9 @@ void main() {
   float proxHdr = 1.0;
   if (previewMode < 0.5 && proximityEnabled > 0.5 && useProximity > 0.5) {
     float pd = length(vWorldPos.xz - playerPos.xz);
-    float pt = smoothstep(0.65, 1.75, pd);
-    proxAlpha = mix(0.38, 1.0, pt);
-    proxHdr = mix(0.22, 1.0, pt);
+    float pt = smoothstep(0.9, 2.4, pd);
+    proxAlpha = mix(0.24, 1.0, pt);
+    proxHdr = mix(0.10, 1.0, pt);
   }
   float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
   if (previewMode > 0.5) {
@@ -674,9 +692,10 @@ void main() {
     vec3 col = min(vec3(1.0), c.rgb * (1.0 + boost) + vec3(1.0, 0.97, 0.88) * boost * 0.22);
     gl_FragColor = vec4(col, c.a * meta.y);
   } else {
+    float sl = useProximity > 0.5 ? sceneLight : 1.0;
     vec3 lin = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
-    float boost = smoothstep(0.38, 0.92, lum) * (0.28 + glow * 0.95 + dim.z * 0.28) * proxHdr;
-    lin = lin * (1.0 + boost) + vec3(1.0, 0.95, 0.82) * boost * 0.16;
+    float boost = smoothstep(0.38, 0.92, lum) * (0.20 + glow * 0.65 + dim.z * 0.22) * proxHdr * sl;
+    lin = (lin * (1.0 + boost) + vec3(1.0, 0.95, 0.82) * boost * 0.14) * sl;
     gl_FragColor = vec4(lin, c.a * meta.y * proxAlpha);
   }
 }`;
@@ -940,6 +959,8 @@ export function moveRenderer(worldScene?: T.Scene) {
   const sharedClock = { value: 0 };
   const sharedDpr = { value: 1 };
   const sharedDebug = { value: 0 };
+  const sharedLight = { value: 1 };
+  const enemyLight = { value: 1 };
   const sharedPlayerPos = { value: new T.Vector3(0, 0, 0) };
   const sharedProximityEnabled = { value: 0 };
   const allyProximity = { value: 1 };
@@ -951,6 +972,7 @@ export function moveRenderer(worldScene?: T.Scene) {
     clock: sharedClock,
     glow: sharedGlow,
     previewMode: sharedPreview,
+    sceneLight: sharedLight,
     playerPos: sharedPlayerPos,
     proximityEnabled: sharedProximityEnabled,
     useProximity: allyProximity,
@@ -961,6 +983,7 @@ export function moveRenderer(worldScene?: T.Scene) {
     clock: sharedClock,
     glow: sharedGlow,
     previewMode: sharedPreview,
+    sceneLight: sharedLight,
     playerPos: sharedPlayerPos,
     proximityEnabled: sharedProximityEnabled,
     useProximity: allyProximity,
@@ -971,6 +994,7 @@ export function moveRenderer(worldScene?: T.Scene) {
     clock: sharedClock,
     glow: sharedGlow,
     previewMode: sharedPreview,
+    sceneLight: sharedLight,
     playerPos: sharedPlayerPos,
     proximityEnabled: sharedProximityEnabled,
     useProximity: allyProximity,
@@ -981,6 +1005,7 @@ export function moveRenderer(worldScene?: T.Scene) {
     clock: sharedClock,
     glow: sharedGlow,
     previewMode: sharedPreview,
+    sceneLight: sharedLight,
     playerPos: sharedPlayerPos,
     proximityEnabled: sharedProximityEnabled,
     useProximity: allyProximity,
@@ -990,19 +1015,21 @@ export function moveRenderer(worldScene?: T.Scene) {
     clock: sharedClock,
     glow: sharedGlow,
     previewMode: sharedPreview,
+    sceneLight: sharedLight,
     playerPos: sharedPlayerPos,
     proximityEnabled: sharedProximityEnabled,
     useProximity: allyProximity,
   };
-  const hdEnemy128Uniforms = { ...hd128Uniforms, useProximity: enemyProximity };
-  const hdEnemy256Uniforms = { ...hd256Uniforms, useProximity: enemyProximity };
-  const hdEnemy256bUniforms = { ...hd256bUniforms, useProximity: enemyProximity };
-  const hdEnemyBeamUniforms = { ...hdBeamUniforms, useProximity: enemyProximity };
-  const hdEnemyPolarUniforms = { ...hdPolarUniforms, useProximity: enemyProximity };
+  const hdEnemy128Uniforms = { ...hd128Uniforms, sceneLight: enemyLight, useProximity: enemyProximity };
+  const hdEnemy256Uniforms = { ...hd256Uniforms, sceneLight: enemyLight, useProximity: enemyProximity };
+  const hdEnemy256bUniforms = { ...hd256bUniforms, sceneLight: enemyLight, useProximity: enemyProximity };
+  const hdEnemyBeamUniforms = { ...hdBeamUniforms, sceneLight: enemyLight, useProximity: enemyProximity };
+  const hdEnemyPolarUniforms = { ...hdPolarUniforms, sceneLight: enemyLight, useProximity: enemyProximity };
   const legacyUniforms = {
     atlas: { value: legacyAtlas },
     glow: sharedGlow,
     previewMode: sharedPreview,
+    sceneLight: sharedLight,
     playerPos: sharedPlayerPos,
     proximityEnabled: sharedProximityEnabled,
     useProximity: allyProximity,
@@ -1091,10 +1118,8 @@ export function moveRenderer(worldScene?: T.Scene) {
       uniforms: { power: { value: 0 } },
       vertexShader: "varying vec2 p; void main(){p=position.xy;gl_Position=vec4(p,0.,1.);}",
       fragmentShader: `varying vec2 p;uniform float power;void main(){
-        float ring=smoothstep(.18,1.25,length(p));
-        float ang=atan(p.y,p.x);
-        float ray=pow(max(0.,cos(ang*74.+sin(ang*17.)*5.)),18.);
-        gl_FragColor=vec4(mix(vec3(.03,.02,.14),vec3(1.,.9,.65),ray),power*ring*.38);
+        float ring = smoothstep(0.62, 1.38, length(p));
+        gl_FragColor = vec4(vec3(1.0, 0.88, 0.56), power * ring * 0.14);
       }`,
     }),
   );
@@ -1144,6 +1169,7 @@ export function moveRenderer(worldScene?: T.Scene) {
         ? progress
         : (age * 1.4) % 1;
     const fadeOut = isPersistent && duration - age < 0.25 ? Math.max(0.05, (duration - age) / 0.25) : 1.0;
+    const persistMul = isPersistent && !enemy ? 0.62 : 1.0;
     polarBatchFor(enemy).addGround(
       cx,
       pSpec.yOffset,
@@ -1152,7 +1178,7 @@ export function moveRenderer(worldScene?: T.Scene) {
       outerSpan * 2,
       0,
       archId + tier * 16,
-      artOpacity * fadeOut,
+      artOpacity * fadeOut * persistMul,
       pProg,
       stage,
       outerSpan,
@@ -1494,11 +1520,17 @@ export function moveRenderer(worldScene?: T.Scene) {
     const coreBoost = coreBoostFor(id, level);
     const particleBudget = prefs.particles * (prefs.adaptive && load > 0.03 ? 0.5 : 1);
 
-    if (id >= 18 && id < 66 && id % 3 === 2 && prefs.ultimate) {
-      focus = Math.max(focus, hit ? 1 - progress : stage === 0 ? progress : 0.35);
+    if (id >= 18 && id < 66 && id % 3 === 2 && prefs.ultimate && (stage !== 1 || age < 0.55)) {
+      focus = Math.max(focus, hit ? 1 - progress : stage === 0 ? progress * 0.8 : Math.max(0, 1 - age / 0.55) * 0.65);
     }
 
     const hd = hdMoveEntry(id, level);
+    const polarR =
+      !enemy && (id === 11 || id === 13 || id === 15)
+        ? Math.min(r, 2.35)
+        : !enemy && id >= 48 && id <= 50
+          ? Math.min(r, 2.6)
+          : r;
     let renderedPolar = false;
     let renderedBeam = false;
 
@@ -1532,7 +1564,7 @@ export function moveRenderer(worldScene?: T.Scene) {
         } else if (shape === 1) {
           if (hd.primary?.projection === "vertical_pillar") {
             if (hd.polar) {
-              emitPolar(hd.polar, cx, cz, r, level, stage, age, duration, progress, artOpacity * 0.85, enemy);
+              emitPolar(hd.polar, cx, cz, polarR, level, stage, age, duration, progress, artOpacity * 0.72, enemy);
             }
             const frameList = hit ? (hd.primary.impactFrames ?? [2, 3, 4, 5, 6, 7]) : (hd.primary.motionFrames ?? [2, 3, 4, 3]);
             const fIdx = stage === 0
@@ -1540,8 +1572,8 @@ export function moveRenderer(worldScene?: T.Scene) {
               : hit
                 ? pickFrame(frameList, Math.floor(progress * frameList.length), 5)
                 : frameList[Math.floor(age * 12) % frameList.length];
-            const pillarH = Math.min(6.4, Math.max(4.8, r * 3.0));
-            const pillarW = Math.min(4.6, Math.max(3.0, r * 2.25));
+            const pillarH = Math.min(4.6, Math.max(3.2, r * 2.2));
+            const pillarW = Math.min(3.2, Math.max(2.1, r * 1.65));
             const artBatch = batchFor(hd.primary.page, enemy);
             artBatch.addBillboard(
               x,
@@ -1551,14 +1583,14 @@ export function moveRenderer(worldScene?: T.Scene) {
               pillarH,
               0,
               hd.primary.row * 8 + fIdx,
-              artOpacity,
-              coreBoost + 0.45,
+              enemy ? artOpacity : artOpacity * 0.78,
+              coreBoost + 0.35,
             );
             renderedPolar = Boolean(hd.polar);
             handled = true;
           } else if (hd.primary?.projection === "falling_meteor") {
             if (hd.polar) {
-              emitPolar(hd.polar, cx, cz, r, level, stage, age, duration, progress, artOpacity * 0.9, enemy);
+              emitPolar(hd.polar, cx, cz, polarR, level, stage, age, duration, progress, artOpacity * 0.85, enemy);
             }
             const artBatch = batchFor(hd.primary.page, enemy);
             const meteorSize = Math.min(5.2, Math.max(2.6, r * 2.4 * hd.primary.scale * 0.78));
@@ -1578,7 +1610,7 @@ export function moveRenderer(worldScene?: T.Scene) {
             renderedPolar = Boolean(hd.polar);
             handled = true;
           } else if (hd.polar && (r >= 0.95 || !hd.shot)) {
-            emitPolar(hd.polar, cx, cz, r, level, stage, age, duration, progress, artOpacity, enemy);
+            emitPolar(hd.polar, cx, cz, polarR, level, stage, age, duration, progress, artOpacity, enemy);
             renderedPolar = true;
             handled = true;
           } else if (hd.shot) {
@@ -1651,6 +1683,9 @@ export function moveRenderer(worldScene?: T.Scene) {
     setPlayerPos(x: number, z: number, enabled = true) {
       sharedPlayerPos.value.set(x, 0, z);
       sharedProximityEnabled.value = enabled ? 1 : 0;
+    },
+    setSceneLight(v: number) {
+      sharedLight.value = Math.max(0.55, Math.min(1.0, v));
     },
     update(rows: Float32Array, dt: number, preview = false, previewTime = 0) {
       load += (dt - load) * 0.06;

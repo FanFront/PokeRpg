@@ -1,14 +1,5 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import {
-  Compass,
-  Sun,
-  Moon,
-  Maximize,
-  Sparkles,
-  Shield,
-  Wind,
-} from "lucide-react";
 import init, { Engine, type Command } from "./pkg/game_wasm";
 import db from "../../../content/data/vale.json";
 import { world, type FrameBuffers, type WorldOverlay } from "./world";
@@ -39,6 +30,7 @@ import { BuddyPanel, ShiftDock } from "./BuddyPanel";
 import { PIKACHU, EEVEE, isBuddy, looks } from "./buddy";
 import { growth, readySpirits, tr } from "./growth";
 import { Expedition } from "./Expedition";
+import "./redesign.css";
 
 interface TeamView {
   id: number;
@@ -457,6 +449,37 @@ const REACTION_TEXT: Record<number, string> = {
   10: "Assist Burst!",
 };
 
+// Persisted minimap toggle state
+let minimapOpen = true;
+try {
+  minimapOpen = localStorage.getItem("vale.minimap") !== "0";
+} catch {
+  // ignore storage errors
+}
+function toggleMinimap() {
+  minimapOpen = !minimapOpen;
+  try {
+    localStorage.setItem("vale.minimap", minimapOpen ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+  render();
+}
+
+// Lightweight top-center combat callout banner (keeps 共鸣爆发 / 连携爆发 off the player's face!)
+const calloutEl = document.createElement("div");
+calloutEl.className = "combat-callout";
+calloutEl.style.display = "none";
+document.body.appendChild(calloutEl);
+let calloutLife = 0;
+let calloutMax = 1.05;
+function showCombatCallout(label: string, variant: number) {
+  calloutEl.textContent = label;
+  calloutEl.className = `combat-callout on kind-${variant}`;
+  calloutEl.style.display = "flex";
+  calloutLife = calloutMax;
+}
+
 // Imperative DOM damage & reaction popup pool
 const popupLayer = document.createElement("div");
 popupLayer.className = "popup-layer";
@@ -467,35 +490,53 @@ const popups = Array.from({ length: POPUP_POOL }, () => {
   el.className = "dmg-pop";
   el.style.display = "none";
   popupLayer.appendChild(el);
-  return { el, life: 0, maxLife: 0.65, x: 0, y: 0, vy: -52 };
+  return { el, life: 0, maxLife: 0.65, x: 0, y: 0, vy: -40 };
 });
 let popupCursor = 0;
 
 function spawnPopup(sx: number, sy: number, p: DamagePopup) {
   if (sx < -60 || sy < -60 || sx > innerWidth + 60 || sy > innerHeight + 60)
     return;
-  const slot = popups[popupCursor++ % POPUP_POOL];
-  slot.x = sx + (Math.random() - 0.5) * 18;
-  slot.y = sy;
   if (p.reaction && REACTION_TEXT[p.reaction]) {
-    slot.vy = -58;
-    slot.life = 0.85;
-    slot.maxLife = 0.85;
+    if (p.reaction === 8 || p.reaction === 10) {
+      showCombatCallout(t(REACTION_TEXT[p.reaction]), p.reaction);
+      return;
+    }
+    const slot = popups[popupCursor++ % POPUP_POOL];
+    slot.x = sx + (Math.random() - 0.5) * 26;
+    slot.y = sy - 16;
+    slot.vy = -44;
+    slot.life = 0.72;
+    slot.maxLife = 0.72;
     slot.el.textContent = t(REACTION_TEXT[p.reaction]);
     slot.el.className = `dmg-pop react react-${p.reaction}`;
-  } else {
-    slot.vy = p.crit ? -68 : -46;
-    slot.life = 0.65;
-    slot.maxLife = 0.65;
-    slot.el.textContent = (p.playerHit ? "-" : "") + String(Math.round(p.value));
-    slot.el.className =
-      "dmg-pop" +
-      (p.playerHit ? " hit" : p.crit ? " crit" : p.superEff ? " super" : "");
+    slot.el.style.display = "block";
+    return;
   }
+  const slot = popups[popupCursor++ % POPUP_POOL];
+  slot.x = sx + (Math.random() - 0.5) * 30;
+  slot.y = sy - 8 + (Math.random() - 0.5) * 14;
+  slot.vy = p.crit ? -54 : -34;
+  slot.life = p.crit ? 0.68 : 0.52;
+  slot.maxLife = slot.life;
+  slot.el.textContent = (p.playerHit ? "-" : "") + String(Math.round(p.value));
+  slot.el.className =
+    "dmg-pop" +
+    (p.playerHit ? " hit" : p.crit ? " crit" : p.superEff ? " super" : "");
   slot.el.style.display = "block";
 }
 
 function tickPopups(dt: number) {
+  if (calloutLife > 0) {
+    calloutLife -= dt;
+    if (calloutLife <= 0) {
+      calloutEl.style.display = "none";
+      calloutEl.className = "combat-callout";
+    } else {
+      const k = calloutLife / calloutMax;
+      calloutEl.style.opacity = String(k < 0.28 ? k / 0.28 : 1);
+    }
+  }
   for (const s of popups) {
     if (s.life <= 0) continue;
     s.life -= dt;
@@ -504,10 +545,10 @@ function tickPopups(dt: number) {
       continue;
     }
     s.y += s.vy * dt;
-    s.vy *= Math.exp(-3.2 * dt);
+    s.vy *= Math.exp(-3.4 * dt);
     const k = s.life / s.maxLife;
-    s.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) scale(${(0.85 + 0.3 * k).toFixed(2)})`;
-    s.el.style.opacity = String(Math.min(1, k * 1.6));
+    s.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${(0.88 + 0.22 * k).toFixed(2)})`;
+    s.el.style.opacity = String(Math.min(1, k * 1.55));
   }
 }
 
@@ -1911,8 +1952,32 @@ function CurrentBuildView() {
   const safeRelIdx = hud.relics.length ? Math.min(selRelic, hud.relics.length - 1) : -1;
   const activeRelId = safeRelIdx >= 0 ? hud.relics[safeRelIdx] : -1;
   const activeRel = activeRelId >= 0 ? db.relics[activeRelId] : null;
+  const actMon = hud.team[hud.active];
+  const awBr = actMon ? (hud.awakenings?.[actMon.id] ?? 0) : 0;
+  const awTr = actMon ? (hud.awaken_tiers?.[actMon.id] ?? 0) : 0;
+  const awDef = actMon && awBr && awTr ? db.awakenings[actMon.id * 2 + (awBr - 1)] : null;
+  const ksDef =
+    hud.keystone !== null && hud.keystone !== undefined ? db.keystones[hud.keystone] : null;
   return (
     <div className="build-view">
+      <div className="build-telemetry">
+        <span>{language === "zh-CN" ? `第${(hud.act ?? 0) + 1}幕` : `Act ${(hud.act ?? 0) + 1}`} · {t(db.maps[hud.map]?.name ?? "Breeze Trail")}</span>
+        <span>{formatTime(hud.elapsed)}</span>
+        <span>{t("Wave")} {hud.wave}</span>
+        <span>{language === "zh-CN" ? "在场" : "Foes"} {hud.mob_count}</span>
+        <span>{t("Kills")} {hud.kills}</span>
+        <span><PixelUiIcon name="egg" size={11} /> +{hud.collected_eggs_total}</span>
+        <span><PixelShardIcon size={12} /> +{hud.earned_shards}</span>
+        {hud.endless && <span><PixelUiIcon name="crown" size={11} /> ×{hud.enemy_scale.toFixed(1)}</span>}
+        {ksDef && (
+          <span className={"bt-chip ks" + (hud.keystone_overloaded ? " overloaded" : "")}>
+            {hud.keystone_overloaded ? "★ " : "◆ "}{t(ksDef.name)}
+          </span>
+        )}
+        {awDef && (
+          <span className="bt-chip aw">✦ {t(awDef.name)} T{awTr}</span>
+        )}
+      </div>
       <div className="build-sec">
         <small className="build-hdr">{t("Active skills")} ({hud.active_skills.length}/6)</small>
         <div className="build-skill-grid">
@@ -2304,7 +2369,7 @@ function panelContent() {
                 : document.documentElement.requestFullscreen?.()
             }
           >
-            <Maximize /> {t("Fullscreen")}
+            <PixelUiIcon name="maximize" size={14} /> {t("Fullscreen")}
           </button>
         </div>
         <h3 className="gold">{t("Combat effects")}</h3>
@@ -2510,7 +2575,7 @@ function Joystick() {
   const updateJoy = (cx: number, cy: number, zone: HTMLDivElement) => {
     const dx = cx - joyOriginX;
     const dy = cy - joyOriginY;
-    const maxR = 42;
+    const maxR = 40;
     const d = Math.hypot(dx, dy);
     const clamped = Math.min(maxR, d);
     const ang = Math.atan2(dy, dx);
@@ -2568,7 +2633,7 @@ function Joystick() {
   };
   return (
     <div
-      className="joystick-zone"
+      className="joystick-zone floating"
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
@@ -2600,6 +2665,9 @@ function WildHud() {
   const ultReady = hud.resonance >= 100;
   const activeMon = hud.team[hud.active];
   const lowHp = !!activeMon && activeMon.hp > 0 && activeMon.hp < activeMon.max * 0.3;
+  const buildCount = hud.relics.length + hud.synergies.length + hud.active_skills.length;
+  const mapRows = db.maps[hud.map]?.rows ?? db.maps[2].rows;
+
   return (
     <>
       <div
@@ -2618,67 +2686,29 @@ function WildHud() {
           <strong>{bossBannerName}</strong>
         </div>
       )}
-      <canvas className="wild-radar" width={(db.maps[hud.map]?.rows[0].length ?? 108)*2} height={(db.maps[hud.map]?.rows.length ?? 72)*2} aria-label={language==="zh-CN"?"野外地图":"Wild map"}/>
+
+      {/* Edge-pinned ultra-slim XP strip */}
+      <div className="xp-edge" aria-label={`Lv.${hud.run_level}`}>
+        <div className="xp-edge-fill" style={{ width: xpPct + "%" }} />
+      </div>
+
+      {/* Frameless single-row top telemetry + compact boss bar */}
       <div className="survivor-top">
-        <div className="xp-wrap">
-          <span className="lv-pill">Lv.{hud.run_level}</span>
-          <div className="xp-bar">
-            <div style={{ width: xpPct + "%" }} />
-          </div>
-          <span className="xp-text">
-            {hud.run_xp}/{hud.xp_next}
+        <div className="hud-top-row">
+          <span className="lv-badge">Lv.{hud.run_level}</span>
+          <span className="hud-meta">
+            <span>{language === "zh-CN" ? `第${(hud.act ?? 0) + 1}幕` : `Act ${(hud.act ?? 0) + 1}`} · {t(db.maps[hud.map]?.name ?? "Breeze Trail")}</span>
+            <i className="hud-sep">·</i>
+            <span className="hud-num">{formatTime(hud.elapsed)}</span>
+            <i className="hud-sep">·</i>
+            <span className="hud-num">{t("Wave")} {hud.wave}</span>
           </span>
-        </div>
-        <div className="run-stats">
-          <span className="pill">
-            {language === "zh-CN" ? `第${(hud.act ?? 0) + 1}幕` : `Act ${(hud.act ?? 0) + 1}`} · {t(db.maps[hud.map]?.name ?? "Breeze Trail")}
-          </span>
-          <span className="pill">{formatTime(hud.elapsed)}</span>
-          <span className="pill">
-            {t("Wave")} {hud.wave}
-          </span>
-          <span className="pill">
-            {language==="zh-CN" ? (hud.elapsed%40>=30 ? "狂潮" : "在场") : (hud.elapsed%40>=30 ? "Surge" : "Foes")} {hud.mob_count}
-          </span>
-          <span className="pill">
-            {t("Kills")} {hud.kills}
-          </span>
-          <span className="pill">
-            <PixelUiIcon name="egg" size={12} /> +{hud.collected_eggs_total}
-          </span>
-          <span className="pill shard-pill">
-            <PixelShardIcon size={13} /> +{hud.earned_shards}
-          </span>
-          {hud.shield_hp > 0.5 && (
-            <span className="pill shield-pill">
-              <PixelStatIcon stat="shield" size={12} /> {Math.round(hud.shield_hp)}
-            </span>
-          )}
+          {!bossBannerName && <Timeline h={hud} format={formatTime} />}
           {hud.endless && (
-            <span className="pill endless-pill">
-              <PixelUiIcon name="crown" size={12} /> {t("Endless")} ×{hud.enemy_scale.toFixed(1)}
-            </span>
+            <span className="hud-urgent">×{hud.enemy_scale.toFixed(1)}</span>
           )}
-          {hud.endless && (() => {
-            const multTxt = (hud.extraction_mult || 1.25).toFixed(2).replace(/\.?0+$/, "");
-            const ext = hud.extraction;
-            return (
-              <span className={"pill extract-pill" + (ext ? " active" : "")}>
-                <PixelUiIcon name="compass" size={12} />{" "}
-                {t("Extraction")} {multTxt}x
-                {ext
-                  ? ext.progress > 0.01
-                    ? ` · ${Math.round(ext.progress * 100)}%`
-                    : ` · ${Math.ceil(ext.timer)}s`
-                  : hud.extraction_next_cd > 0
-                    ? ` · ${Math.ceil(hud.extraction_next_cd)}s`
-                    : ""}
-              </span>
-            );
-          })()}
           {hud.phenomenon > 0 && (
-            <span className={"pill phen-pill phen-" + hud.phenomenon}>
-              <PixelUiIcon name="sparkles" size={12} />{" "}
+            <span className="hud-urgent phen">
               {t(
                 hud.phenomenon === 1
                   ? "Starfall Storm"
@@ -2689,176 +2719,90 @@ function WildHud() {
               {Math.ceil(hud.phenomenon_t)}s
             </span>
           )}
-          {hud.terrain_buff?.shore && (
-            <span className="pill terrain-pill t-shore">
-              <PixelElementIcon kind={1} size={11} /> {t("Shore Mist")}
-            </span>
-          )}
-          {hud.terrain_buff?.ambush_t > 0.05 && (
-            <span className="pill terrain-pill t-ambush">
-              <PixelElementIcon kind={2} size={11} /> {t("Grass Ambush")}{" "}
-              {Math.ceil(hud.terrain_buff.ambush_t)}s
-            </span>
-          )}
-          {hud.terrain_buff?.lantern && (
-            <span className="pill terrain-pill t-lantern">
-              <PixelElementIcon kind={7} size={11} /> {t("Lantern Ward")}
-            </span>
-          )}
-          {hud.keystone !== null && hud.keystone !== undefined && db.keystones[hud.keystone] && (() => {
-            const ks = db.keystones[hud.keystone];
-            return (
-              <span
-                className={"pill build-pill" + (hud.keystone_overloaded ? " overloaded" : "")}
-                title={`${t(ks.name)}: ${t(ks.bonus)} / ${t(ks.cost)}`}
-              >
-                {hud.keystone_overloaded ? "★ " : "◆ "}
-                {t(ks.name)}
-              </span>
-            );
-          })()}
-          {(() => {
-            const act = hud.team[hud.active];
-            if (!act) return null;
-            const br = hud.awakenings?.[act.id] ?? 0;
-            const tr = hud.awaken_tiers?.[act.id] ?? 0;
-            if (!br || !tr) return null;
-            const aw = db.awakenings[act.id * 2 + (br - 1)];
-            if (!aw) return null;
-            return (
-              <span
-                className="pill build-pill awaken"
-                title={t(tr >= 2 ? aw.t2_desc : aw.t1_desc)}
-              >
-                ✦ {t(aw.name)} T{tr}
-              </span>
-            );
-          })()}
           {hud.frenzy_trial_t > 0 && (
-            <span className="pill build-pill frenzy">
-              ⚠ {t("Frenzy Trial")} {Math.ceil(hud.frenzy_trial_t)}s
+            <span className="hud-urgent frenzy">
+              ⚠ {Math.ceil(hud.frenzy_trial_t)}s
             </span>
           )}
-        </div>
-        {!bossBannerName && <Timeline h={hud} format={formatTime} />}
-        {(hud.synergies.length > 0 || hud.relics.length > 0) && (
           <button
             className="build-strip"
             aria-label={t("Current Build")}
+            title={t("Current Build")}
             onClick={() => {
               menuTab = "build";
               open("Menu");
             }}
           >
-            {hud.synergies.map((sid) => {
-              const s = db.synergies[sid];
-              if (!s) return null;
-              return (
-                <span
-                  key={"syn" + sid}
-                  className="syn-chip"
-                  style={{ "--element": palette[s.kind] } as React.CSSProperties}
-                >
-                  <PixelElementIcon kind={s.kind} size={11} />
-                  {t(s.name)}
-                </span>
-              );
-            })}
-            {db.relic_sets.map((rs) => {
-              const cnt = hud.relic_tag_counts?.[rs.id] ?? 0;
-              if (cnt < 2) return null;
-              return (
-                <span
-                  key={"rset" + rs.id}
-                  className={"syn-chip set-active" + (cnt >= 4 ? " t4" : "")}
-                  style={{ "--element": palette[rs.kind] } as React.CSSProperties}
-                >
-                  <PixelSetIcon tag={rs.id} size={11} />
-                  {t(rs.name)} {cnt}
-                </span>
-              );
-            })}
-            {hud.relics.slice(0, 6).map((rid, idx) => {
-              const r = db.relics[rid];
-              if (!r) return null;
-              return (
-                <span
-                  key={"rel" + rid + "_" + idx}
-                  className={`rel-chip rarity-${r.rarity}`}
-                  style={{ "--element": palette[r.kind] } as React.CSSProperties}
-                >
-                  <PixelElementIcon kind={r.kind} size={11} />
-                </span>
-              );
-            })}
-            {hud.relics.length > 6 && (
-              <span className="rel-more">+{hud.relics.length - 6}</span>
-            )}
+            <PixelUiIcon name="build" size={12} />
+            <span className="hud-num">{buildCount}</span>
           </button>
-        )}
+        </div>
+
         {hud.boss && (() => {
           const apexDef = hud.boss.apex_lord != null ? ((db as any).apex_lords ?? [])[hud.boss.apex_lord] : null;
           return (
-          <div
-            className={
-              "boss-bar ornate" +
-              (hud.boss.enraged ? " enraged" : "") +
-              (hud.boss.broken ? " broken" : "")
-            }
-          >
-            <CornerFiligree />
-            <strong>
-              <PixelUiIcon name="crown" size={14} />{" "}
-              {apexDef
-                ? `${t(apexDef.name)} · ${hud.boss.apex_p2 ? "P2" : "P1"}`
-                : `${hud.boss.mini_boss ? t("MINI-BOSS") : t("Boss")} · ${t(db.species[hud.boss.species].name)}`}
-              {hud.boss.molten_armor && (
-                <span className="boss-status-tag molten">{t("Molten Armor")}</span>
+            <div
+              className={
+                "boss-bar" +
+                (hud.boss.enraged ? " enraged" : "") +
+                (hud.boss.broken ? " broken" : "")
+              }
+            >
+              <div className="boss-line">
+                <strong>
+                  <PixelUiIcon name="crown" size={12} />{" "}
+                  {apexDef
+                    ? `${t(apexDef.name)} · ${hud.boss.apex_p2 ? "P2" : "P1"}`
+                    : `${hud.boss.mini_boss ? t("MINI-BOSS") : t("Boss")} · ${t(db.species[hud.boss.species].name)}`}
+                  {hud.boss.molten_armor && (
+                    <span className="boss-status-tag molten">{t("Molten Armor")}</span>
+                  )}
+                  {(hud.boss.vuln_t ?? 0) > 0 && (
+                    <span className="boss-status-tag vuln">{t("Vulnerable")} +35%</span>
+                  )}
+                  {hud.boss.enraged && !apexDef ? ` · ${t("Enraged")}` : ""}
+                  {hud.boss.broken && (
+                    <span className="boss-broken-tag">{t("BROKEN +75% DMG")}</span>
+                  )}
+                </strong>
+                <div className="boss-break-row">
+                  {!hud.boss.broken && hud.boss.shield_max > 0 && (
+                    <span className="boss-shield-badge">
+                      <PixelStatIcon stat="shield" size={11} /> {hud.boss.shield}/{hud.boss.shield_max}
+                    </span>
+                  )}
+                  {hud.boss.weak_mask > 0 && (
+                    <span className="boss-weak-list">
+                      {[0, 1, 2, 3, 4, 5, 6, 7]
+                        .filter((k) => (hud.boss!.weak_mask & (1 << k)) !== 0)
+                        .map((k) => (
+                          <PixelElementIcon key={k} kind={k} size={12} />
+                        ))}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {(hud.boss.channel_t ?? 0) > 0 && apexDef && (
+                <div className="boss-counter-cue">⚠ {apexDef.counter_hint}</div>
               )}
-              {(hud.boss.vuln_t ?? 0) > 0 && (
-                <span className="boss-status-tag vuln">{t("Vulnerable")} +35%</span>
-              )}
-              {hud.boss.enraged && !apexDef ? ` · ${t("Enraged")}` : ""}
-              {hud.boss.broken && (
-                <span className="boss-broken-tag">{t("BROKEN +75% DMG")}</span>
-              )}
-            </strong>
-            {(hud.boss.channel_t ?? 0) > 0 && apexDef && (
-              <div className="boss-counter-cue">⚠ {apexDef.counter_hint}</div>
-            )}
-            <div className="boss-break-row">
-              {!hud.boss.broken && hud.boss.shield_max > 0 && (
-                <span className="boss-shield-badge">
-                  <PixelStatIcon stat="shield" size={12} /> {hud.boss.shield}/{hud.boss.shield_max}
-                </span>
-              )}
-              {hud.boss.weak_mask > 0 && (
-                <span className="boss-weak-list">
-                  {[0, 1, 2, 3, 4, 5, 6, 7]
-                    .filter((k) => (hud.boss!.weak_mask & (1 << k)) !== 0)
-                    .map((k) => (
-                      <PixelElementIcon key={k} kind={k} size={14} />
-                    ))}
-                </span>
-              )}
+              <div className="bar">
+                <div
+                  style={{
+                    width: (100 * hud.boss.hp) / Math.max(1, hud.boss.max_hp) + "%",
+                    background: hud.boss.broken
+                      ? "linear-gradient(90deg, #ffe066, #fff6b8, #ffb833)"
+                      : hud.boss.enraged
+                        ? "linear-gradient(90deg, #ff1e56, #ff9933)"
+                        : "linear-gradient(90deg, #b82947, #ff6b4a, #ffd67a)",
+                  }}
+                />
+              </div>
             </div>
-            <div className="bar">
-              <div
-                style={{
-                  width: (100 * hud.boss.hp) / Math.max(1, hud.boss.max_hp) + "%",
-                  background: hud.boss.broken
-                    ? "linear-gradient(90deg, #ffe066, #fff6b8, #ffb833)"
-                    : hud.boss.enraged
-                      ? "linear-gradient(90deg, #ff1e56, #ff9933)"
-                      : "linear-gradient(90deg, #b82947, #ff6b4a, #ffd67a)",
-                }}
-              />
-            </div>
-          </div>
           );
         })()}
       </div>
 
+      {/* Top-right frameless utility cluster + toggleable compass minimap */}
       <nav className="wild-nav">
         <button
           className={"auto-btn" + (hud.auto_cast ? " on" : "")}
@@ -2867,11 +2811,10 @@ function WildHud() {
           title={t("Auto Burst & Assist")}
           onClick={() => toggleAutoCast()}
         >
-          <PixelUiIcon name="sparkles" size={14} />
-          <span>{t("AutoCast")}</span>
+          <PixelUiIcon name="sparkles" size={15} />
         </button>
         <button aria-label={t("Sound")} onClick={toggleSound}>
-          <PixelUiIcon name={sound ? "sound_on" : "sound_off"} size={17} />
+          <PixelUiIcon name={sound ? "sound_on" : "sound_off"} size={15} />
         </button>
         <button
           aria-label={t("Pause")}
@@ -2880,50 +2823,37 @@ function WildHud() {
             open("Menu");
           }}
         >
-          <PixelUiIcon name="pause" size={17} />
+          <PixelUiIcon name="pause" size={15} />
         </button>
       </nav>
 
-      {/* Spirit Focus Card + Switch Dock */}
+      {minimapOpen ? (
+        <button
+          type="button"
+          className="radar-wrap"
+          aria-label={language === "zh-CN" ? "隐藏小地图" : "Hide minimap"}
+          onClick={toggleMinimap}
+        >
+          <canvas
+            className="wild-radar"
+            width={mapRows[0].length * 2}
+            height={mapRows.length * 2}
+            aria-label={language === "zh-CN" ? "野外地图" : "Wild map"}
+          />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="radar-toggle"
+          aria-label={language === "zh-CN" ? "显示小地图" : "Show minimap"}
+          onClick={toggleMinimap}
+        >
+          <PixelUiIcon name="compass" size={15} />
+        </button>
+      )}
+
+      {/* Compact 1–6 circular spirit portrait rail (bottom-left) */}
       <div className="spirit-dock">
-        {hud.team[hud.active]?.id === EEVEE && <ShiftDock h={hud} send={send} />}
-        {hud.team[hud.active] && (() => {
-          const act = hud.team[hud.active];
-          const actSp = db.species[act.id];
-          const actHpPct = Math.min(100, (100 * act.hp) / Math.max(1, act.max));
-          const shieldPct = Math.min(100, (100 * hud.shield_hp) / Math.max(1, act.max));
-          return (
-            <div
-              className="active-hud-card"
-              style={{ "--element": palette[act.id === EEVEE ? [7,0,1,2,3,4,5,6,7][hud.shift.form] : actSp.kind] } as React.CSSProperties}
-            >
-              <img src={portrait(act.id, act.evo, act.shiny)} alt={t(actSp.evolutions[act.evo])} />
-              <div className="active-hud-info">
-                <div className="active-hud-title">
-                  <strong>{t(actSp.evolutions[act.evo])}{act.id === PIKACHU && " · " + looks(PIKACHU)[hud.meta.buddies.outfit]}</strong>
-                  {hud.haste_active && <span className="buff-chip haste">{t("Haste")}</span>}
-                  {hud.tag_active && <span className="buff-chip tag">{t("Tag")}</span>}
-                </div>
-                <div className="active-hp-bar">
-                  <div
-                    className="hp-fill"
-                    style={{
-                      width: actHpPct + "%",
-                      background: act.hp < act.max * 0.3 ? "#ff6e66" : "#7be5ab",
-                    }}
-                  />
-                  {hud.shield_hp > 0.5 && (
-                    <div className="shield-fill" style={{ width: shieldPct + "%" }} />
-                  )}
-                </div>
-                <small>
-                  {Math.ceil(act.hp)}/{act.max}
-                  {hud.shield_hp > 0.5 ? ` +${Math.round(hud.shield_hp)}` : ""}
-                </small>
-              </div>
-            </div>
-          );
-        })()}
         <div className="spirit-row">
           {hud.team.map((m, i) => {
             const isAct = i === hud.active;
@@ -2931,6 +2861,10 @@ function WildHud() {
             const hpPct = (100 * m.hp) / Math.max(1, m.max);
             const assistPct = Math.min(100, hud.assist_charge[i] ?? 0);
             const assistReady = !isAct && m.hp > 0 && assistPct >= 100;
+            const elKind =
+              isAct && m.id === EEVEE
+                ? [7, 0, 1, 2, 3, 4, 5, 6, 7][hud.shift.form]
+                : db.species[m.id].kind;
             return (
               <button
                 key={m.uid}
@@ -2942,7 +2876,7 @@ function WildHud() {
                   (m.hp <= 0 ? " fainted" : "") +
                   (healing ? " healing" : "")
                 }
-                style={{ "--element": palette[db.species[m.id].kind] } as React.CSSProperties}
+                style={{ "--element": palette[elKind] } as React.CSSProperties}
                 disabled={m.hp <= 0}
                 onClick={() => send({ Switch: i })}
                 title={
@@ -2952,10 +2886,9 @@ function WildHud() {
                 }
               >
                 <span className="slot-key">{i + 1}</span>
-                {assistReady ? (
-                  <span className="slot-assist-tag">Q</span>
-                ) : (
-                  <span className="slot-stars">{"★".repeat(m.stars)}</span>
+                {assistReady && <span className="slot-assist-tag">Q</span>}
+                {isAct && (hud.haste_active || hud.tag_active) && (
+                  <span className="slot-buff-dot" aria-hidden="true" />
                 )}
                 <img src={portrait(m.id, m.evo, m.shiny)} alt={t(db.species[m.id].name)} />
                 <div className="mini-bar">
@@ -2977,136 +2910,104 @@ function WildHud() {
         </div>
       </div>
 
-      {/* Skills + Dash + Resonance Ultimate Dock (6+6 Slots) */}
-      <div className="skill-dock">
-        <div className="skill-row skill-row-6">
-          {Array.from({ length: 6 }, (_, i) => {
-            const slot = hud.active_skills[i];
-            if (!slot)
-              return hud.keystone === 0 && i >= 3 ? (
-                <div
-                  className="skill-slot empty locked"
-                  key={"a" + i}
-                  title={t("Locked by Lone Mastery")}
-                >
-                  <span style={{ fontSize: 14 }}>🔒</span>
-                </div>
-              ) : (
-                <div className="skill-slot empty" key={"a" + i}>
-                  <Shield />
-                </div>
-              );
-            const def = db.active_skills[slot.id];
-            const evolved = slot.level >= 6;
-            return (
+      {/* Desktop frameless action bar (12-slot skill/passive grid moved into Pause → Current Build) */}
+      <div className="action-row desktop-actions">
+        {hud.team[hud.active]?.id === EEVEE && <ShiftDock h={hud} send={send} />}
+        <button
+          className={"ult-btn" + (ultReady ? " ready" : "")}
+          disabled={!ultReady}
+          onClick={() => send("Ultimate")}
+        >
+          <div
+            className="cd-overlay"
+            style={{ height: Math.round((1 - hud.resonance / 100) * 100) + "%" }}
+          />
+          <PixelUiIcon name="sparkles" size={14} />
+          <span>{t("Burst")} {Math.floor(hud.resonance)}%</span>
+          <kbd>E</kbd>
+        </button>
+        {(() => {
+          const cp = hud.context_prompt ?? { kind: "pulse", ready: false, cd_ratio: 0 };
+          const lbl =
+            cp.kind === "capture"
+              ? language === "zh-CN" ? "收服" : "Cap"
+              : cp.kind === "contraption"
+                ? language === "zh-CN" ? "引爆" : "Use"
+                : cp.kind === "assist"
+                  ? language === "zh-CN" ? "援护" : "Ast"
+                  : language === "zh-CN" ? "脉冲" : "Pls";
+          const icon =
+            cp.kind === "capture"
+              ? "capture"
+              : cp.kind === "contraption"
+                ? "detonate"
+                : cp.kind === "assist"
+                  ? "swap"
+                  : "bolt";
+          const urgent = cp.kind === "capture" || cp.kind === "contraption";
+          return (
+            <button
+              className={"ult-btn context-btn" + (cp.ready ? " ready" : "") + (urgent ? " urgent" : "")}
+              disabled={!cp.ready}
+              onClick={() => send("ContextAction" as any)}
+              title={lbl}
+            >
               <div
-                className={"skill-slot active-skill" + (evolved ? " evolved" : "")}
-                style={{ "--element": palette[def.kind] } as React.CSSProperties}
-                key={"a" + i}
-                title={
-                  evolved
-                    ? `★ ${t(def.evolved_name)}: ${t(def.evolved_desc)}`
-                    : `${t(def.name)} Lv.${slot.level}: ${t(def.desc)}`
-                }
-              >
-                <div
-                  className="cd-overlay"
-                  style={{ height: Math.round(slot.cd_ratio * 100) + "%" }}
-                />
-                {elemIcon(def.kind, 18)}
-                <small>{evolved ? "★MAX" : `Lv.${slot.level}`}</small>
-              </div>
-            );
-          })}
-        </div>
-        <div className="skill-row skill-row-6">
-          {Array.from({ length: 6 }, (_, i) => {
-            const slot = hud.passive_skills[i];
-            if (!slot)
-              return (
-                <div className="skill-slot empty" key={"p" + i}>
-                  <Sparkles />
-                </div>
-              );
-            const def = db.passive_skills[slot.id];
-            return (
-              <div
-                className="skill-slot passive-skill"
-                key={"p" + i}
-                title={`${t(def.name)} Lv.${slot.level}: ${t(def.desc)}`}
-              >
-                {passiveIcon(def.stat)}
-                <small>Lv.{slot.level}</small>
-              </div>
-            );
-          })}
-        </div>
-        <div className="action-row">
-          <button
-            className={"ult-btn" + (ultReady ? " ready" : "")}
-            disabled={!ultReady}
-            onClick={() => send("Ultimate")}
-          >
-            <div
-              className="cd-overlay"
-              style={{ height: Math.round((1 - hud.resonance / 100) * 100) + "%" }}
-            />
-            <Sparkles />
-            <span>
-              {t("Resonance Burst")} {Math.floor(hud.resonance)}%
-            </span>
-            <kbd>E</kbd>
-          </button>
-          {(() => {
-            const cp = hud.context_prompt ?? { kind: "pulse", ready: false, cd_ratio: 0 };
-            const lbl =
-              cp.kind === "capture"
-                ? language === "zh-CN" ? "收服" : "Capture"
-                : cp.kind === "contraption"
-                  ? language === "zh-CN" ? "引爆" : "Trigger"
-                  : cp.kind === "assist"
-                    ? language === "zh-CN" ? "援护" : "Assist"
-                    : language === "zh-CN" ? "脉冲" : "Pulse";
-            const urgent = cp.kind === "capture" || cp.kind === "contraption";
-            return (
-              <button
-                className={"ult-btn context-btn" + (cp.ready ? " ready" : "") + (urgent ? " urgent" : "")}
-                disabled={!cp.ready}
-                onClick={() => send("ContextAction" as any)}
-                title={lbl}
-              >
-                <div
-                  className="cd-overlay"
-                  style={{ height: Math.round((cp.cd_ratio ?? 0) * 100) + "%" }}
-                />
-                <span>{lbl}</span>
-                <kbd>F</kbd>
-              </button>
-            );
-          })()}
-          <button
-            className={"dash-btn" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
-            onClick={() => (dashQueued = true)}
-          >
-            <div
-              className="cd-overlay"
-              style={{ height: Math.round(hud.dash_cd_ratio * 100) + "%" }}
-            />
-            <Wind />
-            <span>{t("Dash")}</span>
-            <kbd>Space</kbd>
-          </button>
-        </div>
+                className="cd-overlay"
+                style={{ height: Math.round((cp.cd_ratio ?? 0) * 100) + "%" }}
+              />
+              <PixelUiIcon name={icon} size={14} />
+              <span>{lbl}</span>
+              <kbd>F</kbd>
+            </button>
+          );
+        })()}
+        <button
+          className={"dash-btn" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
+          onClick={() => (dashQueued = true)}
+        >
+          <div
+            className="cd-overlay"
+            style={{ height: Math.round(hud.dash_cd_ratio * 100) + "%" }}
+          />
+          <PixelUiIcon name="wind" size={14} />
+          <span>{t("Dash")}</span>
+          <kbd>Space</kbd>
+        </button>
       </div>
 
-      {/* Mobile controls */}
+      {/* Mobile controls: true floating left-half stick + minimalist translucent right rings */}
       <Joystick />
       {(() => {
         const nextIdx = hud.team.findIndex((m, i) => i !== hud.active && m.hp > 0);
         const nextM = nextIdx >= 0 ? hud.team[nextIdx] : null;
         const nextAssistReady = nextIdx >= 0 && (hud.assist_charge[nextIdx] ?? 0) >= 100;
+        const cp = hud.context_prompt ?? { kind: "pulse", ready: false, cd_ratio: 0 };
+        const ctxLbl =
+          cp.kind === "capture"
+            ? language === "zh-CN" ? "收服" : "Cap"
+            : cp.kind === "contraption"
+              ? language === "zh-CN" ? "引爆" : "Use"
+              : cp.kind === "assist"
+                ? language === "zh-CN" ? "援护" : "Ast"
+                : language === "zh-CN" ? "脉冲" : "Pls";
+        const ctxIcon =
+          cp.kind === "capture"
+            ? "capture"
+            : cp.kind === "contraption"
+              ? "detonate"
+              : cp.kind === "assist"
+                ? "swap"
+                : "bolt";
+        const ringCol =
+          cp.kind === "capture" ? "#ffe552" : cp.kind === "contraption" ? "#6bf5ff" : cp.ready ? "#9dffb0" : "#889cb0";
         return (
-          <>
+          <div className="touch-actions">
+            {hud.team[hud.active]?.id === EEVEE && (
+              <div className="touch-shift-slot">
+                <ShiftDock h={hud} send={send} />
+              </div>
+            )}
             {hud.team.length > 1 && nextM && (
               <button
                 className={"action wild-switch" + (nextAssistReady ? " assist-ready" : "")}
@@ -3118,10 +3019,9 @@ function WildHud() {
               >
                 <RingSvg
                   ratio={nextAssistReady ? 1 : (hud.assist_charge[nextIdx] ?? 0) / 100}
-                  color={nextAssistReady ? "#fff07a" : hud.switch_cd_ratio > 0 ? "#8ef4de99" : "#ffe28a"}
+                  color={nextAssistReady ? "#fff07a" : "#d8be8288"}
                 />
                 <img src={portrait(nextM.id, nextM.evo, nextM.shiny)} alt={t(db.species[nextM.id].name)} />
-                <span className="act-lbl">{nextAssistReady ? t("Assist Ready") : t("Swap")}</span>
               </button>
             )}
             <button
@@ -3133,36 +3033,23 @@ function WildHud() {
                 send("Ultimate");
               }}
             >
-              <RingSvg ratio={hud.resonance / 100} color={ultReady ? "#fff07a" : "#ffcf55"} />
-              <Sparkles />
+              <RingSvg ratio={hud.resonance / 100} color={ultReady ? "#fff07a" : "#e8c97a88"} />
+              <PixelUiIcon name="sparkles" size={18} />
               <span className="act-lbl">{t("Burst")}</span>
             </button>
-            {(() => {
-              const cp = hud.context_prompt ?? { kind: "pulse", ready: false, cd_ratio: 0 };
-              const lbl =
-                cp.kind === "capture"
-                  ? language === "zh-CN" ? "收服" : "Cap"
-                  : cp.kind === "contraption"
-                    ? language === "zh-CN" ? "引爆" : "Use"
-                    : cp.kind === "assist"
-                      ? language === "zh-CN" ? "援护" : "Ast"
-                      : language === "zh-CN" ? "脉冲" : "Pls";
-              const ringCol = cp.kind === "capture" ? "#ffe552" : cp.kind === "contraption" ? "#6bf5ff" : cp.ready ? "#9dffb0" : "#8098a8";
-              return (
-                <button
-                  className={"action wild-ctx" + (cp.ready ? " ready" : "")}
-                  aria-label={lbl}
-                  disabled={!cp.ready}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    send("ContextAction" as any);
-                  }}
-                >
-                  <RingSvg ratio={1 - (cp.cd_ratio ?? 0)} color={ringCol} />
-                  <span className="act-lbl">{lbl}</span>
-                </button>
-              );
-            })()}
+            <button
+              className={"action wild-ctx" + (cp.ready ? " ready" : "")}
+              aria-label={ctxLbl}
+              disabled={!cp.ready}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                send("ContextAction" as any);
+              }}
+            >
+              <RingSvg ratio={1 - (cp.cd_ratio ?? 0)} color={ringCol} />
+              <PixelUiIcon name={ctxIcon} size={16} />
+              <span className="act-lbl">{ctxLbl}</span>
+            </button>
             <button
               className={"action wild-dash" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
               aria-label={t("Dash")}
@@ -3173,12 +3060,12 @@ function WildHud() {
             >
               <RingSvg
                 ratio={1 - hud.dash_cd_ratio}
-                color={hud.dash_cd_ratio > 0 ? "#8ef4de88" : "#70ffe0"}
+                color={hud.dash_cd_ratio > 0 ? "#8ef4de66" : "#8ef4de"}
               />
-              <Wind />
+              <PixelUiIcon name="wind" size={18} />
               <span className="act-lbl">{t("Dash")}</span>
             </button>
-          </>
+          </div>
         );
       })()}
 
@@ -3478,7 +3365,7 @@ function WildHud() {
                         onClick={() => send({ PickUpgrade: idx })}
                       >
                         <div className="draft-emblem">
-                          <Sparkles />
+                          <PixelUiIcon name="sparkles" size={16} />
                         </div>
                         <div className="draft-body">
                           <div className="draft-top">
@@ -3589,8 +3476,8 @@ function WildHud() {
 
       {/* Pact Shrine Bargain Modal */}
       {hud.status === "RouteDraft" && (
-        <div className="modal-backdrop">
-          <div className="modal ornate-panel route-draft-modal" role="dialog" aria-label={language === "zh-CN" ? "幕间整备与路线抉择" : "Camp & Route Choice"}>
+        <div className="shade">
+          <section className="ornate-panel route-draft-modal" role="dialog" aria-label={language === "zh-CN" ? "幕间整备与路线抉择" : "Camp & Route Choice"}>
             <CornerFiligree />
             <h3>{language === "zh-CN" ? `幕间整备 · 选择第 ${(hud.act ?? 0) + 2} 幕生态` : `Camp Prep · Choose Act ${(hud.act ?? 0) + 2} Biome`}</h3>
             <p className="sub">
@@ -3668,7 +3555,7 @@ function WildHud() {
                 );
               })}
             </div>
-          </div>
+          </section>
         </div>
       )}
       {hud.status === "ShrineDraft" && (
@@ -3766,7 +3653,7 @@ function WildHud() {
                     onClick={() => send({ PickUpgrade: idx })}
                   >
                     <div className="draft-emblem">
-                      <Sparkles />
+                      <PixelUiIcon name="sparkles" size={16} />
                     </div>
                     <div className="draft-body">
                       <div className="draft-top">
@@ -3880,14 +3767,14 @@ function App() {
         <>
           <header>
             <div className="location">
-              <Compass />
+              <PixelUiIcon name="compass" size={18} />
               <div>
                 <small>{t("LUMEN VALE")}</small>
                 <h1>{t(db.maps[hud.map].name)}</h1>
               </div>
             </div>
             <div className="clock">
-              {hour >= 6 && hour < 18 ? <Sun /> : <Moon />}
+              {hour >= 6 && hour < 18 ? <PixelUiIcon name="sun" size={14} /> : <PixelUiIcon name="moon" size={14} />}
               {String(hour).padStart(2, "0")}:
               {String(hud.minutes % 60).padStart(2, "0")}
             </div>
@@ -3935,7 +3822,7 @@ function App() {
             <div className="footer-left">
               <button className={hud.quest === 6 ? "quest lab-target" : "quest"} onClick={() => open("Journal")}>
                 <div className="diamond">
-                  <Sparkles />
+                  <PixelUiIcon name="sparkles" size={14} />
                 </div>
                 <div>
                   <small>{hud.quest === 6 ? (hud.map === 1 ? tr("靠近博士互动", "Talk to Aster") : tr("↑ 北面红顶研究所", "↑ Red lab to the north")) : t("FIRST LIGHT")}</small>

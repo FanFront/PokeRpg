@@ -16,6 +16,7 @@ body {
   --gold: #ecc97b;
   --gold-hi: #fff0be;
   --gold-lo: #9c7435;
+  --gold-dim: rgba(214, 179, 108, 0.45);
   --outline: #251e38;
   --ink: #121528f2;
   --ink-deep: #0b0d1b;
@@ -2080,7 +2081,7 @@ nav button,
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 5;
+  z-index: 3;
   overflow: hidden;
 }
 .break-badge {

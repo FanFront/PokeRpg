@@ -1,0 +1,985 @@
+/* =========================================================================
+ * Lumen Vale HD-2D Redesign Layer
+ * - Combat HUD: frameless, ultra-light, antique-gold micro-ornamentation
+ * - Non-Combat UI & Modals: "暗夜微光羊皮纸" (twilight walnut + warm parchment)
+ * Imported LAST in main.tsx so it cleanly wins over legacy double-bevel boxes.
+ * ========================================================================= */
+
+:root {
+  --hud-ink: rgba(11, 14, 28, 0.54);
+  --hud-ink-soft: rgba(11, 14, 28, 0.34);
+  --hud-edge: rgba(226, 191, 120, 0.44);
+  --hud-edge-hi: rgba(255, 238, 182, 0.72);
+  --hud-gold: #ecd086;
+  --hud-gold-hi: #fff2c4;
+  --hud-gold-lo: #8f6b32;
+  --gold-dim: rgba(214, 179, 108, 0.45);
+  --hud-text-shadow: 0 1px 3px rgba(6, 8, 18, 0.94), 0 0 8px rgba(6, 8, 18, 0.68);
+
+  --walnut-shell: linear-gradient(168deg, rgba(20, 22, 38, 0.96) 0%, rgba(16, 15, 29, 0.97) 56%, rgba(28, 21, 28, 0.97) 100%);
+  --bronze-border: #b8924d;
+  --parchment-bg: linear-gradient(180deg, #f5ebd4 0%, #eadab8 100%);
+  --parchment-bg-alt: linear-gradient(180deg, #efe2c4 0%, #e0cca5 100%);
+  --parchment-edge: #b38e52;
+  --parchment-ink: #261c14;
+  --parchment-sub: #5c4632;
+  --parchment-accent: #8f471c;
+}
+
+/* -------------------------------------------------------------------------
+ * 1. Combat Frameless Top Edge: Ultra-slim XP bar + Single-Row Telemetry
+ * ------------------------------------------------------------------------- */
+.xp-edge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(9, 12, 24, 0.52);
+  z-index: 11;
+  pointer-events: none;
+}
+.xp-edge-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #64d8d2 0%, #f0d285 68%, #fff6cc 100%);
+  box-shadow: 0 0 8px rgba(240, 210, 133, 0.55);
+  transition: width 0.2s ease-out;
+}
+
+.survivor-top {
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  right: 122px;
+  width: auto !important;
+  max-width: none !important;
+  transform: none !important;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.hud-top-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  max-width: 100%;
+  padding: 2px 10px 2px 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(10, 13, 26, 0.52) 0%, rgba(10, 13, 26, 0.22) 86%, transparent 100%);
+  color: #f6eed9;
+  font-size: 12px;
+  line-height: 1.25;
+  text-shadow: var(--hud-text-shadow);
+  white-space: nowrap;
+}
+
+.lv-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-edge);
+  background: rgba(16, 18, 34, 0.58);
+  color: var(--hud-gold-hi);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.hud-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: rgba(246, 238, 217, 0.92);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-sep {
+  font-style: normal;
+  opacity: 0.48;
+}
+.hud-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Override journey.css boxed timeline into a crisp inline frameless countdown */
+.survivor-top .timeline {
+  display: inline-flex !important;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  margin: 0 !important;
+  padding: 0 0 0 6px !important;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-left: 1px solid rgba(226, 191, 120, 0.34) !important;
+  color: var(--hud-gold) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--hud-text-shadow);
+}
+.survivor-top .timeline span {
+  display: none !important;
+}
+
+.hud-urgent {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 122, 0.48);
+  background: rgba(20, 14, 28, 0.58);
+  color: #ffe28c;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.hud-urgent.phen {
+  border-color: rgba(142, 224, 255, 0.46);
+  color: #b4f0ff;
+}
+.hud-urgent.frenzy {
+  border-color: rgba(255, 112, 112, 0.58);
+  color: #ff9c92;
+}
+
+/* Single clickable antique-gold build crest badge */
+.survivor-top .build-strip {
+  pointer-events: auto !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  flex-shrink: 0 !important;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  width: auto !important;
+  padding: 1px 7px !important;
+  margin-left: 2px;
+  border-radius: 999px !important;
+  border: 1px solid var(--hud-edge) !important;
+  background: rgba(18, 20, 36, 0.66) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+  color: var(--hud-gold-hi) !important;
+  font-size: 11px !important;
+  font-weight: 800;
+  white-space: nowrap !important;
+  cursor: pointer;
+  z-index: 8;
+}
+.survivor-top .build-strip:hover,
+.survivor-top .build-strip:active {
+  border-color: var(--hud-edge-hi) !important;
+  background: rgba(34, 30, 52, 0.82) !important;
+}
+
+/* Compact frameless Boss Bar */
+.survivor-top .boss-bar {
+  width: min(460px, 100%) !important;
+  margin: 1px 0 0 0 !important;
+  padding: 4px 10px 5px !important;
+  border-radius: 4px !important;
+  background: linear-gradient(90deg, rgba(16, 12, 26, 0.72) 0%, rgba(22, 14, 28, 0.52) 85%, transparent 100%) !important;
+  border: none !important;
+  border-top: 1px solid rgba(226, 191, 120, 0.42) !important;
+  border-bottom: 1px solid rgba(226, 191, 120, 0.28) !important;
+  box-shadow: none !important;
+}
+.boss-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.survivor-top .boss-bar strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #fff2cc;
+  text-shadow: var(--hud-text-shadow);
+  white-space: nowrap;
+}
+.survivor-top .boss-bar .boss-break-row {
+  margin: 0;
+  gap: 5px;
+}
+.survivor-top .boss-bar .bar {
+  height: 5px !important;
+  border-radius: 999px;
+  background: rgba(6, 8, 16, 0.78);
+  border: 1px solid rgba(226, 191, 120, 0.25);
+  overflow: hidden;
+}
+.survivor-top .boss-bar .boss-counter-cue {
+  font-size: 10px;
+  margin-bottom: 2px;
+  color: #ffdd77;
+}
+
+/* -------------------------------------------------------------------------
+ * 2. Top-Right Utility Icons & Toggleable Compass Minimap (inside #root!)
+ * ------------------------------------------------------------------------- */
+nav.wild-nav {
+  position: absolute !important;
+  top: 8px !important;
+  right: 10px !important;
+  display: flex !important;
+  gap: 6px !important;
+  z-index: 12 !important;
+}
+nav.wild-nav button {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50% !important;
+  border: 1px solid var(--hud-edge) !important;
+  background: rgba(11, 14, 28, 0.50) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32) !important;
+  backdrop-filter: blur(4px);
+  color: var(--hud-gold-hi) !important;
+}
+nav.wild-nav button.auto-btn.on {
+  border-color: #ffe588 !important;
+  background: rgba(64, 52, 22, 0.72) !important;
+  box-shadow: 0 0 12px rgba(255, 224, 118, 0.42) !important;
+}
+
+.radar-wrap,
+.radar-toggle {
+  position: absolute;
+  top: 46px;
+  right: 10px;
+  z-index: 8;
+  padding: 0;
+  cursor: pointer;
+  background: rgba(10, 14, 26, 0.46);
+  border: 1px solid var(--hud-edge);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.30);
+  backdrop-filter: blur(3px);
+}
+.radar-wrap {
+  border-radius: 10px;
+  overflow: hidden;
+  line-height: 0;
+  opacity: 0.80;
+  transition: opacity 0.16s ease;
+}
+.radar-wrap:hover {
+  opacity: 0.96;
+}
+.radar-wrap .wild-radar {
+  position: static !important;
+  display: block;
+  width: 96px !important;
+  height: auto !important;
+  max-height: 68px;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+.radar-toggle {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--hud-gold-hi);
+}
+
+/* -------------------------------------------------------------------------
+ * 3. Bottom-Left: True Floating Joystick + Compact 1–6 Circular Spirit Rail
+ * ------------------------------------------------------------------------- */
+.joystick-zone.floating {
+  position: absolute !important;
+  left: 0 !important;
+  top: 48px !important;
+  bottom: 0 !important;
+  width: 46vw !important;
+  height: auto !important;
+  z-index: 4 !important; /* strictly below .spirit-dock (8) and top bar (7) */
+  touch-action: none;
+}
+.joystick-zone.floating .joy-ring {
+  position: absolute;
+  width: 88px !important;
+  height: 88px !important;
+  left: 72px;
+  bottom: 84px;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(16, 20, 36, 0.32) 0%, rgba(16, 20, 36, 0.08) 72%, transparent 100%) !important;
+  border: none !important;
+  box-shadow: none !important;
+  transition: opacity 0.14s ease;
+}
+.joystick-zone.floating .joy-ring.dragging {
+  opacity: 0.80 !important;
+}
+.joystick-zone.floating .joy-knob {
+  width: 34px !important;
+  height: 34px !important;
+  background: radial-gradient(circle at 35% 32%, #fff4cf 0%, #dfc075 62%, #8e6930 100%) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+}
+
+.spirit-dock {
+  position: absolute !important;
+  left: 10px !important;
+  bottom: 10px !important;
+  z-index: 8 !important;
+  pointer-events: none;
+}
+.spirit-dock .spirit-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+.spirit-dock .spirit-slot {
+  position: relative !important;
+  pointer-events: auto;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 1.5px solid color-mix(in srgb, var(--element, #ecd086) 72%, #ffffff 12%) !important;
+  background: rgba(12, 16, 30, 0.62) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42) !important;
+  overflow: visible !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.spirit-dock .spirit-slot.current {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  border-width: 2px !important;
+  border-color: color-mix(in srgb, var(--element, #ffe494) 80%, #fff4cf 20%) !important;
+  box-shadow: 0 0 0 1px rgba(255, 240, 184, 0.42), 0 4px 12px rgba(0, 0, 0, 0.48) !important;
+}
+.spirit-dock .spirit-slot.assist-ready {
+  box-shadow: 0 0 0 2px #fff084, 0 0 12px rgba(255, 232, 102, 0.55) !important;
+}
+.spirit-dock .spirit-slot.fainted {
+  opacity: 0.36;
+  filter: grayscale(1);
+}
+.spirit-dock .spirit-slot img {
+  width: 82% !important;
+  height: 82% !important;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border-radius: 50%;
+}
+.spirit-dock .spirit-slot .slot-key {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(12, 15, 28, 0.86);
+  border: 1px solid var(--hud-edge);
+  color: var(--hud-gold-hi);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+}
+.spirit-dock .spirit-slot .slot-assist-tag {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #ffe46b;
+  color: #20160c;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 0 6px rgba(255, 228, 107, 0.7);
+}
+.slot-buff-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8ef4de;
+  border: 1px solid #0e1222;
+  box-shadow: 0 0 6px #8ef4de;
+}
+.spirit-dock .spirit-slot .mini-bar {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  width: 30px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(8, 10, 20, 0.85);
+  overflow: hidden;
+}
+.spirit-dock .spirit-slot.current .mini-bar {
+  width: 38px;
+  height: 3.5px;
+}
+.spirit-dock .spirit-slot .assist-bar {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(8, 10, 20, 0.65);
+  overflow: hidden;
+}
+.spirit-dock .spirit-slot .assist-bar > div {
+  height: 100%;
+  background: #6eeeff;
+}
+
+/* -------------------------------------------------------------------------
+ * 4. Bottom-Right: Frameless Desktop Row & Minimalist Touch Rings
+ * ------------------------------------------------------------------------- */
+.action-row.desktop-actions {
+  position: absolute !important;
+  right: 12px !important;
+  bottom: 12px !important;
+  z-index: 8 !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.desktop-actions .ult-btn,
+.desktop-actions .dash-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px !important;
+  padding: 0 11px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--hud-edge) !important;
+  background: rgba(11, 14, 28, 0.56) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.34) !important;
+  color: var(--hud-gold-hi) !important;
+  font-size: 12px !important;
+  font-weight: 700;
+  overflow: hidden;
+  text-shadow: var(--hud-text-shadow);
+}
+.desktop-actions .ult-btn:disabled {
+  opacity: 0.45;
+}
+.desktop-actions .ult-btn.ready,
+.desktop-actions .context-btn.ready.urgent {
+  border-color: #ffe888 !important;
+  background: rgba(68, 52, 18, 0.78) !important;
+  box-shadow: 0 0 14px rgba(255, 224, 102, 0.45) !important;
+}
+.desktop-actions kbd {
+  padding: 1px 4px !important;
+  font-size: 9px !important;
+  border-radius: 3px;
+  background: rgba(255, 240, 190, 0.14);
+  border: 1px solid rgba(226, 191, 120, 0.35);
+  color: var(--hud-gold-hi);
+}
+
+.touch-actions {
+  display: none;
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 150px;
+  height: 150px;
+  z-index: 10;
+  pointer-events: none;
+}
+.touch-actions .action {
+  position: absolute !important;
+  pointer-events: auto;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 1px solid var(--hud-edge) !important;
+  background: rgba(11, 14, 28, 0.46) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.36) !important;
+  backdrop-filter: blur(3px);
+  color: var(--hud-gold-hi) !important;
+  transition: opacity 0.16s ease, transform 0.1s ease;
+}
+.touch-actions .action .act-lbl {
+  font-size: 9px !important;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: var(--hud-text-shadow);
+}
+.touch-actions .action.wild-dash {
+  width: 56px !important;
+  height: 56px !important;
+  right: 4px !important;
+  bottom: 4px !important;
+  opacity: 0.86;
+}
+.touch-actions .action.wild-dash.cooling {
+  opacity: 0.44;
+}
+.touch-actions .action.wild-ult {
+  width: 50px !important;
+  height: 50px !important;
+  right: 72px !important;
+  bottom: 6px !important;
+  opacity: 0.34;
+}
+.touch-actions .action.wild-ult.ready {
+  opacity: 0.96;
+  border-color: #ffe888 !important;
+  box-shadow: 0 0 14px rgba(255, 224, 102, 0.55) !important;
+}
+.touch-actions .action.wild-ctx {
+  width: 48px !important;
+  height: 48px !important;
+  right: 68px !important;
+  bottom: 68px !important;
+  opacity: 0.28;
+}
+.touch-actions .action.wild-ctx.ready {
+  opacity: 0.90;
+  border-color: #8ef4de !important;
+}
+.touch-actions .action.wild-switch {
+  width: 38px !important;
+  height: 38px !important;
+  right: 12px !important;
+  bottom: 72px !important;
+  opacity: 0.50;
+}
+.touch-actions .action.wild-switch.assist-ready {
+  opacity: 0.96;
+  border-color: #ffe888 !important;
+  box-shadow: 0 0 10px rgba(255, 228, 107, 0.5) !important;
+}
+.touch-actions .action.wild-switch img {
+  width: 24px !important;
+  height: 24px !important;
+  image-rendering: pixelated;
+  border-radius: 50%;
+}
+
+/* Single-button Eevee Morph Stone + expandable pop-out */
+.touch-shift-slot {
+  position: absolute;
+  right: 124px;
+  bottom: 68px;
+  pointer-events: auto;
+}
+.shift-dock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 12;
+}
+.shift-trigger {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 1.5px solid var(--hud-edge) !important;
+  background: rgba(14, 18, 34, 0.68) !important;
+  color: var(--hud-gold-hi) !important;
+  display: inline-flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.shift-trigger.cooling {
+  opacity: 0.50;
+}
+.shift-trigger.active {
+  border-color: #7eeeff !important;
+  box-shadow: 0 0 10px rgba(126, 238, 255, 0.45) !important;
+}
+.shift-trigger img {
+  width: 22px !important;
+  height: 22px !important;
+  image-rendering: pixelated;
+}
+.shift-trigger small {
+  font-size: 8px !important;
+  line-height: 1;
+  font-weight: 800;
+}
+.shift-pop {
+  position: absolute;
+  bottom: 48px;
+  right: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: rgba(14, 16, 30, 0.90);
+  border: 1px solid var(--bronze-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+.shift-pop button {
+  display: inline-flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 5px !important;
+  min-width: 34px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(226, 191, 120, 0.25) !important;
+  background: rgba(255, 240, 198, 0.08) !important;
+  color: #fff2cf !important;
+  font-size: 9px !important;
+}
+.shift-pop button img {
+  width: 24px !important;
+  height: 24px !important;
+  image-rendering: pixelated;
+}
+
+/* Responsive switching for touch vs desktop */
+@media (pointer: coarse), (max-width: 850px) {
+  .desktop-actions {
+    display: none !important;
+  }
+  .touch-actions {
+    display: block !important;
+  }
+  .spirit-dock .spirit-slot .slot-key {
+    display: none !important;
+  }
+  .radar-wrap .wild-radar {
+    width: 76px !important;
+    max-height: 52px;
+  }
+  .hud-top-row {
+    font-size: 11px;
+    gap: 5px;
+    padding: 2px 8px 2px 5px;
+  }
+  .spirit-dock {
+    left: 10px !important;
+    bottom: 14px !important;
+  }
+  .spirit-dock .spirit-slot {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    min-height: 32px !important;
+  }
+  .spirit-dock .spirit-slot.current {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+  }
+}
+#root.vpad-on .desktop-actions {
+  display: none !important;
+}
+#root.vpad-on .touch-actions {
+  display: block !important;
+}
+#root.vpad-off .touch-actions,
+#root.vpad-off .joystick-zone.floating {
+  display: none !important;
+}
+
+/* -------------------------------------------------------------------------
+ * 5. World Feedback: Top-Center Callout, Compact Popups, Waypoints, Toasts
+ * ------------------------------------------------------------------------- */
+.combat-callout {
+  position: fixed;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 18px;
+  z-index: 14;
+  pointer-events: none;
+  font-family: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fff3b0;
+  text-shadow: 0 2px 8px rgba(8, 10, 22, 0.96), 0 0 14px rgba(255, 220, 102, 0.55);
+  border-bottom: 1px solid rgba(255, 224, 128, 0.55);
+}
+.combat-callout.kind-10 {
+  color: #9bf6ff;
+  text-shadow: 0 2px 8px rgba(8, 10, 22, 0.96), 0 0 14px rgba(102, 240, 255, 0.55);
+  border-bottom-color: rgba(126, 240, 255, 0.55);
+}
+
+.dmg-pop {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  opacity: 0.85;
+  text-shadow: 0 1px 2px rgba(6, 8, 18, 0.95), 0 0 3px rgba(6, 8, 18, 0.85) !important;
+}
+.dmg-pop.super {
+  font-size: 12px !important;
+  color: #ffe28c !important;
+}
+.dmg-pop.crit {
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  color: #ffd859 !important;
+}
+.dmg-pop.hit {
+  font-size: 13px !important;
+  color: #ff7e78 !important;
+}
+.dmg-pop.react {
+  font-size: 12px !important;
+  font-weight: 800 !important;
+}
+
+.toast.casting {
+  top: 44px !important;
+  padding: 2px 14px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(226, 191, 120, 0.36) !important;
+  background: rgba(12, 14, 28, 0.62) !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+}
+.journey-hint.field {
+  top: 44px !important;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(226, 191, 120, 0.38) !important;
+  background: rgba(14, 16, 30, 0.72) !important;
+  font-size: 11px !important;
+}
+
+.event-waypoint {
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--gold-dim) !important;
+  background: rgba(12, 16, 30, 0.72) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36) !important;
+  font-size: 10px !important;
+}
+.break-badge {
+  border-color: var(--gold-dim) !important;
+  background: rgba(12, 16, 30, 0.78) !important;
+  font-size: 10px !important;
+}
+
+/* -------------------------------------------------------------------------
+ * 6. Unified "暗夜微光羊皮纸" Theme: Village, Drafts, Pause, Sanctuary, Ledger
+ * ------------------------------------------------------------------------- */
+header .location,
+header .clock,
+header .hub-currencies .pill,
+nav:not(.wild-nav) button,
+footer .quest,
+footer .sanct-cta,
+.threat-picker {
+  border: 1px solid var(--hud-edge) !important;
+  background: rgba(14, 16, 30, 0.66) !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.30) !important;
+  backdrop-filter: blur(4px);
+}
+
+/* Outer modal shells: twilight-indigo to warm walnut with antique-bronze hairline */
+.ornate-panel,
+.menu-modal,
+.sanctuary-modal,
+.draft-modal,
+.route-draft-modal,
+.expedition {
+  background: var(--walnut-shell) !important;
+  border: 1.5px solid var(--bronze-border) !important;
+  box-shadow: 0 18px 50px rgba(4, 5, 14, 0.72), inset 0 0 0 1px rgba(255, 236, 184, 0.14) !important;
+  border-radius: 8px !important;
+}
+
+/* Content cards: warm parchment with dark sepia ink (AA+ contrast) */
+.draft-card,
+.camp-stall-card,
+.relic-detail,
+.expedition .ledger,
+.buddy-look,
+.talent-tile,
+.bslot:not(.empty) {
+  background: var(--parchment-bg) !important;
+  border: 1.5px solid var(--parchment-edge) !important;
+  color: var(--parchment-ink) !important;
+  box-shadow: 0 4px 14px rgba(8, 6, 14, 0.36), inset 0 1px 0 rgba(255, 252, 240, 0.75) !important;
+  border-radius: 6px !important;
+}
+.draft-card strong,
+.camp-stall-card strong,
+.relic-detail strong,
+.expedition .ledger strong,
+.buddy-look strong,
+.talent-tile strong,
+.bslot:not(.empty) strong {
+  color: var(--parchment-ink) !important;
+  text-shadow: none !important;
+}
+.draft-card p,
+.draft-card small,
+.camp-stall-card small,
+.relic-detail p,
+.relic-detail small,
+.expedition .ledger small,
+.buddy-look small,
+.talent-tile small,
+.bslot:not(.empty) small {
+  color: var(--parchment-sub) !important;
+  text-shadow: none !important;
+}
+.draft-card .draft-tag,
+.draft-card .rarity-pill,
+.relic-detail .rarity-pill {
+  color: #fff6e0 !important;
+  background: #3a2a1c !important;
+  border-color: #8f6c36 !important;
+}
+.draft-card:hover {
+  background: linear-gradient(180deg, #faf3e2 0%, #f0e1c0 100%) !important;
+  border-color: #d9ac56 !important;
+  transform: translateY(-2px);
+}
+.draft-card.rarity-legendary {
+  border-color: #d49b27 !important;
+  box-shadow: 0 0 0 1px rgba(255, 224, 128, 0.55), 0 6px 18px rgba(18, 12, 6, 0.45) !important;
+}
+.draft-card.rarity-cursed {
+  background: linear-gradient(180deg, #3a2038 0%, #241428 100%) !important;
+  border-color: #c85284 !important;
+  color: #f8e6f0 !important;
+}
+.draft-card.rarity-cursed strong,
+.draft-card.rarity-cursed p,
+.draft-card.rarity-cursed small {
+  color: #f8e6f0 !important;
+}
+
+/* Current Build telemetry summary ribbon inside Pause Menu */
+.build-telemetry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 11px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  background: var(--parchment-bg-alt);
+  border: 1px solid var(--parchment-edge);
+  color: var(--parchment-ink);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.build-telemetry span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.build-telemetry .bt-chip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #2f2318;
+  color: #ffe8a3;
+  font-size: 10px;
+}
+.build-telemetry .bt-chip.aw {
+  background: #203848;
+  color: #a6f2ff;
+}
+
+/* RouteDraft modal compact layout */
+.route-draft-modal {
+  width: min(760px, 94vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 16px 18px;
+}
+.route-draft-modal .sub {
+  text-align: center;
+  margin: 4px 0 10px;
+  color: #e6d6b5;
+  font-size: 12px;
+}
+
+/* Title screen polish */
+.title-screen {
+  background: radial-gradient(circle at 50% 42%, rgba(20, 24, 46, 0.18) 0%, rgba(10, 12, 24, 0.56) 100%) !important;
+}
+.title-cta {
+  border: 1.5px solid #e6be6c !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(232, 196, 118, 0.28) !important;
+}
+
+/* Compact landscape mobile modals */
+@media (max-height: 465px) {
+  .survivor-top {
+    top: 5px;
+    left: 8px;
+    right: 118px;
+  }
+  .survivor-top .boss-bar {
+    padding: 3px 8px 4px !important;
+  }
+  .combat-callout {
+    top: 38px;
+    font-size: 15px;
+  }
+  .toast.casting,
+  .journey-hint.field {
+    top: 38px !important;
+  }
+}

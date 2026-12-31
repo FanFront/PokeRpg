@@ -432,7 +432,16 @@ export type UiIconName =
   | "build"
   | "curse"
   | "compass"
-  | "menu";
+  | "menu"
+  | "wind"
+  | "sun"
+  | "moon"
+  | "maximize"
+  | "bolt"
+  | "morph"
+  | "capture"
+  | "detonate"
+  | "swap";
 
 /** Crisp 16x16 pixel-art UI icons replacing thin vector Lucide icons in game chrome. */
 export function PixelUiIcon({
@@ -586,6 +595,77 @@ export function PixelUiIcon({
           <rect fill="#f0cf85" x="3" y="3" width="10" height="1" />
           <rect fill="#f0cf85" x="3" y="7" width="10" height="2" />
           <rect fill="#f0cf85" x="3" y="12" width="10" height="1" />
+        </>
+      )}
+      {name === "wind" && (
+        <>
+          <path fill={INK} d="M1 4h9v2H8v1H1V4zm2 4h11v2h-2v1H3V8zm1 4h7v2H4v-2z" />
+          <rect fill="#8ef4de" x="2" y="4" width="7" height="1" />
+          <rect fill="#e6fff9" x="8" y="3" width="2" height="2" />
+          <rect fill="#8ef4de" x="4" y="8" width="9" height="1" />
+          <rect fill="#e6fff9" x="12" y="7" width="2" height="2" />
+          <rect fill="#f0cf85" x="5" y="12" width="5" height="1" />
+        </>
+      )}
+      {name === "sun" && (
+        <>
+          <rect fill="#ffe08a" x="7" y="1" width="2" height="2" />
+          <rect fill="#ffe08a" x="7" y="13" width="2" height="2" />
+          <rect fill="#ffe08a" x="1" y="7" width="2" height="2" />
+          <rect fill="#ffe08a" x="13" y="7" width="2" height="2" />
+          <rect fill={INK} x="4" y="4" width="8" height="8" />
+          <rect fill="#ffcf5c" x="5" y="5" width="6" height="6" />
+          <rect fill="#fff6cc" x="6" y="6" width="3" height="3" />
+        </>
+      )}
+      {name === "moon" && (
+        <>
+          <path fill={INK} d="M6 2h5v2H9v2H8v4h1v2h2v2H6v-1H4v-2H3V5h1V3h2V2z" />
+          <path fill="#cfe4ff" d="M6 3h3v1H7v2H6v4h1v2h2v1H6v-1H5v-2H4V6h1V4h1V3z" />
+          <rect fill="#fff8d6" x="11" y="3" width="2" height="2" />
+        </>
+      )}
+      {name === "maximize" && (
+        <>
+          <path fill={INK} d="M1 1h5v2H3v3H1V1zm9 0h5v5h-2V3h-3V1zM1 10h2v3h3v2H1v-5zm12 0h2v5h-5v-2h3v-3z" />
+          <path fill="#f0cf85" d="M2 2h3v1H3v2H2V2zm9 0h3v3h-1V3h-2V2zM2 11h1v2h2v1H2v-3zm11 0h1v3h-3v-1h2v-2z" />
+        </>
+      )}
+      {name === "bolt" && (
+        <>
+          <path fill={INK} d="M7 1h5l-2 5h4l-7 9 1-6H3l4-8z" />
+          <path fill="#ffe46b" d="M8 2h2L8 7h4l-4 5 1-4H5l3-6z" />
+          <rect fill="#fffbe0" x="8" y="3" width="1" height="3" />
+        </>
+      )}
+      {name === "morph" && (
+        <>
+          <path fill={INK} d="M7 1h2v2h2v2h2v6h-2v2H9v2H7v-2H5v-2H3V5h2V3h2V1z" />
+          <path fill="#8ef4de" d="M7 3h2v2h2v6H9v2H7v-2H5V5h2V3z" />
+          <rect fill="#fff8cc" x="7" y="5" width="2" height="4" />
+        </>
+      )}
+      {name === "capture" && (
+        <>
+          <rect fill={INK} x="2" y="2" width="12" height="12" />
+          <rect fill="#e85a4f" x="3" y="3" width="10" height="4" />
+          <rect fill="#fff3d6" x="3" y="9" width="10" height="4" />
+          <rect fill={INK} x="3" y="7" width="10" height="2" />
+          <rect fill="#fffbe0" x="6" y="6" width="4" height="4" />
+        </>
+      )}
+      {name === "detonate" && (
+        <>
+          <path fill={INK} d="M7 1h2v3h3V2h1v3h2v2h-3v2h3v2h-2v3h-1v-2H9v3H7v-3H4v2H3v-3H1V9h3V7H1V5h2V2h1v2h3V1z" />
+          <rect fill="#6bf5ff" x="5" y="5" width="6" height="6" />
+          <rect fill="#fff8cc" x="6" y="6" width="4" height="4" />
+        </>
+      )}
+      {name === "swap" && (
+        <>
+          <path fill={INK} d="M2 5h8V3l4 3-4 3V7H2V5zm12 6H6v2l-4-3 4-3v2h8v2z" />
+          <rect fill="#f0cf85" x="3" y="5" width="8" height="1" />
+          <rect fill="#8ef4de" x="5" y="10" width="8" height="1" />
         </>
       )}
     </svg>

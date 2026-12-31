@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { spriteForm } from "./buddyArt";
 import { PIKACHU, EEVEE, looks, abilities } from "./buddy";
 import { tr } from "./growth";
@@ -81,29 +82,70 @@ export function BuddyPanel({ h, send, id }: Props & { id: number }) {
 
 export function ShiftDock({ h, send }: Props) {
   const { form, remaining, cooldown } = h.shift;
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const unlocked = h.meta.buddies.stones
+    .map((rank, index) => (rank ? index + 1 : 0))
+    .filter(Boolean);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", onDoc);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDoc);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (unlocked.length === 0) return null;
+  const cooling = cooldown > 0;
+  const activeSpr = spriteForm(EEVEE, form);
+
   return (
-    <div className="shift-dock">
-      {cooldown > 0 ? (
-        <span>
-          {form ? looks(EEVEE)[form] : tr("进化石充能", "Recharging")} ·{" "}
-          {Math.ceil(remaining || cooldown)}s
-        </span>
-      ) : (
-        h.meta.buddies.stones
-          .map((rank, index) => (rank ? index + 1 : 0))
-          .filter(Boolean)
-          .map((i) => (
+    <div className={"shift-dock" + (open ? " expanded" : "")} ref={rootRef}>
+      {open && !cooling && (
+        <div className="shift-pop" role="menu" aria-label={tr("选择进化形态", "Choose evolution")}>
+          {unlocked.map((i) => (
             <button
               key={i}
+              type="button"
               disabled={h.status !== "Fighting"}
               title={abilities(EEVEE)[i]}
-              onClick={() => send({ Transform: i })}
+              onClick={() => {
+                send({ Transform: i });
+                setOpen(false);
+              }}
             >
-              <img src={`/sprites/s19_e${spriteForm(EEVEE, i)}.png`} alt="" />
-              {looks(EEVEE)[i]}
+              <img src={`/sprites/s19_e${spriteForm(EEVEE, i)}.png`} alt={looks(EEVEE)[i]} />
+              <span>{looks(EEVEE)[i]}</span>
             </button>
-          ))
+          ))}
+        </div>
       )}
+      <button
+        type="button"
+        className={"shift-trigger" + (cooling ? " cooling" : "") + (form ? " active" : "")}
+        disabled={cooling || h.status !== "Fighting"}
+        aria-label={tr("伊布变身", "Eevee Morph")}
+        aria-expanded={open && !cooling}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <img src={`/sprites/s19_e${activeSpr}.png`} alt="" />
+        <small>
+          {cooling
+            ? `${Math.ceil(remaining || cooldown)}s`
+            : tr("变身", "Shift")}
+        </small>
+      </button>
     </div>
   );
 }
