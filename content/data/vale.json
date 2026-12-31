@@ -587,6 +587,68 @@
       "trait_desc": "Light shots mark enemies. Switch spirits to trigger a follow-up.",
       "ult_name": "Constellation",
       "ult_desc": "Mark nearby enemies and immediately ready a switch."
+    },
+    {
+      "name": "Bagon",
+      "kind": 4,
+      "stats": [
+        34,
+        14,
+        12,
+        9,
+        9,
+        12
+      ],
+      "moves": [
+        12,
+        18,
+        13,
+        14
+      ],
+      "rate": 60,
+      "color": "#67b8f1",
+      "home": "Breeze Trail · Wave 4+",
+      "note": "It dreams of flying as it tests its hard head against the cliffs.",
+      "evolutions": [
+        "Bagon",
+        "Shelgon",
+        "Salamence"
+      ],
+      "trait": "Fault Lance",
+      "trait_desc": "Piercing shards hit more foes after evolution. Every third volley strips an extra shield point per hit.",
+      "ult_name": "Caldera Crown",
+      "ult_desc": "Fire twelve piercing shards in a ring and gain 14 shield."
+    },
+    {
+      "name": "Goomy",
+      "kind": 1,
+      "stats": [
+        35,
+        9,
+        10,
+        14,
+        13,
+        9
+      ],
+      "moves": [
+        3,
+        18,
+        4,
+        5
+      ],
+      "rate": 35,
+      "color": "#d7a4ed",
+      "home": "Breeze Trail · Wave 4+",
+      "note": "After rain, its tiny tracks glisten among the reeds.",
+      "evolutions": [
+        "Goomy",
+        "Sliggoo",
+        "Goodra"
+      ],
+      "trait": "Resin Bloom",
+      "trait_desc": "Homing drops slow foes in a splash for 1.2s. Every third volley adds two drops.",
+      "ult_name": "Lagoon Burst",
+      "ult_desc": "Launch eight large slowing splashes in a ring."
     }
   ],
   "foes": [
@@ -2286,6 +2348,38 @@
       "name": "Harmonic Relay",
       "t1_desc": "Faster switch cooldown; bench Chimlet auto-marks foes",
       "t2_desc": "Any swap triggers a starlight assist volley"
+    },
+    {
+      "id": 32,
+      "species": 16,
+      "branch": 1,
+      "name": "Obsidian Edge",
+      "t1_desc": "Basic attack damage +15%",
+      "t2_desc": "Basic attack damage +30%"
+    },
+    {
+      "id": 33,
+      "species": 16,
+      "branch": 2,
+      "name": "Quickflint",
+      "t1_desc": "Basic attack cooldown -10%",
+      "t2_desc": "Basic attack cooldown -20%"
+    },
+    {
+      "id": 34,
+      "species": 17,
+      "branch": 1,
+      "name": "Dense Resin",
+      "t1_desc": "Basic attack damage +15%",
+      "t2_desc": "Basic attack damage +30%"
+    },
+    {
+      "id": 35,
+      "species": 17,
+      "branch": 2,
+      "name": "Rain Dance",
+      "t1_desc": "Basic attack cooldown -10%",
+      "t2_desc": "Basic attack cooldown -20%"
     }
   ],
   "keystones": [

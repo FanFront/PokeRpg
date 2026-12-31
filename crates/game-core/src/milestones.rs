@@ -46,8 +46,8 @@ pub const MILESTONES: [MilestoneDef; MILESTONE_COUNT] = [
         key: "dex_16",
         category: "collection",
         title: "Complete Bestiary",
-        desc: "Unlock all 16 spirits in the Sanctuary",
-        target: 16,
+        desc: "Unlock all 18 spirits in the Sanctuary",
+        target: PARTNERS as u32,
         reward_shards: 120,
     },
     MilestoneDef {
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(g.meta.shards, before + 30);
 
         // Progress remaining collection + growth milestones
-        for sp in 0..16 {
+        for sp in 0..PARTNERS {
             g.meta.roster[sp].unlocked = true;
         }
         g.meta.roster[0].evo = 2;

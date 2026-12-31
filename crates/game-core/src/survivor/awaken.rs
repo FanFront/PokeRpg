@@ -1,4 +1,4 @@
-//! Spirit Awakenings (16 x 2 mutually exclusive branches, Tier 1 & Tier 2),
+//! Spirit Awakenings (18 x 2 mutually exclusive branches, Tier 1 & Tier 2),
 //! Build Keystones (6 rule-bending keystones + Overload), and Pact Shrine draft logic.
 use super::*;
 
@@ -74,8 +74,8 @@ impl Game {
         self.run.awakenings[sp] = branch;
         self.run.awaken_tiers[sp] = self.run.awaken_tiers[sp].max(tier).min(2);
         let bit = sp * 2 + (branch as usize - 1);
-        if bit < 32 {
-            self.meta.discovered_awakenings |= 1u32 << bit;
+        if bit < 64 {
+            self.meta.discovered_awakenings |= 1u64 << bit;
         }
     }
 

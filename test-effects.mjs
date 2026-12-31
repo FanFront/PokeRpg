@@ -106,7 +106,7 @@ try {
   ]) {
     assert.notEqual(t(text), text, `Missing Chinese translation for: ${text}`);
   }
-  assert.equal(db.species.length, 16);
+  assert.equal(db.species.length, 18);
   assert.equal(db.foes.length, 6);
   const sprites = new Set();
   for (let id = 0; id < db.species.length + db.foes.length; id++) {
@@ -118,7 +118,7 @@ try {
       sprites.add(png.toString("base64"));
     }
   }
-  assert.equal(sprites.size, 54);
+  assert.equal(sprites.size, 60);
   assert.equal(db.active_skills.length, 18);
   assert.equal(db.passive_skills.length, 12);
   assert.equal(db.meta_upgrades.length, 10);
@@ -380,7 +380,7 @@ try {
     Object.assign(vfxSettings, defaults);
   }
 
-  console.log("Chinese data coverage (18 skills, 12 passives, 10 meta, 34 relics, 6 relic sets, 6 synergies, 16 spirits, 48 forms, 6 enemy types, reactions) and effects/settings tests passed");
+  console.log("Chinese data coverage (18 skills, 12 passives, 10 meta, 34 relics, 6 relic sets, 6 synergies, 18 spirits, 54 forms, 6 enemy types, reactions) and effects/settings tests passed");
 } finally {
   await vite.close();
 }

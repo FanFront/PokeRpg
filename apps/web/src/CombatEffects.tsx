@@ -20,6 +20,7 @@ import {
 import {
   categories,
   crossfire,
+  spiritOffset,
   stressTest,
   moveName,
   movesFor,
@@ -206,7 +207,7 @@ export function MoveGuide() {
   const skill = db.active_skills[selected.id];
   const spirit =
     category === "Spirits"
-      ? db.species[Math.floor((selected.id - 18) / 3)]
+      ? db.species[Math.floor(spiritOffset(selected.id) / 3)]
       : undefined;
   const pinned = moves.slice(0, -1);
   const patch = (change: Partial<PreviewMove>) =>

@@ -4,10 +4,17 @@ import hdManifest from "../../../docs/move-vfx-hd.json";
 
 export const STRIDE = 16;
 export const atlasPath = "/moves.webp";
+// Reuse the matching stone and tide projectile sheets for both rendering paths.
+function artId(id: number) {
+  if (id >= 97 && id <= 99) return 54 + id - 97;
+  if (id >= 100 && id <= 102) return 45 + id - 100;
+  return id;
+}
+
 export function atlasRow(id: number, level: number) {
   return id < 18
     ? id * 4 + (level === 6 ? 3 : level === 5 ? 2 : level >= 3 ? 1 : 0)
-    : id + 54;
+    : artId(id) + 54;
 }
 
 export interface HdShotSpec {
@@ -87,7 +94,7 @@ for (const entry of hdManifest.entries as HdMoveEntry[]) {
 }
 
 export function hdMoveEntry(id: number, level: number): HdMoveEntry | null {
-  return hdLookup.get(`${id}:${level}`) ?? null;
+  return hdLookup.get(`${artId(id)}:${level}`) ?? null;
 }
 
 const TILT_X = -0.28;
@@ -1454,7 +1461,7 @@ export function moveRenderer(worldScene?: T.Scene) {
   }
 
   function draw(b: Float32Array, i: number) {
-    const id = b[i];
+    const id = artId(b[i]);
     const level = b[i + 1];
     const enemy = b[i + 2] > 0.5;
     const shape = b[i + 4];

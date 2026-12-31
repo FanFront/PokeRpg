@@ -5,7 +5,7 @@ impl Game {
     pub(super) fn pick_wave_species(&mut self, wave: u32) -> usize {
         let tier = self.run.threat_tier;
         if roll(&mut self.seed, 5) < 2 {
-            8 + roll(&mut self.seed, wave.clamp(1, 4) * 2) as usize
+            8 + roll(&mut self.seed, (wave.clamp(1, 4) * 2) + 2 * u32::from(wave >= 4)) as usize
         } else if tier >= 2 {
             roll(&mut self.seed, 8) as usize
         } else if wave <= 1 && tier == 0 {
@@ -285,17 +285,17 @@ pub(super) fn lineup(mut seed: u32, tier: u8, clears: u32) -> [usize; 3] {
     let pools: [&[usize]; 3] = match tier {
         0 => [
             &[2, 6, 10, 14],
-            &[0, 4, 8, 12],
-            &[1, 3, 5, 7, 9, 11, 13, 15],
+            &[0, 4, 8, 12, 16],
+            &[1, 3, 5, 7, 9, 11, 13, 15, 17],
         ],
         1 => [
-            &[1, 2, 9, 10],
+            &[1, 2, 9, 10, 17],
             &[3, 6, 11, 14],
-            &[0, 4, 5, 7, 8, 12, 13, 15],
+            &[0, 4, 5, 7, 8, 12, 13, 15, 16],
         ],
         _ => [
             &[0, 5, 8, 13],
-            &[1, 4, 9, 12],
+            &[1, 4, 9, 12, 16, 17],
             &[2, 3, 6, 7, 10, 11, 14, 15],
         ],
     };

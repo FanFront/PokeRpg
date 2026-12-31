@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-pub const PARTNERS: usize = 16;
+pub const PARTNERS: usize = 18;
 pub const CREATURES: usize = PARTNERS + 6;
 pub const META_UPGRADES: usize = 10;
 

@@ -22,7 +22,24 @@ pub struct MoveSource {
     instance: u32,
 }
 
+// IDs 66–96 are reserved for hostile moves and reactions in existing saves.
+pub(super) fn spirit_offset(id: usize) -> Option<usize> {
+    match id {
+        18..=65 => Some(id - 18),
+        97..=102 => Some(48 + id - 97),
+        _ => None,
+    }
+}
+
 impl MoveSource {
+    pub(super) fn is_fault_lance(self) -> bool {
+        self.id == 98
+    }
+
+    pub(super) fn is_resin(self) -> bool {
+        matches!(self.id, 100..=102)
+    }
+
     pub(super) fn skill(id: usize, level: u8) -> Self {
         Self {
             id: id as u8,
@@ -34,7 +51,7 @@ impl MoveSource {
     pub(super) fn spirit(species: usize, evo: u8, action: u8) -> Self {
         Self {
             owner: 1 + species as u32,
-            ..Self::skill(18 + species * 3 + action as usize, evo + 1)
+            ..Self::skill(if species < 16 { 18 + species * 3 } else { 97 + (species - 16) * 3 } + action as usize, evo + 1)
         }
     }
 
@@ -59,8 +76,8 @@ impl MoveSource {
     pub(super) fn damage_source(self, active_species: usize) -> DamageSource {
         if (self.id as usize) < ACTIVE_SKILLS && self.owner == 0 && self.level > 0 {
             DamageSource::ActiveSkill(self.id as usize)
-        } else if (18..66).contains(&self.id) {
-            DamageSource::Spirit(((self.id - 18) / 3) as usize)
+        } else if let Some(offset) = spirit_offset(self.id as usize) {
+            DamageSource::Spirit(offset / 3)
         } else if self.id == 95 {
             DamageSource::Reaction
         } else if self.id == 96 {
@@ -343,7 +360,7 @@ impl Game {
         for h in &mut self.run.hazards {
             if h.source.level == 0
                 || h.source.level > 6
-                || h.source.id > 96
+                || h.source.id > 102
                 || h.source.hostile() != matches!(h.kind, 2 | 3 | 6 | 8)
             {
                 let id = match h.kind {
@@ -370,7 +387,7 @@ impl Game {
         for b in &mut self.run.bullets {
             if b.source.level == 0
                 || b.source.level > 6
-                || b.source.id > 96
+                || b.source.id > 102
                 || b.source.hostile() != b.enemy
             {
                 b.source = MoveSource::skill(if b.enemy { 87 } else { 96 }, 1);
@@ -494,7 +511,7 @@ mod tests {
             .chunks_exact(16)
             .map(|r| {
                 assert!(r.iter().all(|x| x.is_finite()));
-                assert!((0.0..=96.0).contains(&r[0]));
+                assert!((0.0..=102.0).contains(&r[0]));
                 assert!((1.0..=6.0).contains(&r[1]));
                 assert_eq!(r[2] == 1., (66.0..=94.0).contains(&r[0]));
                 r.try_into().unwrap()
@@ -535,7 +552,7 @@ mod tests {
                     g.run.basic_count = action as u32 * 2;
                     g.tick_player_weapons(0.01, &g.stats());
                 }
-                let id = 18 + sp * 3 + action;
+                let id = if sp < 16 { 18 + sp * 3 } else { 97 + (sp - 16) * 3 } + action;
                 assert!(
                     rows(&mut g)
                         .iter()

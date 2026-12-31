@@ -1,6 +1,7 @@
 //! Isolated fixtures for the move guide. Only the selected combat systems run.
 //! No account, live Engine, spawning loop, rewards or persistent save is used.
 use super::*;
+use moves::spirit_offset;
 
 const DT: f32 = 1. / 30.;
 const TARGET: f32 = 56.;
@@ -32,9 +33,9 @@ fn opponent(id: usize, flags: u8) -> (usize, f32, u32) {
 
 fn fixture(id: usize, level: u8, flags: u8) -> Game {
     let enemy = (66..=94).contains(&id);
-    let spirit = (18..66).contains(&id);
-    let mut mon = Mon::new(if spirit { (id - 18) / 3 } else { 0 }, 1, 1, 0);
-    if spirit {
+    let spirit = spirit_offset(id);
+    let mut mon = Mon::new(spirit.unwrap_or_default() / 3, 1, 1, 0);
+    if spirit.is_some() {
         mon.evo = level.min(3) - 1;
         mon.heal();
     }
@@ -96,11 +97,11 @@ fn fixture(id: usize, level: u8, flags: u8) -> Game {
             cd: 0.,
             phase: 0.,
         });
-    } else if spirit {
-        if id % 3 == 2 {
+    } else if let Some(offset) = spirit {
+        if offset % 3 == 2 {
             g.run.resonance = 100.;
         } else {
-            g.run.basic_count = if id % 3 == 1 { 2 } else { 0 };
+            g.run.basic_count = if offset % 3 == 1 { 2 } else { 0 };
             g.run.basic_cd = 0.;
         }
     }
@@ -109,7 +110,7 @@ fn fixture(id: usize, level: u8, flags: u8) -> Game {
 
 fn trigger(g: &mut Game, id: usize) {
     match id {
-        18..=65 if id % 3 == 2 => {
+        _ if spirit_offset(id).is_some_and(|n| n % 3 == 2) => {
             g.trigger_ultimate();
         }
         82 => {
@@ -141,7 +142,7 @@ impl Game {
     /// 30 Hz snapshots. The combat clock is only translated, never time-scaled.
     /// Timed telegraphs retain their actual duration. Permanent auras are sampled.
     pub fn preview_moves(id: usize, level: u8, flags: u8) -> Vec<f32> {
-        if id > 96 {
+        if id > 102 {
             return Vec::new();
         }
         let level = level.clamp(1, 6);
@@ -185,7 +186,7 @@ impl Game {
                         active.get_or_insert(i);
                     }
                     // Every ultimate also has an immediate 5.8 unit bullet purge.
-                    let purge = (18..66).contains(&id) && id % 3 == 2 && row[10] == 5.8;
+                    let purge = spirit_offset(id).is_some_and(|n| n % 3 == 2) && row[10] == 5.8;
                     if row[5] == 2. && !purge {
                         hit.get_or_insert(i);
                     }
@@ -252,10 +253,10 @@ mod tests {
         game.act(Command::Choose(0));
         game.enter_wild();
         let save = game.save();
-        for id in 0..=96 {
+        for id in 0..=102 {
             let levels = if id < 18 {
                 6
-            } else if id < 66 {
+            } else if spirit_offset(id).is_some() {
                 3
             } else {
                 1
