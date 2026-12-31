@@ -589,7 +589,7 @@
       "ult_desc": "Mark nearby enemies and immediately ready a switch."
     },
     {
-      "name": "Flintip",
+      "name": "Bagon",
       "kind": 4,
       "stats": [
         34,
@@ -606,13 +606,13 @@
         14
       ],
       "rate": 60,
-      "color": "#f69742",
+      "color": "#67b8f1",
       "home": "Breeze Trail · Wave 4+",
-      "note": "Its copper horns hum before a landslide.",
+      "note": "It dreams of flying as it tests its hard head against the cliffs.",
       "evolutions": [
-        "Flintip",
-        "Cragcrest",
-        "Calderake"
+        "Bagon",
+        "Shelgon",
+        "Salamence"
       ],
       "trait": "Fault Lance",
       "trait_desc": "Piercing shards hit more foes after evolution. Every third volley strips an extra shield point per hit.",
@@ -620,7 +620,7 @@
       "ult_desc": "Fire twelve piercing shards in a ring and gain 14 shield."
     },
     {
-      "name": "Dewpip",
+      "name": "Goomy",
       "kind": 1,
       "stats": [
         35,
@@ -637,13 +637,13 @@
         5
       ],
       "rate": 35,
-      "color": "#56e6cb",
+      "color": "#d7a4ed",
       "home": "Breeze Trail · Wave 4+",
-      "note": "It catches moonlight in beads of sticky sap.",
+      "note": "After rain, its tiny tracks glisten among the reeds.",
       "evolutions": [
-        "Dewpip",
-        "Pondfrill",
-        "Lagoonwyrm"
+        "Goomy",
+        "Sliggoo",
+        "Goodra"
       ],
       "trait": "Resin Bloom",
       "trait_desc": "Homing drops slow foes in a splash for 1.2s. Every third volley adds two drops.",
