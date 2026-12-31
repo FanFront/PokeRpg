@@ -1,32 +1,64 @@
 # Lumen Vale · First Light
 
-An original single-player, HD-2D monster RPG demo. Explore Firstlight Village and Breeze Trail, bind spirits and bring the Wind Crest back to Professor Aster.
+[English](https://www.google.com/search?q=.%2FREADME.md) | [简体中文](https://www.google.com/search?q=.%2FREADME-zh.md)
 
-## 微光谷 · 初遇
+An original single-player **HD-2D roguelike survivor RPG** built with a deterministic **Rust/WASM** simulation core, **Three.js** pixel-art rendering, **React 19**, and **Tauri v2** (Web, Desktop, and ARM64 Android).
 
-默认使用简体中文，可在设置中切换语言或重新开启教学。向北进入红顶研究所，靠近博士互动并选择伙伴。选好险度后进入野外，伙伴会自动攻击。移动避开怪潮，适时闪避，升级时选择本局强化。前 12 波每完成 40 秒，出战伙伴各获 1 修习点。
+Explore Firstlight Village and Breeze Trail, bond with 16 elemental spirits, bend run rules with Spirit Awakenings and Build Keystones, break regional bosses with elemental weaknesses, and push into Endless Mode with risk-reward Extraction Beacons.
 
-战败也保留收益。回村到微光工坊孵蛋，重复伙伴可转为灵核和晶尘。在编队页消耗修习点和晶尘研习专精，已学专精可免费切换。8 分钟时区域首领出现，用弱点属性破盾。首次胜利可继续无尽，也可回村找博士交付风之徽章，领取一次性 60 晶尘。
+---
 
-本次更新兼容旧存档。若安卓测试版签名不同，请先在旧版的「存档与读档」中导出存档，确认文件已保存后再卸载旧版。
+## Highlights & Current Content
 
-## Play
+- **16 Playable Spirits (48 Evolution Forms) & 6 Hostile Species** across **8 Elemental Types** (`Flame`, `Tide`, `Leaf`, `Volt`, `Stone`, `Wind`, `Frost`, `Light`).
+- **Dual-Layer Roguelike Build Transformation**:
+  - **32 Spirit Awakenings**: Every spirit has 2 mutually exclusive Awakening branches (Tier 1 & Tier 2) that reshape its combat loop.
+  - **6 Build Keystones**: Rule-bending pacts (`Lone Mastery`, `Reaction Overload`, `Gale Relay`, `Aegis Pact`, `Domain Swarm`, `Shatter Execution`) with high-impact bonuses, explicit trade-offs, and unlockable Overload effects.
+- **Deep Combat & Buildcraft**:
+  - **18 Active Skills** and **12 Passive Skills** (with Super Evolutions), **34 Relics** (Common, Rare, Legendary, and Cursed) across **6 Relic Sets** (2-piece & 4-piece bonuses), and **6 Team Synergies**.
+  - **Tactical Terrain & Dynamic POIs**: Terrain synergies on Breeze Trail plus `ShardCluster`, `CursedObelisk`, `BountyTarget`, and `PactShrine` encounters.
+  - **In-Run Banish & Post-Run Damage Recap**: Prune unwanted upgrades mid-run and inspect per-source damage attribution afterward.
+- **3 Threat Tiers & Endless Extraction**:
+  - Progress through **Breeze Meadow**, **Twilight Rift**, and **Starfall Abyss** with escalating affixes, surges, phenomena, and rewards.
+  - After defeating the 08:00 regional boss, continue into **Endless Mode** and hold **Extraction Beacons** for escalating Lumen Shard multipliers—or cash out safely before the swarm overwhelms you.
+- **Town Meta-Progression**:
+  - Hatch collected eggs in the **Sanctuary**; duplicates convert into spirit cores and Lumen Shards.
+  - Evolve spirits across 3 stages, raise star ranks, and train across **3 Mastery Paths** (`Echo`, `Guard`, `Relay`) with free switching once learned.
+  - **10 Permanent Meta Upgrades**, **9 Guided Quests**, and **16 Long-Term Milestones**.
+- **HD-2D Visuals, Audio & Offline Support**:
+  - Three.js 0.180 renderer with custom shaders, 29 pre-rendered HD-2D tiles, 54 pixel-art creature sprites, packed HD combat VFX sprite sheets, day/night lighting, bloom, and tilt-shift.
+  - Built-in **Combat Effects** preview studio for inspecting and benchmarking skill VFX.
+  - Procedural Web Audio SFX, original instrumental soundtrack, and PWA Service Worker offline caching.
 
-The default language is Simplified Chinese. Open the top-right menu, choose 设置 (Settings), then select English. Your preference persists locally.
+---
 
-Use a WebGL 2 browser. Enter the red lab to the north, press **E** near Aster and choose a spirit. Select a threat tier and enter the wild. Attacks are automatic. Dodge the horde with **Space**, swap with **Q** and fire full resonance with **E**. Each of the first twelve 40-second waves grants deployed spirits one practice point.
+## Gameplay & Controls
 
-Defeat keeps your rewards. Hatch eggs in the Sanctuary. Duplicates give cores and Shards. Spend practice points and Shards on mastery in town. Switching learned paths is free. Break the regional boss’s shield at 08:00 using its weakness. After victory, continue Endless or return to Aster with the Wind Crest for a one-time 60 Shards.
+The game defaults to **Simplified Chinese**. To switch languages, open the top-right menu, choose **设置 (Settings)**, and select **English**. Language and visual preferences persist locally.
 
-- **Keyboard** — WASD or arrows, E / Enter to interact, Escape to open or close a menu.
-- **Touch** — directional pad and A, tap menus and battle commands.
-- **Gamepad** — left stick to move, D-pad to navigate dialogs, A to confirm or dash, B to go back. In town use X to depart, Y for Sanctuary and LB/RB to cycle tiers. In combat LB/RB swaps spirits and Y fires resonance.
-- **Progress** — auto-resume, three manual slots and portable .sav files under Save & load. Manual saves and imports replace their destination. A checksum detects accidental damage. Export before clearing site data.
-- **Settings** — select quality, toggle audio, enter fullscreen or change time to find night spirits. The first gesture starts the original instrumental loop.
+1. **Start in Town**: Enter **Ember Lab** to the north, talk to **Professor Aster**, and choose your starter spirit.
+2. **Enter the Wild**: Pick a threat tier and head into **Breeze Trail**. Spirits attack automatically while you weave through hordes, trigger terrain/POI events, and draft skills, relics, Awakenings, and Keystones.
+3. **Break & Extract**: Each of the first twelve 40-second waves awards deployed spirits 1 practice point. At **08:00**, break the regional boss's shield using its elemental weakness. Defeat still keeps your earned rewards; victory unlocks **Endless Mode** (with **Extraction Beacons**) or lets you return to Professor Aster with the Wind Crest for a one-time **60 Shards** reward.
 
-## Build from source
+| Input | Controls |
+| --- | --- |
+| **Keyboard** | `WASD` / Arrow keys to move · `Space` to dash · `Q` to swap spirit · `E` / `Enter` to interact or fire full Resonance · `Esc` for menu |
+| **Touch** | On-screen directional pad and action buttons; tap menus and draft cards directly |
+| **Gamepad** | Left stick to move · D-pad for menus · `A` confirm / dash · `B` back · Town: `X` depart, `Y` Sanctuary, `LB`/`RB` threat tier · Combat: `LB`/`RB` swap spirit, `Y` fire Resonance |
 
-Install Node 24, pnpm 10.28, stable Rust and the matching wasm-bindgen CLI.
+- **Saves (Schema v9)**: Auto-resume, 3 manual slots, and portable `.sav` import/export under **Save & load**, backed by IndexedDB on web and native filesystem on Tauri. Automatic schema migration (v1–v9) and checksum verification protect against corruption. Export your `.sav` file before clearing browser data or uninstalling a differently signed Android build.
+- **Settings**: Configure render quality, VFX presets, audio levels, fullscreen, language, tutorials, or time of day.
+
+---
+
+## Build from Source
+
+### Prerequisites
+
+- **Node.js 24** & **pnpm 10.28**
+- **Rust (stable)** with `wasm32-unknown-unknown` target
+- **wasm-bindgen-cli 0.2.105**
+- Optional (for VFX atlas packing / CI scripts): `python3-pil` and `webp`
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -35,53 +67,89 @@ pnpm install --frozen-lockfile
 pnpm dev:web
 ```
 
-Run `node test-progression.mjs` after WASM generation for four full expeditions. With the web server running on port 3000, run `node smoke-expedition.mjs` for Chromium screenshots in `/tmp/vale-expedition/`. Set `CHROME` to the browser executable and `VALE_URL` to the local root URL with a trailing slash if needed. The smoke test uses isolated browser contexts and staged saves for result screens.
+Open `http://localhost:3000` in a WebGL 2 browser. Run `pnpm wasm` whenever you want to rebuild the Rust/WASM bindings standalone.
 
-Open http://localhost:3000. The development server rebuilds bindings after Rust and content edits. For a standalone refresh, run `pnpm wasm`. Generated bindings are ignored. To test the installable offline build, run `pnpm build` and `pnpm exec vite preview apps/web --port 3000`. Serve apps/web/dist at the origin root over HTTPS or localhost. The service worker caches the current build after the first successful load.
+### Production & Offline Preview
 
 ```sh
-pnpm test
-cargo run -p game-tools -- validate
-cargo run --release -p game-tools -- simulate 10000
-# With the production preview running on port 3000
-CHROME=/usr/bin/chromium node smoke.mjs
+pnpm build
+pnpm exec vite preview apps/web --port 3000
 ```
 
-## Android and desktop
+Serve `apps/web/dist` at the origin root over HTTPS or `localhost`. `offline.mjs` generates the Service Worker manifest so the build caches for offline play after the first load.
 
-Follow the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your host. Android needs the SDK, NDK, Java 17 and Android Rust targets. Set ANDROID_HOME and NDK_HOME. Run these commands from the repository root.
+---
+
+## Testing & Verification
 
 ```sh
+# Full unit, simulation, WASM, audio, VFX, move, expedition & journey test suite
+pnpm test
+
+# Standalone data validation & balance / horde simulations
+cargo run -p game-tools -- validate
+cargo run --release -p game-tools -- simulate 10000
+cargo run --release -p game-tools -- hordes
+
+# Multi-run progression verification (after pnpm wasm)
+node test-progression.mjs
+
+# Headless Chromium smoke tests (with dev/preview server running on port 3000)
+CHROME=/usr/bin/chromium node smoke.mjs
+CHROME=/usr/bin/chromium node smoke-expedition.mjs
+CHROME=/usr/bin/chromium node smoke-vfx.mjs
+```
+
+Set `VALE_URL` to override the target local URL (with a trailing slash) when running smoke scripts.
+
+---
+
+## Desktop & Android (Tauri v2)
+
+Follow the [Tauri v2 prerequisites](https://www.google.com/search?q=https%3A%2F%2Fv2.tauri.app%2Fstart%2Fprerequisites%2F) for your platform. Android builds require the Android SDK, NDK, Java 17, and `aarch64-linux-android` Rust target (`ANDROID_HOME` and `NDK_HOME` set). Run all commands from the repository root:
+
+```sh
+# Android
 pnpm android:init
 pnpm tauri android dev
 pnpm tauri android build --ci --apk --debug --target aarch64
+
 # Desktop
 pnpm tauri build
 ```
 
-The Android initializer patches the generated project for immersive landscape. Branch builds upload web assets and an ARM64 debug APK to GitHub Actions. Store publication is separate.
+`pnpm android:init` patches the generated Android project (`apps/tauri/android.mjs`) for immersive landscape mode.
 
-## Architecture and status
+---
 
-- **crates/game-core** owns seeded real-time combat, movement, encounters, progression and save migration through schema 7. **game-wasm** exports commands via tsify-next and exposes the frame buffer. **game-tools** validates data and runs simulations.
-- **content/data/vale.json** holds maps, dialogue, six spirits, eight types, twenty moves and six items. Species and move indexes are save IDs. Append entries or migrate saves when changing IDs. Map symbols include T trees, ~ water, = paths, s steps, g grass, i lamps, W visible encounter, P professor and R trainer.
-- **apps/web** uses React 19 for menus and an independent Three.js loop with instanced scenery, pixel art, day/night lighting, bloom, tilt-shift and camera transitions. IndexedDB backs browser saves. **apps/tauri** uses the same web build with native file storage and haptics.
+## Architecture
 
-This is the scoped v0.1 slice. It includes early resonance, status effects, field guide and storage. It uses custom tile grids and procedural art. It does not yet include editor import, full asset packing, depth-based bokeh, the expanded evolution and ability systems, later regions, additional languages beyond Simplified Chinese and English, multiplayer or store releases. Physical Android performance, lifecycle and signing still require device validation.
+| Path | Responsibility |
+| --- | --- |
+| `crates/game-core` | Deterministic, seeded Rust simulation: movement, hordes (`horde.rs`), encounter director (`director.rs`), terrain/POIs & Extraction Beacons (`poi.rs`), 32 Awakenings & 6 Keystones (`awaken.rs`, `keystone.rs`), Banish & damage recap (`recap.rs`), combat move projections (`moves.rs`), meta progression (`meta.rs`), 16 milestones (`milestones.rs`), and save schema v1–v9 migrations (`save.rs`). |
+| `crates/game-wasm` | WebAssembly bridge exporting typed commands and HUD/frame snapshots to the web client. |
+| `crates/game-tools` | CLI validator for `vale.json` integrity, 10,000-run Monte Carlo combat simulator, and horde density profiler. |
+| `content/data/vale.json` | Canonical data for maps, dialogue, 16 spirits, 6 foes, 8 types, 20 moves, 18 active skills, 12 passive skills, 34 relics, 6 relic sets, 6 synergies, 32 awakenings, 6 keystones, 10 meta upgrades, 3 threat tiers, and 9 quests. **Array indexes serve as save IDs—append new entries or add a save migration rather than reordering.** |
+| `apps/web` | React 19 UI (`Expedition.tsx`, `Training.tsx`, `Journey.tsx`, `CombatEffects.tsx`), Three.js 0.180 HD-2D renderer (`world.ts`, `sceneShaders.ts`, `moveRenderer.ts`, `art.ts`), Web Audio (`sfx.ts`, `music.ts`), i18n (`i18n.ts`), and IndexedDB save persistence. |
+| `apps/tauri` | Tauri v2 wrapper (`io.fanfront.lumenvale`, v0.1.1) bundling the web build with native filesystem saves and haptics for Desktop and Android. |
 
-## Publish an Android APK
+---
 
-Pushes to `main` automatically publish a prerelease signed ARM64 APK (`v<version>-main.<run>-<sha>`) to [GitHub Releases](https://github.com/FanFront/PokeRpg/releases). You can also push a version tag (for example, `git tag v0.1.0-beta.2 && git push origin v0.1.0-beta.2`) or run Actions manually on an existing version tag to publish a tagged release. Other branch pushes only produce CI artifacts.
+## CI/CD & Android APK Releases
 
-The workflow runs the tests and builds an ARM64 release APK. A separate job aligns, signs and verifies the APK, then attaches it and its SHA-256 checksum to [GitHub Releases](https://github.com/FanFront/PokeRpg/releases). Download the signed APK from the release page. The intermediate Actions artifact is for the signing job. Use a new tag for each release. Bump the Android app version before shipping updates.
+GitHub Actions (`.github/workflows/build.yml`) runs `pnpm test`, `pnpm build`, and builds an ARM64 Android APK on every branch push and tag:
 
-For a consistent signing identity across updates, configure all four repository Actions secrets before tagging.
+- **Push to `main`**: Automatically signs and publishes a prerelease ARM64 APK (`v<version>-main.<run>-<sha>`) with a `.sha256` checksum to [GitHub Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FFanFront%2FPokeRpg%2Freleases).
+- **Push a `v*` tag** (e.g., `git tag v0.1.1 && git push origin v0.1.1`): Publishes a tagged release (tags containing `-` are marked as prereleases; existing tags are never overwritten).
+- **Other branches**: Uploads web assets (`lumen-vale-web`) and a debug ARM64 APK as workflow artifacts.
 
-| Secret | Value |
+To keep a consistent signing key across updates, configure all four repository Actions secrets:
+
+| Secret | Description |
 | --- | --- |
 | `ANDROID_KEYSTORE_BASE64` | Base64-encoded Android signing keystore |
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `ANDROID_KEY_ALIAS` | Signing key alias |
 | `ANDROID_KEY_PASSWORD` | Signing key password |
 
-Keep the keystore backed up outside the repository. If all four secrets are absent, CI creates a temporary key and marks the release as a **prerelease**. Such builds may require uninstalling a previous build. Export saves first. Incomplete signing configuration fails the job. Tags with a hyphen also publish as prereleases. Existing releases are never overwritten.
+If all four secrets are omitted, CI generates a temporary signing key and marks the release as a **prerelease** (updating from a differently signed APK requires exporting your save and uninstalling the old build first).
