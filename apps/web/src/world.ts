@@ -10,6 +10,7 @@ import { effects, createCameraFeel, type DamagePopup } from "./effects";
 import { actor, texture, tileImage, spirit, egg, pickup, noise } from "./art";
 import {
   buildMapDataTexture,
+  createCombatSpriteMaterial,
   createContactShadowTexture,
   createFoliageMaterial,
   createGlowTexture,
@@ -88,6 +89,9 @@ void main(){
 
 const ENEMY_POOL = 144;
 const DROP_POOL = 180;
+const PADDED_SCALE = 50 / 48;
+const WINDUP_COL_A = new T.Color(0xff5226);
+const WINDUP_COL_B = new T.Color(0xffb838);
 
 export interface OverlayEnemy {
   uid: number;
@@ -152,7 +156,7 @@ export function world(
   scene.background = fog.color;
 
   const comp = new EffectComposer(renderer);
-  const bloom = new UnrealBloomPass(new T.Vector2(512, 256), 0.32, 0.3, 1);
+  const bloom = new UnrealBloomPass(new T.Vector2(512, 256), 0.25, 0.22, 1.08);
   comp.addPass(new RenderPass(scene, cam));
   comp.addPass(bloom);
   comp.addPass(tilt);
@@ -228,15 +232,9 @@ export function world(
   companionShadow.visible = false;
   scene.add(companionShadow);
 
-  const activeSprite = new T.Mesh(
-    plane,
-    new T.MeshLambertMaterial({
-      side: T.FrontSide,
-      alphaTest: 0.45,
-      transparent: true,
-    }),
-  );
-  activeSprite.renderOrder = 6;
+  const activeMatRes = createCombatSpriteMaterial({ alphaTest: 0.45 });
+  const activeSprite = new T.Mesh(plane, activeMatRes.material);
+  activeSprite.renderOrder = 11;
   activeSprite.castShadow = true;
   activeSprite.rotation.x = -0.28;
   activeSprite.scale.setScalar(1.3);
@@ -246,14 +244,14 @@ export function world(
   const activeRingMat = new T.MeshBasicMaterial({
     color: 0xffda86,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.88,
     side: T.DoubleSide,
     depthWrite: false,
     toneMapped: false,
   });
-  const activeRing = new T.Mesh(new T.RingGeometry(0.34, 0.44, 24), activeRingMat);
+  const activeRing = new T.Mesh(new T.RingGeometry(0.34, 0.47, 24), activeRingMat);
   activeRing.rotation.x = -Math.PI / 2;
-  activeRing.renderOrder = 3;
+  activeRing.renderOrder = 8;
   activeRing.visible = false;
   scene.add(activeRing);
 
@@ -268,7 +266,7 @@ export function world(
       toneMapped: false,
     });
     const mesh = new T.Mesh(plane, m);
-    mesh.renderOrder = 4;
+    mesh.renderOrder = 10;
     mesh.rotation.x = -0.28;
     mesh.visible = false;
     scene.add(mesh);
@@ -287,7 +285,7 @@ export function world(
     }),
   );
   shieldRing.rotation.x = -Math.PI / 2;
-  shieldRing.renderOrder = 4;
+  shieldRing.renderOrder = 8;
   shieldRing.visible = false;
   scene.add(shieldRing);
 
@@ -316,12 +314,10 @@ export function world(
     depthTest: false,
   });
   const enemyPool = Array.from({ length: ENEMY_POOL }, () => {
-    const spriteMat = new T.MeshLambertMaterial({
-      side: T.FrontSide,
-      alphaTest: 0.5,
-    });
+    const spriteMatRes = createCombatSpriteMaterial({ alphaTest: 0.45 });
+    const spriteMat = spriteMatRes.material;
     const sprite = new T.Mesh(plane, spriteMat);
-    sprite.renderOrder = 5;
+    sprite.renderOrder = 9;
     sprite.castShadow = true;
     sprite.rotation.x = -0.28;
     sprite.visible = false;
@@ -340,11 +336,11 @@ export function world(
     });
     const ring = new T.Mesh(new T.RingGeometry(0.36, 0.45, 20), ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.renderOrder = 2;
+    ring.renderOrder = 8;
     ring.visible = false;
 
     const hpBg = new T.Mesh(hpBgGeo, hpBgMat);
-    hpBg.renderOrder = 13;
+    hpBg.renderOrder = 14;
     hpBg.visible = false;
     const hpFillMat = new T.MeshBasicMaterial({
       color: 0xff6266,
@@ -352,11 +348,11 @@ export function world(
       toneMapped: false,
     });
     const hpFill = new T.Mesh(hpFillGeo, hpFillMat);
-    hpFill.renderOrder = 14;
+    hpFill.renderOrder = 15;
     hpFill.visible = false;
 
     scene.add(sprite, shadow, ring, hpBg, hpFill);
-    return { sprite, spriteMat, shadow, ring, ringMat, hpBg, hpFill, hpFillMat };
+    return { sprite, spriteMat, uniforms: spriteMatRes.uniforms, shadow, ring, ringMat, hpBg, hpFill, hpFillMat };
   });
 
   // Non-interactive silhouettes use a separate pool, without target rings or HP bars.
@@ -365,6 +361,7 @@ export function world(
       transparent: true, depthWrite: false, opacity: 0.58, color: 0xb98aff,
       map: spiritMat(20, false).map,
     }));
+    mesh.renderOrder = 8;
     mesh.rotation.x = -0.28;
     mesh.visible = false;
     scene.add(mesh);
@@ -463,6 +460,7 @@ export function world(
   const shrineHalo = new T.Sprite(shrineHaloMat);
   shrineHalo.position.set(0, 1.28, 0.14);
   shrineHalo.scale.set(2.2, 2.2, 1);
+  shrineHalo.renderOrder = 6;
   shrineGroup.add(shrineShadow, shrineSprite, shrineHalo);
   shrineGroup.visible = false;
   scene.add(shrineGroup);
@@ -491,6 +489,7 @@ export function world(
   const shardClusterHalo = new T.Sprite(shardClusterHaloMat);
   shardClusterHalo.position.set(0, 1.15, 0.14);
   shardClusterHalo.scale.set(2.4, 2.4, 1);
+  shardClusterHalo.renderOrder = 6;
   const shardClusterRingMat = new T.MeshBasicMaterial({
     color: 0x5cf2ff,
     transparent: true,
@@ -507,7 +506,7 @@ export function world(
     new T.MeshBasicMaterial({ color: 0x101828, transparent: true, opacity: 0.85, depthTest: false }),
   );
   shardHpBg.position.set(0, 2.25, 0.05);
-  shardHpBg.renderOrder = 12;
+  shardHpBg.renderOrder = 14;
   const shardHpFill = new T.Mesh(
     new T.PlaneGeometry(1.42, 0.1),
     new T.MeshBasicMaterial({
@@ -519,7 +518,7 @@ export function world(
     }),
   );
   shardHpFill.position.set(0, 2.25, 0.06);
-  shardHpFill.renderOrder = 13;
+  shardHpFill.renderOrder = 15;
   shardClusterGroup.add(
     shardClusterShadow,
     shardClusterRing,
@@ -555,6 +554,7 @@ export function world(
   const obeliskHalo = new T.Sprite(obeliskHaloMat);
   obeliskHalo.position.set(0, 1.4, 0.14);
   obeliskHalo.scale.set(2.5, 2.5, 1);
+  obeliskHalo.renderOrder = 6;
   const obeliskRingMat = new T.MeshBasicMaterial({
     color: 0xe05cff,
     transparent: true,
@@ -593,7 +593,7 @@ export function world(
   bountyCrest.scale.set(0.95, 0.95, 1);
   bountyCrest.position.set(0, 2.65, 0.1);
   bountyCrest.rotation.x = -0.28;
-  bountyCrest.renderOrder = 11;
+  bountyCrest.renderOrder = 12;
   const bountyRingMat = new T.MeshBasicMaterial({
     color: 0xff6b4a,
     transparent: true,
@@ -603,8 +603,8 @@ export function world(
   });
   const bountyRing = new T.Mesh(new T.RingGeometry(0.95, 1.28, 32), bountyRingMat);
   bountyRing.rotation.x = -Math.PI / 2;
-  bountyRing.position.set(0, 0.044, 0);
-  bountyRing.renderOrder = 2;
+  bountyRing.position.set(0, 0.058, 0);
+  bountyRing.renderOrder = 8;
   bountyMarkerGroup.add(bountyRing, bountyCrest);
   bountyMarkerGroup.visible = false;
   scene.add(bountyMarkerGroup);
@@ -690,6 +690,7 @@ export function world(
   const extractHalo = new T.Sprite(extractHaloMat);
   extractHalo.position.set(0, 1.35, 0.12);
   extractHalo.scale.set(2.9, 2.9, 1);
+  extractHalo.renderOrder = 6;
   extractionGroup.add(
     extractShadow,
     extractFill,
@@ -746,7 +747,7 @@ export function world(
     ray.position.set(rx, ry, rz);
     ray.scale.set(rw, rh, 1);
     ray.rotation.set(-0.18, 0.16, rotZ);
-    ray.renderOrder = 10;
+    ray.renderOrder = 7;
     godRayRig.add(ray);
   }
   scene.add(godRayRig);
@@ -824,6 +825,7 @@ export function world(
       );
       glow.position.set(x, y, z + 0.14);
       glow.scale.set(scale, scale, 1);
+      glow.renderOrder = 6;
       scene.add(glow);
       lampGlowSprites.push(glow);
       if (addLight && lamp < lamps.length) {
@@ -1444,6 +1446,7 @@ export function world(
     }
 
     foliageShared.uPlayerPos.value.set(px, 0, pz);
+    moves.setPlayerPos(px, pz, wild && activeSpecies >= 0);
 
     if (face === 1) lastFlip = true;
     else if (face === 2) lastFlip = false;
@@ -1475,26 +1478,36 @@ export function world(
       const sx = baseSc * (1 + walkSquash + dashStretch + castPop * 0.7);
       const sy = baseSc * (1 - walkSquash - dashStretch * 0.55 + castPop);
       activeSprite.visible = true;
-      activeSprite.scale.set(sx, sy, 1);
+      activeSprite.scale.set(sx * PADDED_SCALE, sy * PADDED_SCALE, 1);
       activeSprite.rotation.z =
         dashT > 0.01 ? -dashDx * 0.26 : moving ? (lastFlip ? 0.07 : -0.07) * Math.abs(Math.sin(vt * 0.013)) : 0;
       sMat.opacity = blinking ? 0.55 : 1.0;
       const shinyGlow = activeShiny ? 0.2 + 0.15 * Math.sin(vt * 0.008) : 0;
       sMat.color.set(0xffffff);
+      activeMatRes.uniforms.uLift.value = 0.14;
+      activeMatRes.uniforms.uFlashAmount.value = hitFlash > 0.05 ? Math.min(1.0, hitFlash) : 0;
+      if (dashT > 0.01) {
+        activeMatRes.uniforms.uOutlineColor.value.setHex(0xc4f8ff);
+        activeMatRes.uniforms.uOutlineAlpha.value = 0.95;
+      } else if (resonance >= 1.0) {
+        activeMatRes.uniforms.uOutlineColor.value.setHex(0xfff394);
+        activeMatRes.uniforms.uOutlineAlpha.value = 0.92 + 0.08 * Math.sin(vt * 0.012);
+      } else {
+        activeMatRes.uniforms.uOutlineColor.value.setHex(0xfff3cc);
+        activeMatRes.uniforms.uOutlineAlpha.value = 0.90;
+      }
       sMat.emissive
         .set(
-          hitFlash > 0.1
-            ? 0xffffff
-            : dashT > 0.01
-              ? 0xffe896
-              : blinking
-                ? 0xffd578
-                : activeShiny
-                  ? 0xfff3a8
-                  : 0x000000,
+          dashT > 0.01
+            ? 0xffe896
+            : blinking
+              ? 0xffd578
+              : activeShiny
+                ? 0xfff3a8
+                : 0x000000,
         )
         .multiplyScalar(
-          hitFlash > 0.1 ? hitFlash * 2.5 : dashT > 0.01 ? 0.7 : blinking ? 0.55 : shinyGlow,
+          dashT > 0.01 ? 0.35 : blinking ? 0.28 : activeShiny ? shinyGlow : 0,
         );
       activeSprite.position.set(px, 0.68 + activeEvo * 0.06 + bob + dashT * 0.15, pz);
       heroShadow.position.set(px, 0.03, pz + 0.08);
@@ -1524,7 +1537,7 @@ export function world(
         fxDirector.emitAmbient(px, pz + 0.12, 0);
       }
 
-      activeRing.position.set(px, 0.035, pz);
+      activeRing.position.set(px, 0.055, pz);
       if (resonance >= 1.0) {
         activeRingMat.color.set(0xfff07a).multiplyScalar(1.4);
         activeRing.scale.setScalar(1.25 + Math.sin(vt * 0.012) * 0.16);
@@ -1533,7 +1546,7 @@ export function world(
         activeRing.scale.setScalar(1.0 + activeEvo * 0.1);
       }
       if (shieldRing.visible) {
-        shieldRing.position.set(px, 0.045, pz);
+        shieldRing.position.set(px, 0.062, pz);
         shieldRing.scale.setScalar(1.05 + Math.sin(vt * 0.009) * 0.06);
       }
       pickupRing.position.set(px, 0.025, pz);
@@ -1739,7 +1752,7 @@ export function world(
         }
       }
       slot.sprite.visible = !buried;
-      slot.sprite.scale.set(sc * squashX, sc * squashY, 1);
+      slot.sprite.scale.set(sc * squashX * PADDED_SCALE, sc * squashY * PADDED_SCALE, 1);
       slot.sprite.rotation.z = broken
         ? Math.sin(vt * 0.02 + i) * 0.14
         : charging
@@ -1752,20 +1765,45 @@ export function world(
         sc * 0.52 * squashY + hop * (treasure ? 0.14 : 0.07),
         ez,
       );
-      if (eFlash > 0.05) {
-        slot.spriteMat.emissive.set(0xffffff).multiplyScalar(eFlash * 2.2);
-      } else if (broken) {
-        slot.spriteMat.emissive.set(0xffdf6b).multiplyScalar(0.65 + Math.sin(vt * 0.02) * 0.25);
-      } else if (treasure) {
-        slot.spriteMat.emissive.set(0xffe066).multiplyScalar(0.8 + Math.sin(vt * 0.016) * 0.35);
-      } else if (frozen) {
-        slot.spriteMat.emissive.set(0x52dcff).multiplyScalar(0.95);
-      } else if (enraged) {
-        slot.spriteMat.emissive.set(0xff2e63).multiplyScalar(0.55 + Math.sin(vt * 0.015) * 0.25);
-      } else if (windup) {
-        slot.spriteMat.emissive.set(0xff6b35).multiplyScalar(0.85);
+      slot.uniforms.uLift.value = boss || elite || treasure ? 0.12 : 0.08;
+      slot.uniforms.uFlashAmount.value = eFlash > 0.05 ? Math.min(1.0, eFlash) : 0;
+      if (windup) {
+        slot.uniforms.uOutlineColor.value
+          .copy(WINDUP_COL_A)
+          .lerp(WINDUP_COL_B, 0.5 + 0.5 * Math.sin(vt * 0.028));
+        slot.uniforms.uOutlineAlpha.value = 0.95;
       } else if (boss) {
-        slot.spriteMat.emissive.set(0x7a2b8f).multiplyScalar(0.35);
+        slot.uniforms.uOutlineColor.value.setHex(enraged ? 0xff3878 : 0xe85cff);
+        slot.uniforms.uOutlineAlpha.value = enraged
+          ? 0.88 + 0.12 * Math.sin(vt * 0.022)
+          : 0.92;
+      } else if (bounty) {
+        slot.uniforms.uOutlineColor.value.setHex(0xff6b4a);
+        slot.uniforms.uOutlineAlpha.value = 0.92;
+      } else if (elite) {
+        slot.uniforms.uOutlineColor.value.setHex(0xffbe4d);
+        slot.uniforms.uOutlineAlpha.value = 0.88;
+      } else if (treasure) {
+        slot.uniforms.uOutlineColor.value.setHex(0xffe26a);
+        slot.uniforms.uOutlineAlpha.value = 0.88;
+      } else if (broken) {
+        slot.uniforms.uOutlineColor.value.setHex(0xffd966);
+        slot.uniforms.uOutlineAlpha.value = 0.75;
+      } else {
+        slot.uniforms.uOutlineAlpha.value = 0;
+      }
+      if (broken) {
+        slot.spriteMat.emissive.set(0xffdf6b).multiplyScalar(0.38 + Math.sin(vt * 0.02) * 0.14);
+      } else if (treasure) {
+        slot.spriteMat.emissive.set(0xffe066).multiplyScalar(0.42 + Math.sin(vt * 0.016) * 0.16);
+      } else if (frozen) {
+        slot.spriteMat.emissive.set(0x52dcff).multiplyScalar(0.52);
+      } else if (enraged) {
+        slot.spriteMat.emissive.set(0xff2e63).multiplyScalar(0.35 + Math.sin(vt * 0.015) * 0.14);
+      } else if (windup) {
+        slot.spriteMat.emissive.set(0xff6b35).multiplyScalar(0.36);
+      } else if (boss) {
+        slot.spriteMat.emissive.set(0x7a2b8f).multiplyScalar(0.20);
       } else {
         slot.spriteMat.emissive.set(0x000000);
       }
@@ -1785,7 +1823,7 @@ export function world(
       slot.shadow.scale.setScalar(sc * 0.9);
 
       slot.ring.visible = !swarm;
-      slot.ring.position.set(ex, 0.032, ez);
+      slot.ring.position.set(ex, 0.05, ez);
       slot.ring.scale.setScalar(
         treasure
           ? sc * (1.05 + Math.sin(vt * 0.012) * 0.14)
@@ -1793,7 +1831,7 @@ export function world(
             ? sc * 0.95
             : sc * 0.72,
       );
-      slot.ringMat.opacity = treasure || boss || elite || windup || frozen || broken ? 0.72 : 0.36;
+      slot.ringMat.opacity = treasure || boss || elite || windup || frozen || broken ? 0.84 : 0.42;
       slot.ringMat.color.set(
         treasure
           ? 0xffe46b
@@ -2001,7 +2039,7 @@ export function world(
     // Update bullets, hazards, particles & emit damage popups
     const power = moves.update(bufs.moves, bufs.paused ? 0 : vdt);
     bloom.enabled = prefs.bloom > 0.005;
-    bloom.strength = prefs.bloom * 0.46;
+    bloom.strength = prefs.bloom * 0.38;
     fxDirector.sync(
       bufs.bullets,
       bufs.hazards,

@@ -187,6 +187,7 @@ interface FlashLight {
 
 const TAU = Math.PI * 2;
 const PARTICLE_CAP = 2600;
+const TOP_PARTICLE_CAP = 192;
 const BULLET_CAP = 512;
 const HAZARD_CAP = 72;
 const BEAM_CAP = 24;
@@ -445,7 +446,7 @@ export function effects(scene: T.Scene) {
       }
     `,
     transparent: true,
-    depthTest: false,
+    depthTest: true,
     depthWrite: false,
     side: T.DoubleSide,
     toneMapped: false,
@@ -454,9 +455,31 @@ export function effects(scene: T.Scene) {
   const particleMesh = new T.InstancedMesh(quadGeo, particleMat, PARTICLE_CAP);
   particleMesh.name = "combat-particles";
   particleMesh.frustumCulled = false;
-  particleMesh.renderOrder = 9;
+  particleMesh.renderOrder = 7;
   particleMesh.count = 0;
   scene.add(particleMesh);
+
+  // Lightweight top-layer pool strictly for crit crosshairs and guard-break crystal shards.
+  const topQuadGeo = new T.PlaneGeometry(1, 1);
+  const topTileArr = new Float32Array(TOP_PARTICLE_CAP);
+  const topTintArr = new Float32Array(TOP_PARTICLE_CAP * 3);
+  const topAlphaArr = new Float32Array(TOP_PARTICLE_CAP);
+  topQuadGeo.setAttribute("aTile", new T.InstancedBufferAttribute(topTileArr, 1));
+  topQuadGeo.setAttribute("aTint", new T.InstancedBufferAttribute(topTintArr, 3));
+  topQuadGeo.setAttribute("aAlpha", new T.InstancedBufferAttribute(topAlphaArr, 1));
+  const topParticleMat = particleMat.clone();
+  topParticleMat.depthTest = false;
+  topParticleMat.depthWrite = false;
+  topParticleMat.uniforms = {
+    uAtlas: { value: atlasTex },
+    uHasAtlas: { value: atlasTex ? 1.0 : 0.0 },
+  };
+  const topParticleMesh = new T.InstancedMesh(topQuadGeo, topParticleMat, TOP_PARTICLE_CAP);
+  topParticleMesh.name = "combat-particles-top";
+  topParticleMesh.frustumCulled = false;
+  topParticleMesh.renderOrder = 13;
+  topParticleMesh.count = 0;
+  scene.add(topParticleMesh);
 
   // Dark-outlined HD-2D pixel projectile sprites
   const orbMap = makePixelTexture((ctx) => {
@@ -553,8 +576,8 @@ export function effects(scene: T.Scene) {
   const bulletLanceMesh = makeBulletLayer(lanceMap, 11);
   const bulletStarMesh = makeBulletLayer(starMap, 12);
   const bulletShieldMesh = makeBulletLayer(shieldMap, 12);
-  // Enemy danmaku sits strictly above player particles and skill VFX for mobile readability
-  const bulletEnemyMesh = makeBulletLayer(enemyOrbMap, 14, false);
+  // Enemy danmaku sits strictly above player spirit, particles, and top crit/break layer for readability
+  const bulletEnemyMesh = makeBulletLayer(enemyOrbMap, 15, false);
 
   const bulletShadowMesh = new T.InstancedMesh(
     new T.CircleGeometry(0.18, 10),
@@ -713,7 +736,7 @@ export function effects(scene: T.Scene) {
     line.rotation.x = -Math.PI / 2;
     disc.renderOrder = 3;
     line.renderOrder = 4;
-    beam.renderOrder = 10;
+    beam.renderOrder = 5;
     disc.visible = line.visible = beam.visible = false;
     hazardGroup.add(disc, line, beam);
     return { disc, line, beam, discMat, lineMat, beamMat };
@@ -747,7 +770,7 @@ export function effects(scene: T.Scene) {
           float halo = (1.0 - smoothstep(0.4, 1.0, d)) * flow;
           float endCap = smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.94, vUv.x);
           float a = clamp((core * 1.15 + halo * 0.85) * endCap * uFade, 0.0, 1.0);
-          vec3 col = mix(uColor * 1.45, vec3(1.0, 0.99, 0.9), core);
+          vec3 col = mix(uColor * 1.18, vec3(1.0, 0.99, 0.9), core);
           gl_FragColor = vec4(col, a);
         }
       `,
@@ -798,7 +821,7 @@ export function effects(scene: T.Scene) {
           float fade = 1.0 - uProgress * 0.85;
           float a = clamp(sweep * edge * 1.15 * fade * uOpacity, 0.0, 1.0);
           if (a < 0.05) discard;
-          gl_FragColor = vec4(mix(uColor * 1.4, vec3(1.0, 0.99, 0.92), clamp(lead * 1.3, 0.0, 1.0)), a);
+          gl_FragColor = vec4(mix(uColor * 1.15, vec3(1.0, 0.99, 0.92), clamp(lead * 1.3, 0.0, 1.0)), a);
         }
       `,
       transparent: true,
@@ -854,7 +877,7 @@ export function effects(scene: T.Scene) {
           float core = 1.0 - smoothstep(0.15, 0.42, d);
           float halo = 1.0 - smoothstep(0.35, 1.0, d);
           float a = clamp((core + halo * 0.72) * uFade, 0.0, 1.0);
-          gl_FragColor = vec4(mix(uColor * 1.5, vec3(1.0, 1.0, 0.94), core), a);
+          gl_FragColor = vec4(mix(uColor * 1.22, vec3(1.0, 1.0, 0.94), core), a);
         }
       `,
       transparent: true,
@@ -970,6 +993,7 @@ export function effects(scene: T.Scene) {
   }
 
   const particles: Particle[] = [];
+  const topParticles: Particle[] = [];
   const activeBeams: ActiveBeam[] = [];
   const activeSlashes: ActiveSlash[] = [];
   const activeBolts: ActiveBolt[] = [];
@@ -1021,9 +1045,16 @@ export function effects(scene: T.Scene) {
     particles.push(p);
   }
 
-  function cross(x: number, z: number, tint: string, size: number, delay = 0) {
+  function addTopParticle(p: Particle) {
+    if (topParticles.length >= TOP_PARTICLE_CAP || prefs.particles <= 0) return;
+    if (prefs.particles < 1 && Math.random() >= prefs.particles) return;
+    topParticles.push(p);
+  }
+
+  function cross(x: number, z: number, tint: string, size: number, delay = 0, top = false) {
+    const emit = top ? addTopParticle : addParticle;
     for (let i = 0; i < 4; i++) {
-      addParticle({
+      emit({
         x,
         y: 0.76,
         z,
@@ -1050,7 +1081,7 @@ export function effects(scene: T.Scene) {
     const crit = (flags & 1) !== 0;
     const heading = Math.atan2(dz, dx);
     if (crit) {
-      cross(x, z, "#ffab38", 0.42);
+      cross(x, z, "#ffab38", 0.34, 0, true);
       burst(x, z, "#ffda69", 10, 6.8, 0.18, 0.2, 2, 1, 0, 8);
     }
     if (flags & 2) ringBurst(x, z, 0.92, tint, 12);
@@ -1158,7 +1189,7 @@ export function effects(scene: T.Scene) {
     }
     if (boss) {
       ringBurst(x, z, 3.4, "#ffdc72", 42);
-      cross(x, z, tint, 0.72, 0.12);
+      cross(x, z, tint, 0.56, 0.12, true);
       burst(x, z, "#ffdd89", 30, 7, 0.22, 0.45, 4, 1, 0.13, 9);
     }
   }
@@ -1722,6 +1753,30 @@ export function effects(scene: T.Scene) {
           burst(x, z, "#ffb636", 20, 5.5, 0.26, 0.42, 4.5, 0, 0.05, 9);
           ringBurst(x, z, 4.2, "#ffe575", 42, 2);
           burst(x, z, "#fff6c4", 28, 5.2, 0.24, 0.5, 3.4, 1, 0, 9);
+          // Lightweight top-layer framing shards + cross so break reads unmistakably over entities.
+          cross(x, z, "#ffe26b", 0.42, 0, true);
+          for (let j = 0; j < 10; j++) {
+            const ang = (TAU * j) / 10 + 0.15;
+            const spd = 2.8 + (j % 2) * 1.1;
+            addTopParticle({
+              x: x + Math.cos(ang) * 0.28,
+              y: 0.68,
+              z: z + Math.sin(ang) * 0.28,
+              vx: Math.cos(ang) * spd,
+              vy: 2.2 + (j % 3) * 0.5,
+              vz: Math.sin(ang) * spd,
+              size: 0.16,
+              color: j % 2 === 0 ? "#ffe575" : "#fff9d6",
+              age: 0,
+              life: 0.28 + (j % 2) * 0.06,
+              angle: ang,
+              spin: (j % 2 === 0 ? 1 : -1) * 5,
+              gravity: 5.5,
+              drag: 2.0,
+              shape: 0,
+              tile: 9,
+            });
+          }
           flashLight(x, z, "#ffe275", 7.2, 0.4);
           onShake?.(0.62);
           priority = false;
@@ -1780,6 +1835,7 @@ export function effects(scene: T.Scene) {
       const len = Math.max(0.5, Math.hypot(dx, dz));
       const ang = Math.atan2(dz, dx);
       slot.mesh.visible = true;
+      slot.mesh.renderOrder = bm.enemy ? 10 : 5;
       slot.mesh.position.set(bm.x1 + dx * 0.5, 0.54, bm.z1 + dz * 0.5);
       slot.mesh.rotation.set(-Math.PI / 2, 0, -ang);
       slot.mesh.scale.set(len, bm.width * (0.7 + 0.55 * t), 1);
@@ -1806,6 +1862,7 @@ export function effects(scene: T.Scene) {
         if (sSlotIdx >= SLASH_CAP) break;
         const slot = slashSlots[sSlotIdx++];
         slot.mesh.visible = true;
+        slot.mesh.renderOrder = sl.enemy ? 10 : 5;
         slot.mesh.position.set(sl.x, 0.62, sl.z);
         slot.mesh.rotation.set(-Math.PI / 2, 0, -(sl.angle + off));
         slot.mesh.scale.setScalar(sl.radius * (0.85 + p * 0.25));
@@ -1850,6 +1907,7 @@ export function effects(scene: T.Scene) {
       (slot.geo.attributes.position as T.BufferAttribute).needsUpdate = true;
       slot.mat.uniforms.uColor.value.set(bl.color);
       slot.mat.uniforms.uFade.value = fade * opacity;
+      slot.mesh.renderOrder = bl.enemy ? 10 : 5;
       slot.mesh.visible = true;
     }
     activeBolts.length = lActive;
@@ -1898,53 +1956,61 @@ export function effects(scene: T.Scene) {
       lastHold = requestedHold;
       cooldown = 0.28;
     }
-    let visible = 0;
-    let write = 0;
-    const tileAttr = quadGeo.attributes.aTile as T.InstancedBufferAttribute;
-    const tintAttr = quadGeo.attributes.aTint as T.InstancedBufferAttribute;
-    const alphaAttr = quadGeo.attributes.aAlpha as T.InstancedBufferAttribute;
-
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      p.age += motion;
-      if (p.age < 0) {
-        particles[write++] = p;
-        continue;
+    const stepParticlePool = (
+      list: Particle[],
+      mesh: T.InstancedMesh,
+      geo: T.PlaneGeometry,
+      tileOut: Float32Array,
+      tintOut: Float32Array,
+      alphaOut: Float32Array,
+    ) => {
+      let visible = 0;
+      let write = 0;
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        p.age += motion;
+        if (p.age < 0) {
+          list[write++] = p;
+          continue;
+        }
+        const delta = Math.min(motion, p.age);
+        if (p.age >= p.life) continue;
+        const damp = p.drag > 0 ? Math.exp(-p.drag * delta) : 1;
+        p.vx *= damp;
+        p.vz *= damp;
+        p.vy -= p.gravity * delta;
+        p.x += p.vx * delta;
+        p.y = Math.max(0.08, p.y + p.vy * delta);
+        p.z += p.vz * delta;
+        p.angle += p.spin * delta;
+        const t = 1 - p.age / p.life;
+        const s = p.size * (p.shape === 2 ? 0.65 + (1 - t) * 0.75 : 0.14 + 0.86 * t);
+        const sx = p.shape === 3 ? s * 6 : p.shape === 1 ? s * 2.4 : p.shape === 4 ? s * 1.6 : s;
+        const sy = p.shape === 3 ? s * 0.34 : p.shape === 1 ? s * 0.62 : s;
+        euler.set(-0.28, 0, p.angle);
+        quat.setFromEuler(euler);
+        mat4.compose(pos.set(p.x, p.y, p.z), quat, scale.set(sx, sy, 1));
+        mesh.setMatrixAt(visible, mat4);
+        col.set(p.color).multiplyScalar((p.brightness ?? 1) * (1.05 * t + 0.30));
+        tintOut[visible * 3] = col.r;
+        tintOut[visible * 3 + 1] = col.g;
+        tintOut[visible * 3 + 2] = col.b;
+        tileOut[visible] = p.tile;
+        alphaOut[visible] = Math.min(1, t * 1.45);
+        visible++;
+        list[write++] = p;
       }
-      const delta = Math.min(motion, p.age);
-      if (p.age >= p.life) continue;
-      const damp = p.drag > 0 ? Math.exp(-p.drag * delta) : 1;
-      p.vx *= damp;
-      p.vz *= damp;
-      p.vy -= p.gravity * delta;
-      p.x += p.vx * delta;
-      p.y = Math.max(0.08, p.y + p.vy * delta);
-      p.z += p.vz * delta;
-      p.angle += p.spin * delta;
-      const t = 1 - p.age / p.life;
-      const s = p.size * (p.shape === 2 ? 0.65 + (1 - t) * 0.75 : 0.14 + 0.86 * t);
-      const sx = p.shape === 3 ? s * 6 : p.shape === 1 ? s * 2.4 : p.shape === 4 ? s * 1.6 : s;
-      const sy = p.shape === 3 ? s * 0.34 : p.shape === 1 ? s * 0.62 : s;
-      euler.set(-0.28, 0, p.angle);
-      quat.setFromEuler(euler);
-      mat4.compose(pos.set(p.x, p.y, p.z), quat, scale.set(sx, sy, 1));
-      particleMesh.setMatrixAt(visible, mat4);
-      col.set(p.color).multiplyScalar((p.brightness ?? 1) * (1.35 * t + 0.35));
-      tintArr[visible * 3] = col.r;
-      tintArr[visible * 3 + 1] = col.g;
-      tintArr[visible * 3 + 2] = col.b;
-      tileArr[visible] = p.tile;
-      alphaArr[visible] = Math.min(1, t * 1.45);
-      visible++;
-      particles[write++] = p;
-    }
-    particles.length = write;
-    particleMesh.count = visible;
-    particleMesh.visible = visible > 0 && prefs.particles > 0;
-    particleMesh.instanceMatrix.needsUpdate = true;
-    tileAttr.needsUpdate = true;
-    tintAttr.needsUpdate = true;
-    alphaAttr.needsUpdate = true;
+      list.length = write;
+      mesh.count = visible;
+      mesh.visible = visible > 0 && prefs.particles > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      (geo.attributes.aTile as T.InstancedBufferAttribute).needsUpdate = true;
+      (geo.attributes.aTint as T.InstancedBufferAttribute).needsUpdate = true;
+      (geo.attributes.aAlpha as T.InstancedBufferAttribute).needsUpdate = true;
+    };
+
+    stepParticlePool(particles, particleMesh, quadGeo, tileArr, tintArr, alphaArr);
+    stepParticlePool(topParticles, topParticleMesh, topQuadGeo, topTileArr, topTintArr, topAlphaArr);
 
     // 6. Decay pooled lights
     for (const fl of lights) {

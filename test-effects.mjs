@@ -209,67 +209,76 @@ try {
     }
   }
   // Render independently of popup callbacks and keep hostile projectiles above sparks.
-  const arena = new T.Scene();
-  const vfx = effects(arena);
-  vfx.setQuality(0);
-  const sparks = arena.getObjectByName("combat-particles");
-  const normal = [0, 0, 1, 1, 1, 0, 0.45, 0];
-  const crit = [...normal.slice(0, 7), 1];
-  const breakFx = [10, 7, 1, 1, 0, 0, 0, 9];
-  const render = (events = [], dt = 1 / 60) => vfx.sync([], [], events, dt);
-  const drain = () => {
-    for (let i = 0; i < 75; i++) render();
-    assert.equal(sparks.count, 0);
-  };
-  for (let elem = 0; elem < 8; elem++) {
-    render([0, elem, ...normal.slice(2)]);
-    assert.equal(sparks.count, 6);
-    drain();
-  }
-  render(crit);
-  assert(sparks.count > 6);
-  const initial = sparks.instanceMatrix.array.slice(0, 16);
-  vfx.sync(bullets.slice(-9), [], [], 1 / 60);
-  assert.deepEqual(sparks.instanceMatrix.array.slice(0, 16), initial);
-  assert(
-    arena.children.some(
-      (m) => m.isInstancedMesh && m.count === 2 && m.renderOrder > sparks.renderOrder,
-    ),
-  );
-  for (let i = 0; i < 6; i++) render(crit);
-  assert.notDeepEqual(sparks.instanceMatrix.array.slice(0, 16), initial);
-  drain();
-  // A break wins over simultaneous crits, regardless of event order.
-  for (const events of [[...crit, ...crit, ...breakFx], [...breakFx, ...crit, ...crit]]) {
-    render(events);
-    const first = sparks.instanceMatrix.array.slice(0, 16);
-    render([], 0.05);
-    assert.deepEqual(sparks.instanceMatrix.array.slice(0, 16), first);
-    render([], 0.015);
-    assert.notDeepEqual(sparks.instanceMatrix.array.slice(0, 16), first);
-    drain();
-  }
-  render(Array(250).fill(normal).flat());
-  const busy = sparks.count;
-  render(breakFx);
-  assert(sparks.count > busy && sparks.count <= 780);
-  drain();
-  render([10, 1, 1, 1, 0, 0, 0, 8]);
-  assert.equal(sparks.count, 28);
-  for (let i = 0; i < 15; i++) render();
-  assert(sparks.count > 28);
-  drain();
-  render([14, 5, 1, 1, 0, 0, 2.2, 1]);
-  assert(sparks.count > 40);
-  drain();
-
-  assert.equal(damagePopups, 1);
-  assert.equal(reactionPopups, 10);
-  assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
-
-  // Verify settings genuinely drive effects.ts behavior.
   const defaults = { ...vfxSettings };
   try {
+    vfxSettings.particles = 1;
+    vfxSettings.adaptive = false;
+    const arena = new T.Scene();
+    const vfx = effects(arena);
+    vfx.setQuality(0);
+    const sparks = arena.getObjectByName("combat-particles");
+    const topSparks = arena.getObjectByName("combat-particles-top");
+    assert(sparks && sparks.material.depthTest === true && sparks.renderOrder < 9, "combat-particles must use depthTest and sit below entities");
+    assert(topSparks && topSparks.material.depthTest === false && topSparks.renderOrder > 11, "combat-particles-top must sit cleanly above entities");
+    const normal = [0, 0, 1, 1, 1, 0, 0.45, 0];
+    const crit = [...normal.slice(0, 7), 1];
+    const breakFx = [10, 7, 1, 1, 0, 0, 0, 9];
+    const render = (events = [], dt = 1 / 60) => vfx.sync([], [], events, dt);
+    const drain = () => {
+      for (let i = 0; i < 75; i++) render();
+      assert.equal(sparks.count, 0);
+      assert.equal(topSparks.count, 0);
+    };
+    for (let elem = 0; elem < 8; elem++) {
+      render([0, elem, ...normal.slice(2)]);
+      assert.equal(sparks.count, 6);
+      assert.equal(topSparks.count, 0);
+      drain();
+    }
+    render(crit);
+    assert(sparks.count > 6);
+    assert(topSparks.count > 0, "crit cross must emit into combat-particles-top");
+    const initial = sparks.instanceMatrix.array.slice(0, 16);
+    vfx.sync(bullets.slice(-9), [], [], 1 / 60);
+    assert.deepEqual(sparks.instanceMatrix.array.slice(0, 16), initial);
+    assert(
+      arena.children.some(
+        (m) => m.isInstancedMesh && m.count === 2 && m.renderOrder > sparks.renderOrder,
+      ),
+    );
+    for (let i = 0; i < 6; i++) render(crit);
+    assert.notDeepEqual(sparks.instanceMatrix.array.slice(0, 16), initial);
+    drain();
+    // A break wins over simultaneous crits, regardless of event order.
+    for (const events of [[...crit, ...crit, ...breakFx], [...breakFx, ...crit, ...crit]]) {
+      render(events);
+      const first = sparks.instanceMatrix.array.slice(0, 16);
+      render([], 0.05);
+      assert.deepEqual(sparks.instanceMatrix.array.slice(0, 16), first);
+      render([], 0.015);
+      assert.notDeepEqual(sparks.instanceMatrix.array.slice(0, 16), first);
+      drain();
+    }
+    render(Array(250).fill(normal).flat());
+    const busy = sparks.count;
+    render(breakFx);
+    assert(sparks.count > busy && sparks.count <= 780);
+    assert(topSparks.count > 0, "guard break shards and cross must emit into combat-particles-top");
+    drain();
+    render([10, 1, 1, 1, 0, 0, 0, 8]);
+    assert.equal(sparks.count, 28);
+    for (let i = 0; i < 15; i++) render();
+    assert(sparks.count > 28);
+    drain();
+    render([14, 5, 1, 1, 0, 0, 2.2, 1]);
+    assert(sparks.count > 40);
+    drain();
+
+    assert.equal(damagePopups, 1);
+    assert.equal(reactionPopups, 10);
+    assert(shakeCount >= 3, `Expected shake callbacks from beam/burst/shockwave, got ${shakeCount}`);
+
+    // Verify settings genuinely drive effects.ts behavior.
     // 1. adaptive = false MUST NOT throttle particle budget under slow frames (dt = 0.08).
     vfxSettings.adaptive = false;
     vfxSettings.particles = 1;
@@ -293,17 +302,50 @@ try {
     assert.equal(vfxSettings.particles, 1, "adaptive throttling must never mutate saved preferences");
     assert.equal(vfxSettings.adaptive, true);
 
-    // 3. particles = 0 hides both combat-particles and env-residuals.
+    // 3. particles = 0 hides combat-particles, combat-particles-top, and env-residuals.
     vfxSettings.adaptive = false;
     vfxSettings.particles = 0;
     const zeroScene = new T.Scene();
     const zeroVfx = effects(zeroScene);
-    zeroVfx.sync([], [], [2, 0, 5, 5, 0, 0, 2, 0, 3, 1, 6, 6, 0, 0, 2, 0], 1 / 60);
+    zeroVfx.sync([], [], [...crit, ...breakFx, 2, 0, 5, 5, 0, 0, 2, 0, 3, 1, 6, 6, 0, 0, 2, 0], 1 / 60);
     assert.equal(zeroScene.getObjectByName("combat-particles").visible, false);
+    assert.equal(zeroScene.getObjectByName("combat-particles-top").visible, false);
     assert.equal(zeroScene.getObjectByName("env-residuals").visible, false);
 
-    // 4. ally = 0 hides ally beams, slashes, and lightning bolts while keeping enemy slashes visible.
+    // 4. Dynamic beam/slash/bolt renderOrder splits ally (<9) and enemy (===10).
     vfxSettings.particles = 1;
+    vfxSettings.ally = 1;
+    vfxSettings.enemy = 1;
+    const orderScene = new T.Scene();
+    const orderVfx = effects(orderScene);
+    const visibleShaderOrders = (root) => {
+      const orders = [];
+      root.traverse((o) => {
+        if (o.isMesh && !o.isInstancedMesh && o.visible && o.material?.uniforms?.uColor) orders.push(o.renderOrder);
+      });
+      return orders;
+    };
+    orderVfx.sync([], [], [
+      11, 7, 1, 1, 5, 1, 0.7, 0, // ally beam
+      12, 5, 1, 1, 1, 0, 2.0, 0, // ally slash
+      1, 3, 1, 1, 3, 3, 0, 0,    // ally bolt
+    ], 1 / 60);
+    const allyOrders = visibleShaderOrders(orderScene);
+    assert.equal(allyOrders.length, 3);
+    assert(allyOrders.every((o) => o < 9), `ally beam/slash/bolt must render below entities, got ${allyOrders}`);
+
+    const enemyOrderScene = new T.Scene();
+    const enemyOrderVfx = effects(enemyOrderScene);
+    enemyOrderVfx.sync([], [], [
+      11, 7, 1, 1, 5, 1, 0.7, 1, // enemy beam
+      12, 5, 2, 2, 1, 0, 2.0, 1, // enemy slash
+      1, 3, 1, 1, 3, 3, 0, 1,    // enemy bolt
+    ], 1 / 60);
+    const enemyOrders = visibleShaderOrders(enemyOrderScene);
+    assert.equal(enemyOrders.length, 3);
+    assert(enemyOrders.every((o) => o === 10), `enemy beam/slash/bolt must render at order 10, got ${enemyOrders}`);
+
+    // 5. ally = 0 hides ally beams, slashes, and lightning bolts while keeping enemy slashes visible.
     vfxSettings.ally = 0;
     vfxSettings.enemy = 1;
     const visScene = new T.Scene();
@@ -313,18 +355,12 @@ try {
       12, 5, 1, 1, 1, 0, 2.0, 0, // ally slash
       1, 3, 1, 1, 3, 3, 0, 0,    // ally bolt
     ], 1 / 60);
-    const countVisibleShaders = (root) => {
-      let c = 0;
-      root.traverse((o) => {
-        if (o.isMesh && !o.isInstancedMesh && o.visible && o.material?.uniforms?.uColor) c++;
-      });
-      return c;
-    };
+    const countVisibleShaders = (root) => visibleShaderOrders(root).length;
     assert.equal(countVisibleShaders(visScene), 0, "ally=0 must hide ally beam, slash, and bolt");
     visVfx.sync([], [], [12, 5, 2, 2, 1, 0, 2.0, 1], 1 / 60); // enemy slash
     assert.equal(countVisibleShaders(visScene), 1, "enemy slash must stay visible when ally=0");
 
-    // 5. ultimate = false suppresses Resonance Burst extra shake, hitstop, and converging streaks.
+    // 6. ultimate = false suppresses Resonance Burst extra shake, hitstop, and converging streaks.
     vfxSettings.ally = 1;
     vfxSettings.ultimate = false;
     const ultScene = new T.Scene();

@@ -28,11 +28,11 @@ try {
   const { currentPreset, vfxSettings, changeEffects } = await reload();
   assert.equal(currentPreset(), "Balanced");
   const defaults = {
-    ally: 0.8,
+    ally: 0.65,
     enemy: 1,
-    particles: 1,
-    bloom: 0.7,
-    trails: 1,
+    particles: 0.75,
+    bloom: 0.5,
+    trails: 0.75,
     shake: 0.5,
     ultimate: true,
     numbers: true,
@@ -56,7 +56,10 @@ try {
   assert.equal(currentPreset(), "Custom");
   assert.deepEqual((await reload()).vfxSettings, edited);
   changeEffects("Vivid");
+  assert.equal(vfxSettings.ally, 1);
+  assert.equal(vfxSettings.particles, 1);
   assert.equal(vfxSettings.bloom, 1);
+  assert.equal(vfxSettings.trails, 1);
   changeEffects("Custom");
   assert.deepEqual(vfxSettings, edited);
   changeEffects("Balanced", true);

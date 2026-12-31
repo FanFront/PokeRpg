@@ -2,11 +2,11 @@
 export const vfxStorageKey = "vale.combat-effects.v1";
 
 const balanced = {
-  ally: 0.8,
+  ally: 0.65,
   enemy: 1,
-  particles: 1,
-  bloom: 0.7,
-  trails: 1,
+  particles: 0.75,
+  bloom: 0.5,
+  trails: 0.75,
   shake: 0.5,
   ultimate: true,
   numbers: true,
@@ -24,7 +24,7 @@ const presets = {
     ultimate: false,
   },
   Balanced: balanced,
-  Vivid: { ...balanced, ally: 1, bloom: 1, shake: 0.8 },
+  Vivid: { ...balanced, ally: 1, particles: 1, bloom: 1, trails: 1, shake: 0.8 },
 };
 export type Preset = keyof typeof presets | "Custom";
 

@@ -893,3 +893,140 @@ export function createGodRayMaterial(): {
     dispose: () => material.dispose(),
   };
 }
+
+export interface CombatSpriteUniforms {
+  uOutlineColor: { value: T.Color };
+  uOutlineAlpha: { value: number };
+  uLift: { value: number };
+  uFlashAmount: { value: number };
+  uFlashColor: { value: T.Color };
+  uTexSize: { value: number };
+}
+
+/**
+ * HD-2D combat sprite material for wild battles (player active spirit & enemy pool).
+ * - Keeps alphaTest for silhouette shadow casting and depthTest:true / depthWrite:false so
+ *   opaque 3D terrain/walls/trees still occlude sprites while enemies never drown the player.
+ * - Samples with 1-texel padding so sprites touching canvas borders keep a crisp 1px outer outline.
+ * - Preserves dark #251e38 pixel ink outlines during hit-flash and caps values below Bloom threshold.
+ */
+export function createCombatSpriteMaterial(
+  opts: { alphaTest?: number; texSize?: number } = {},
+): { material: T.MeshLambertMaterial; uniforms: CombatSpriteUniforms } {
+  const uniforms: CombatSpriteUniforms = {
+    uOutlineColor: { value: new T.Color(0xfff3cc) },
+    uOutlineAlpha: { value: 0 },
+    uLift: { value: 0 },
+    uFlashAmount: { value: 0 },
+    uFlashColor: { value: new T.Color(0xfff2dc) },
+    uTexSize: { value: opts.texSize ?? 48 },
+  };
+
+  const material = new T.MeshLambertMaterial({
+    color: 0xffffff,
+    side: T.FrontSide,
+    transparent: true,
+    alphaTest: opts.alphaTest ?? 0.45,
+    depthTest: true,
+    depthWrite: false,
+  });
+
+  material.customProgramCacheKey = () => "hd2d_combat_sprite_v1";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uOutlineColor = uniforms.uOutlineColor;
+    shader.uniforms.uOutlineAlpha = uniforms.uOutlineAlpha;
+    shader.uniforms.uLift = uniforms.uLift;
+    shader.uniforms.uFlashAmount = uniforms.uFlashAmount;
+    shader.uniforms.uFlashColor = uniforms.uFlashColor;
+    shader.uniforms.uTexSize = uniforms.uTexSize;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec2 vCombatUv;`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vCombatUv = uv;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <map_pars_fragment>",
+        `#include <map_pars_fragment>
+        uniform vec3 uOutlineColor;
+        uniform float uOutlineAlpha;
+        uniform float uLift;
+        uniform float uFlashAmount;
+        uniform vec3 uFlashColor;
+        uniform float uTexSize;
+        varying vec2 vCombatUv;
+
+        vec4 sampleCombatSprite(vec2 u) {
+          #ifdef USE_MAP
+            if (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) return vec4(0.0);
+            return texture2D(map, u);
+          #else
+            return vec4(0.0);
+          #endif
+        }`,
+      )
+      .replace(
+        "#include <map_fragment>",
+        `float cIsOutline = 0.0;
+        float cIsInk = 0.0;
+        #ifdef USE_MAP
+          float cPad = (uTexSize + 2.0) / uTexSize;
+          float cOff = 1.0 / uTexSize;
+          vec2 cUv = vCombatUv * cPad - vec2(cOff);
+          vec4 cTex = sampleCombatSprite(cUv);
+          if (cTex.a >= 0.45) {
+            diffuseColor *= cTex;
+            float cLum = dot(cTex.rgb, vec3(0.299, 0.587, 0.114));
+            cIsInk = 1.0 - smoothstep(0.03, 0.085, cLum);
+          } else if (uOutlineAlpha > 0.01) {
+            float nMax = max(
+              max(sampleCombatSprite(cUv + vec2(cOff, 0.0)).a, sampleCombatSprite(cUv - vec2(cOff, 0.0)).a),
+              max(sampleCombatSprite(cUv + vec2(0.0, cOff)).a, sampleCombatSprite(cUv - vec2(0.0, cOff)).a)
+            );
+            if (nMax >= 0.45) {
+              cIsOutline = 1.0;
+              diffuseColor = vec4(1.0);
+            } else {
+              diffuseColor.a = 0.0;
+            }
+          } else {
+            diffuseColor.a = 0.0;
+          }
+        #endif`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance *= (1.0 - cIsInk);`,
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `if (cIsOutline > 0.5) {
+          outgoingLight = uOutlineColor * 0.86;
+          diffuseColor.a = uOutlineAlpha * opacity;
+        } else {
+          float bodyMask = 1.0 - cIsInk;
+          outgoingLight += diffuseColor.rgb * uLift * bodyMask;
+          if (uFlashAmount > 0.001) {
+            outgoingLight = mix(
+              outgoingLight,
+              uFlashColor * 0.88,
+              clamp(uFlashAmount * 0.56 * bodyMask, 0.0, 0.60)
+            );
+          }
+        }
+        #include <opaque_fragment>`,
+      );
+  };
+
+  return { material, uniforms };
+}
+
