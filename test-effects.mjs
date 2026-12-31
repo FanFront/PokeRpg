@@ -110,7 +110,7 @@ try {
   assert.equal(db.foes.length, 6);
   const sprites = new Set();
   for (let id = 0; id < db.species.length + db.foes.length; id++) {
-    const forms = id === 19 ? [0,5,6,8] : id >= 18 ? [0] : [0,1,2];
+    const forms = id === 19 ? [0,1,2,3,5,6,7,8] : id >= 18 ? [0] : [0,1,2];
     for (const stage of forms) {
       const png = readFileSync(`apps/web/public/sprites/s${id}_e${stage}.png`);
       assert.equal(png.readUInt32BE(16), 48);
@@ -119,7 +119,7 @@ try {
       sprites.add(png.toString("base64"));
     }
   }
-  assert.equal(sprites.size, 65);
+  assert.equal(sprites.size, 69);
   assert.equal(db.active_skills.length, 18);
   assert.equal(db.passive_skills.length, 12);
   assert.equal(db.meta_upgrades.length, 10);
@@ -381,7 +381,7 @@ try {
     Object.assign(vfxSettings, defaults);
   }
 
-  console.log("Chinese data coverage (18 skills, 12 passives, 10 meta, 34 relics, 6 relic sets, 6 synergies, 20 spirits, 54 evolution forms + 5 buddy sprites, 6 enemy types, reactions) and effects/settings tests passed");
+  console.log("Chinese data coverage (18 skills, 12 passives, 10 meta, 34 relics, 6 relic sets, 6 synergies, 20 spirits, 54 evolution forms + 9 buddy sprites, 6 enemy types, reactions) and effects/settings tests passed");
 } finally {
   await vite.close();
 }
