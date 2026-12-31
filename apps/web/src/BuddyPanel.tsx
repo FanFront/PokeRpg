@@ -49,9 +49,6 @@ export function BuddyPanel({ h, send, id }: Props & { id: number }) {
                 {name}
                 {rank === 2 && " ★"}
                 <small>{abilities(id)[form]}</small>
-                {form !== spriteForm(id, form) && (
-                  <small>{tr("暂用原形", "Base art")}</small>
-                )}
               </span>
               {pika && rank > 0 && (
                 <button

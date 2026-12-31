@@ -26,7 +26,7 @@ Explore Firstlight Village and Breeze Trail, bond with 20 elemental spirits, ben
   - Evolve spirits across 3 stages, raise star ranks, and train across **3 Mastery Paths** (`Echo`, `Guard`, `Relay`) with free switching once learned.
   - **10 Permanent Meta Upgrades**, **9 Guided Quests**, and **16 Long-Term Milestones**.
 - **HD-2D Visuals, Audio & Offline Support**:
-  - Three.js 0.180 renderer with custom shaders, 29 pre-rendered HD-2D tiles, 69 pixel-art creature sprites, packed HD combat VFX sprite sheets, day/night lighting, bloom, and tilt-shift.
+  - Three.js 0.180 renderer with custom shaders, 29 pre-rendered HD-2D tiles, 78 pixel-art creature sprites, packed HD combat VFX sprite sheets, day/night lighting, bloom, and tilt-shift.
   - Built-in **Combat Effects** preview studio for inspecting and benchmarking skill VFX.
   - Procedural Web Audio SFX, original instrumental soundtrack, and PWA Service Worker offline caching.
 
