@@ -77,6 +77,30 @@ pub struct MetaState {
     pub discovered_keystones: u8,
     #[serde(default)]
     pub shrine_pacts_completed: u32,
+    #[serde(default)]
+    pub sigils: [u32; BIOME_COUNT],
+    #[serde(default)]
+    pub facilities: [u8; FACILITY_COUNT],
+    #[serde(default)]
+    pub crest_tiers: [u8; BIOME_COUNT],
+    #[serde(default)]
+    pub equipped_crest: Option<u8>,
+    #[serde(default = "default_start_biome")]
+    pub start_biome: usize,
+    #[serde(default)]
+    pub bounties: Vec<BountyState>,
+    #[serde(default)]
+    pub bounty_rerolls_used: u8,
+    #[serde(default)]
+    pub dispatches: Vec<DispatchSlot>,
+    #[serde(default)]
+    pub last_dispatch_report: Vec<DispatchReportItem>,
+    #[serde(default)]
+    pub apex_kills: [u32; BIOME_COUNT],
+}
+
+fn default_start_biome() -> usize {
+    2
 }
 
 impl Default for MetaState {
@@ -102,6 +126,16 @@ impl Default for MetaState {
             discovered_awakenings: 0,
             discovered_keystones: 0,
             shrine_pacts_completed: 0,
+            sigils: [0; BIOME_COUNT],
+            facilities: [0; FACILITY_COUNT],
+            crest_tiers: [0; BIOME_COUNT],
+            equipped_crest: None,
+            start_biome: 2,
+            bounties: vec![],
+            bounty_rerolls_used: 0,
+            dispatches: vec![],
+            last_dispatch_report: vec![],
+            apex_kills: [0; BIOME_COUNT],
         }
     }
 }
@@ -126,6 +160,19 @@ pub struct MetaSnapshot {
     pub discovered_keystones: u8,
     pub shrine_pacts_completed: u32,
     pub milestones: Vec<MilestoneView>,
+    pub sigils: [u32; BIOME_COUNT],
+    pub facilities: [u8; FACILITY_COUNT],
+    pub crest_tiers: [u8; BIOME_COUNT],
+    pub equipped_crest: Option<u8>,
+    pub start_biome: usize,
+    pub bounties: Vec<BountyState>,
+    pub bounty_rerolls_used: u8,
+    pub bounty_reroll_cost: u32,
+    pub dispatches: Vec<DispatchSlot>,
+    pub max_dispatches: usize,
+    pub last_dispatch_report: Vec<DispatchReportItem>,
+    pub apex_kills: [u32; BIOME_COUNT],
+    pub tier_clears: u8,
 }
 
 pub fn meta_upgrade_cost(id: usize, lv: u8) -> u32 {
@@ -187,6 +234,19 @@ impl Game {
             discovered_keystones: self.meta.discovered_keystones,
             shrine_pacts_completed: self.meta.shrine_pacts_completed,
             milestones: milestone_views(&self.meta),
+            sigils: self.meta.sigils,
+            facilities: self.meta.facilities,
+            crest_tiers: self.meta.crest_tiers,
+            equipped_crest: self.meta.equipped_crest,
+            start_biome: self.meta.start_biome,
+            bounties: self.meta.bounties.clone(),
+            bounty_rerolls_used: self.meta.bounty_rerolls_used,
+            bounty_reroll_cost: self.bounty_reroll_cost(),
+            dispatches: self.meta.dispatches.clone(),
+            max_dispatches: self.max_dispatch_slots(),
+            last_dispatch_report: self.meta.last_dispatch_report.clone(),
+            apex_kills: self.meta.apex_kills,
+            tier_clears: self.meta.tier_clears,
         }
     }
 
@@ -364,6 +424,7 @@ impl Game {
         if sp >= PARTNERS || !self.meta.roster[sp].unlocked || is_wild_map(self.map) {
             return vec![];
         }
+        let mut msg = vec![];
         if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {
             if self.meta.squad.len() <= 1 {
                 return vec![];
@@ -373,26 +434,34 @@ impl Game {
             if self.meta.squad.len() >= self.max_squad_slots() {
                 return vec![];
             }
+            if self.recall_dispatched_species(sp) {
+                msg.push(format!("{} recalled from dispatch", data().species[sp].name));
+            }
             self.meta.squad.push(sp);
         }
         self.sync_team_from_squad();
-        vec![]
+        msg
     }
 
     pub fn set_lead(&mut self, sp: usize) -> Vec<String> {
         if sp >= PARTNERS || !self.meta.roster[sp].unlocked || is_wild_map(self.map) {
             return vec![];
         }
+        let mut msg = vec![];
         if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {
             self.meta.squad.remove(pos);
             self.meta.squad.insert(0, sp);
         } else {
+            if self.recall_dispatched_species(sp) {
+                msg.push(format!("{} recalled from dispatch", data().species[sp].name));
+            }
             self.meta.squad.insert(0, sp);
             self.meta.squad.truncate(self.max_squad_slots());
         }
         self.active = 0;
         self.sync_team_from_squad();
-        vec![format!("Go, {}!", self.team[0].display_name())]
+        msg.push(format!("Go, {}!", self.team[0].display_name()));
+        msg
     }
 
     pub fn set_threat(&mut self, tier: u8) -> Vec<String> {

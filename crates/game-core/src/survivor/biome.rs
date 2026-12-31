@@ -7,6 +7,7 @@ pub const BIOME_EMBER: usize = 3;
 pub const BIOME_FROST: usize = 4;
 pub const BIOME_STORM: usize = 5;
 pub const NEW_BIOMES: [usize; 3] = [BIOME_EMBER, BIOME_FROST, BIOME_STORM];
+pub const ALL_BIOMES: [usize; 4] = [BIOME_BREEZE, BIOME_EMBER, BIOME_FROST, BIOME_STORM];
 
 pub const CONTRAPTION_TRIGGER_R: f32 = 3.2;
 pub const CONTRAPTION_CD: f32 = 35.0;
@@ -20,6 +21,8 @@ pub struct RouteOffer {
     pub next_boss_weak_mask: u8,
     #[serde(default)]
     pub stay_current: bool,
+    #[serde(default)]
+    pub is_apex: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -122,43 +125,66 @@ impl Game {
 
         let mut offers = Vec::new();
         if endless_shift {
+            let cur_sp = apex::apex_lord_species(self.map);
             offers.push(RouteOffer {
                 map_id: self.map,
                 modifier_id: mod_pool[0],
-                next_boss_species,
-                next_boss_weak_mask,
+                next_boss_species: cur_sp,
+                next_boss_weak_mask: director::boss_weakness(creature_kind(cur_sp)),
                 stay_current: true,
+                is_apex: true,
             });
-            for (k, &m) in NEW_BIOMES.iter().filter(|&&b| b != self.map).take(2).enumerate() {
+            for (k, &m) in ALL_BIOMES.iter().filter(|&&b| b != self.map).take(2).enumerate() {
+                let b_sp = apex::apex_lord_species(m);
                 offers.push(RouteOffer {
                     map_id: m,
                     modifier_id: mod_pool[(k + 1) % mod_pool.len()],
-                    next_boss_species,
-                    next_boss_weak_mask,
+                    next_boss_species: b_sp,
+                    next_boss_weak_mask: director::boss_weakness(creature_kind(b_sp)),
                     stay_current: false,
+                    is_apex: true,
                 });
             }
         } else {
-            let mut candidates: Vec<usize> = NEW_BIOMES
+            let act_to_3 = self.run.act == 1;
+            let mut candidates: Vec<usize> = ALL_BIOMES
                 .iter()
                 .copied()
-                .filter(|&b| (self.run.visited_biomes & (1u8 << b)) == 0)
+                .filter(|&b| {
+                    if act_to_3 {
+                        b != self.map
+                    } else {
+                        (self.run.visited_biomes & (1u8 << b)) == 0
+                    }
+                })
                 .collect();
             if candidates.is_empty() {
-                candidates = NEW_BIOMES.to_vec();
+                candidates = ALL_BIOMES.to_vec();
+            }
+            // Prefer Breeze Gale State option in Act 2->3 so all 4 Apex Lords stay reachable
+            if act_to_3 && self.map != BIOME_BREEZE && !candidates.contains(&BIOME_BREEZE) {
+                candidates.insert(0, BIOME_BREEZE);
             }
             for (k, map_id) in candidates.into_iter().take(3).enumerate() {
+                let (b_sp, b_weak, is_apex) = if act_to_3 {
+                    let sp = apex::apex_lord_species(map_id);
+                    (sp, director::boss_weakness(creature_kind(sp)), true)
+                } else {
+                    (next_boss_species, next_boss_weak_mask, false)
+                };
                 offers.push(RouteOffer {
                     map_id,
                     modifier_id: mod_pool[k % mod_pool.len()],
-                    next_boss_species,
-                    next_boss_weak_mask,
+                    next_boss_species: b_sp,
+                    next_boss_weak_mask: b_weak,
                     stay_current: false,
+                    is_apex,
                 });
             }
         }
 
         self.run.route_choices = offers;
+        self.populate_camp_shop();
         self.run.status = RunStatus::RouteDraft;
         events.push("Camp ready · Choose next biome route".into());
     }
@@ -181,9 +207,20 @@ impl Game {
         }
         let chosen = self.run.route_choices[idx.min(self.run.route_choices.len() - 1)].clone();
         self.run.route_choices.clear();
+        self.run.camp_offers.clear();
         self.run.route_modifier = Some(chosen.modifier_id);
         if !self.run.endless {
             self.run.act = self.run.act.saturating_add(1).min(2);
+            self.record_bounty_event("biome_act_clear", 1);
+        }
+        let glacier_shield = match self.crest_tier(2) {
+            1 => 15.0,
+            2 => 28.0,
+            3 => 42.0,
+            _ => 0.0,
+        };
+        if glacier_shield > 0.0 {
+            self.add_shield(glacier_shield);
         }
 
         let mut events = Vec::new();
@@ -305,10 +342,14 @@ impl Game {
         if c.cd > 0.0 {
             return;
         }
-        let boost = if self.run.route_modifier == Some(4) { 1.35 } else { 1.0 };
-        let max_cd = contraption_cd_for_modifier(self.run.route_modifier);
+        let caldera_tier = self.crest_tier(1);
+        let caldera_boost = match caldera_tier { 1 => 1.20, 2 => 1.35, 3 => 1.50, _ => 1.0 };
+        let caldera_cd_mult = match caldera_tier { 1 => 0.90, 2 => 0.82, 3 => 0.75, _ => 1.0 };
+        let boost = (if self.run.route_modifier == Some(4) { 1.35 } else { 1.0 }) * caldera_boost;
+        let max_cd = contraption_cd_for_modifier(self.run.route_modifier) * caldera_cd_mult;
         self.run.contraptions[idx].cd = max_cd;
         self.run.contraptions[idx].max_cd = max_cd;
+        self.record_bounty_event("contraption_trigger", 1);
         let stats = self.stats();
 
         match c.kind {
@@ -383,16 +424,22 @@ impl Game {
                         e.hit_flash = 0.16;
                     }
                 }
-                // Spawn temporary protective nova/barrier visual that clears enemy shots
+                let glacier_bonus = match self.crest_tier(2) {
+                    1 => 1.0,
+                    2 => 1.8,
+                    3 => 2.6,
+                    _ => 0.0,
+                };
+                // Spawn temporary protective nova/barrier visual that clears enemy shots & shelters from Blizzard
                 self.run.hazards.push(Hazard {
                     kind: 4,
                     element: 6,
                     x: c.x,
                     y: c.y,
-                    radius: 3.6 * boost,
+                    radius: 4.0 * boost,
                     damage: 14.0 * stats.dmg_mult,
                     age: 0.0,
-                    duration: 3.5,
+                    duration: 4.5 + glacier_bonus,
                     clear_bullets: true,
                     ..Default::default()
                 });
@@ -451,6 +498,8 @@ impl Game {
                 events.push("Storm Pylon discharged!".into());
             }
         }
+        let counter_r = (if c.kind == 3 { 8.5 } else { 6.5 }) * boost;
+        self.apply_contraption_apex_counter(c.kind, c.x, c.y, counter_r, events);
     }
 
     pub(super) fn biome_hazard_impact(&mut self, kind: u8, x: f32, y: f32, radius: f32, dmg: f32) {

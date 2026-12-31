@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 12,
+            schema_version: 13,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,7 +81,7 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 => (),
+            4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 => (),
             _ => return None,
         }
         if env.schema_version < 5 {
@@ -106,7 +106,7 @@ impl Game {
                 }
             }
         }
-        if env.schema_version < 12 {
+        if env.schema_version < 13 {
             // Insert partners before the six foes, preserving their discovery and combat state.
             if let Some(seen) = v.get_mut("seen").and_then(|s| s.as_array_mut()) {
                 if matches!(seen.len(), 22 | 24) {
@@ -247,6 +247,40 @@ impl Game {
             || (PIKACHU..=EEVEE).any(|id| g.meta.roster[id].evo != 0 || g.meta.eggs[id] != 0)
             || g.team.iter().any(|m| is_buddy(m.id) && m.evo != 0) { return None; }
         if !g.team.is_empty() { g.unlock_buddies(); }
+        if g.meta.facilities.iter().any(|&lv| lv > 3)
+            || g.meta.crest_tiers.iter().any(|&t| t > 3)
+        {
+            return None;
+        }
+        if let Some(c) = g.meta.equipped_crest {
+            if c as usize >= BIOME_COUNT || g.meta.crest_tiers[c as usize] == 0 {
+                return None;
+            }
+        }
+        if g.meta.start_biome == 0 {
+            g.meta.start_biome = 2;
+        }
+        if !(2..=5).contains(&g.meta.start_biome) {
+            return None;
+        }
+        if g.meta.bounties.iter().any(|b| b.template_id >= db.bounty_templates.len()) {
+            return None;
+        }
+        let mut seen_dispatch = Vec::new();
+        for d in &g.meta.dispatches {
+            if d.species >= PARTNERS
+                || d.biome >= BIOME_COUNT
+                || !g.meta.roster[d.species].unlocked
+                || g.meta.squad.contains(&d.species)
+                || seen_dispatch.contains(&d.species)
+            {
+                return None;
+            }
+            seen_dispatch.push(d.species);
+        }
+        if g.meta.bounties.is_empty() {
+            g.ensure_bounties();
+        }
         g.restore_move_sources();
         Some(g)
     }
@@ -488,7 +522,7 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     village.meta.selected_threat = 1;
     village.meta.shards = 640;
     let mut env: Envelope = serde_json::from_str(&village.save()).unwrap();
-    assert_eq!(env.schema_version, 12);
+    assert_eq!(env.schema_version, 13);
     let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
     let meta_obj = v["meta"].as_object_mut().unwrap();
     for key in [
@@ -515,7 +549,7 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     // Re-save as v9 and round-trip cleanly
     let resaved = loaded_village.save();
     let resaved_env: Envelope = serde_json::from_str(&resaved).unwrap();
-    assert_eq!(resaved_env.schema_version, 12);
+    assert_eq!(resaved_env.schema_version, 13);
     assert_eq!(Game::load(&resaved).unwrap(), loaded_village);
 
     // 2. Active in-flight v7 endless run initializes extraction state cleanly
@@ -568,7 +602,7 @@ fn migrate_v8_to_v9_and_roundtrip_codex() {
     g.enter_wild();
     let v9 = g.save();
     let mut env: Envelope = serde_json::from_str(&v9).unwrap();
-    assert_eq!(env.schema_version, 12);
+    assert_eq!(env.schema_version, 13);
 
     // Downgrade envelope to schema 8 and strip new fields
     env.schema_version = 8;
@@ -639,7 +673,7 @@ fn migrate_v10_keeps_foes_separate_from_new_partners() {
 }
 
 #[test]
-fn migrate_v11_grants_buddies_and_moves_all_six_foes() {
+fn migrate_v12_village_grants_buddies_and_moves_all_six_foes() {
     let mut g = Game::default();
     g.act(Command::Choose(2));
     g.enter_wild();
@@ -648,6 +682,7 @@ fn migrate_v11_grants_buddies_and_moves_all_six_foes() {
         g.spawn_enemy_at(id, g.x + 3., g.y, false, false, false);
     }
     let mut old = serde_json::to_value(g).unwrap();
+    old["meta"]["facilities"] = serde_json::json!([1, 2, 3, 0]);
     old["meta"].as_object_mut().unwrap().remove("buddies");
     old["run"].as_object_mut().unwrap().remove("shift");
     old["seen"].as_array_mut().unwrap().drain(18..20);
@@ -659,9 +694,72 @@ fn migrate_v11_grants_buddies_and_moves_all_six_foes() {
         old.pointer_mut(path).unwrap().as_array_mut().unwrap().truncate(18);
     }
     let payload = old.to_string();
-    let env = Envelope { schema_version: 11, checksum: checksum(&payload), payload };
+    let env = Envelope { schema_version: 12, checksum: checksum(&payload), payload };
     let loaded = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert_eq!(loaded.meta.facilities, [1, 2, 3, 0]);
     assert!(loaded.meta.roster[18..].iter().all(|r| r.unlocked));
     assert_eq!(loaded.meta.squad, vec![2]);
     assert_eq!(loaded.run.enemies.iter().map(|e| e.species).collect::<Vec<_>>(), (20..26).collect::<Vec<_>>());
+}
+
+#[test]
+fn migrate_v12_buddies_keeps_outfit_and_foe_ids() {
+    let mut g = Game::default();
+    g.act(Command::Choose(0));
+    g.meta.buddies.costumes[7] = 2;
+    g.meta.buddies.outfit = 8;
+    g.enter_wild();
+    g.run.enemies.clear();
+    g.spawn_enemy_at(PARTNERS, g.x + 3., g.y, false, false, false);
+    let mut old = serde_json::to_value(&g).unwrap();
+    let meta = old["meta"].as_object_mut().unwrap();
+    for key in ["sigils", "facilities", "crest_tiers", "equipped_crest", "start_biome", "bounties", "dispatches", "apex_kills"] {
+        meta.remove(key);
+    }
+    let payload = old.to_string();
+    let env = Envelope { schema_version: 12, checksum: checksum(&payload), payload };
+    let loaded = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert_eq!(loaded.meta.buddies, g.meta.buddies);
+    assert_eq!(loaded.run.enemies[0].species, PARTNERS);
+    assert_eq!(loaded.meta.bounties.len(), BOUNTY_SLOTS);
+    assert!(Game::load(&loaded.save()).is_some());
+}
+
+#[test]
+fn migrate_v11_to_v13_and_reject_invalid_village_fields() {
+    let mut g = Game::default();
+    g.act(Command::Choose(0));
+    let mut env: Envelope = serde_json::from_str(&g.save()).unwrap();
+    assert_eq!(env.schema_version, 13);
+
+    // Simulate v11 save missing new village fields
+    env.schema_version = 11;
+    let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
+    if let Some(m) = v.get_mut("meta").and_then(|x| x.as_object_mut()) {
+        for key in ["sigils", "facilities", "crest_tiers", "equipped_crest", "start_biome", "bounties", "dispatches", "apex_kills"] {
+            m.remove(key);
+        }
+    }
+    env.payload = v.to_string();
+    env.checksum = checksum(&env.payload);
+    let loaded = Game::load(&serde_json::to_string(&env).unwrap()).expect("v11 load failed");
+    assert_eq!(loaded.meta.start_biome, 2);
+    assert_eq!(loaded.meta.bounties.len(), BOUNTY_SLOTS);
+    assert_eq!(loaded.meta.facilities, [0; FACILITY_COUNT]);
+
+    // Reject forged unowned crest
+    let mut bad_env: Envelope = serde_json::from_str(&loaded.save()).unwrap();
+    let mut bad_v: serde_json::Value = serde_json::from_str(&bad_env.payload).unwrap();
+    bad_v["meta"]["equipped_crest"] = serde_json::json!(2);
+    bad_env.payload = bad_v.to_string();
+    bad_env.checksum = checksum(&bad_env.payload);
+    assert!(Game::load(&serde_json::to_string(&bad_env).unwrap()).is_none());
+
+    // Reject conflicting dispatch (spirit already in active squad)
+    let mut bad2_env: Envelope = serde_json::from_str(&loaded.save()).unwrap();
+    let mut bad2_v: serde_json::Value = serde_json::from_str(&bad2_env.payload).unwrap();
+    bad2_v["meta"]["dispatches"] = serde_json::json!([{ "species": 0, "biome": 0 }]);
+    bad2_env.payload = bad2_v.to_string();
+    bad2_env.checksum = checksum(&bad2_env.payload);
+    assert!(Game::load(&serde_json::to_string(&bad2_env).unwrap()).is_none());
 }

@@ -1845,7 +1845,7 @@
         "T..###..#L#...###...T",
         "T..#H#...=....#H#..TT",
         "T...=..i.=.i...=....T",
-        "TT..==...=..M.==..TTT",
+        "TT..==.R.=..M.==..TTT",
         "T....==========...i.T",
         "T.~~..i.===..========",
         "T~~~~..=====..i....TT",
@@ -2714,6 +2714,200 @@
       "name": "Bounty Surge",
       "risk": "Extra bounty elite encounter",
       "reward": "Bonus XP, resonance & egg progress from elites"
+    }
+  ],
+  "apex_lords": [
+    {
+      "id": 0,
+      "biome_map": 2,
+      "species": 5,
+      "name": "Sky Sovereign",
+      "title": "Tempest Monarch of Breeze Trail",
+      "sigil_name": "Breeze Sigil",
+      "crest_name": "Gale Crest",
+      "crest_tiers": [
+        "Counter wave 5.5r, +30% dmg, -8% dash CD",
+        "Counter wave 6.2r, +55% dmg, -14% dash CD",
+        "Counter wave 7.0r, +85% dmg, 2 shield shred, -20% dash CD"
+      ],
+      "p2_hint": "Pulling Wind-Eyes & Charged Gale Slash",
+      "counter_hint": "Trigger Wind Chime Pillar (F) to disperse wind-eyes & break Gale Slash!"
+    },
+    {
+      "id": 1,
+      "biome_map": 3,
+      "species": 8,
+      "name": "Magma Behemoth",
+      "title": "Cinder Tyrant of Ember Caldera",
+      "sigil_name": "Ember Sigil",
+      "crest_name": "Caldera Crest",
+      "crest_tiers": [
+        "Contraptions +20% dmg/area, -10% CD",
+        "Contraptions +35% dmg/area/shred, -18% CD",
+        "Contraptions +50% dmg/area/shred, -25% CD"
+      ],
+      "p2_hint": "Molten Armor (-45% dmg taken) & Closing Fire Rings",
+      "counter_hint": "Detonate Ember Cluster (F) to shatter Molten Armor!"
+    },
+    {
+      "id": 2,
+      "biome_map": 4,
+      "species": 14,
+      "name": "Permafrost Leviathan",
+      "title": "Glacier Warden of Frostspire Tundra",
+      "sigil_name": "Frost Sigil",
+      "crest_name": "Glacier Crest",
+      "crest_tiers": [
+        "+15 starting shield per act, +1.0s ice shelter",
+        "+28 starting shield per act, +1.8s ice shelter",
+        "+42 starting shield per act, +2.6s ice shelter"
+      ],
+      "p2_hint": "Absolute Blizzard (screenwide cold storm)",
+      "counter_hint": "Shatter Resonant Icicle (F) and shelter inside the Ice Barrier!"
+    },
+    {
+      "id": 3,
+      "biome_map": 5,
+      "species": 11,
+      "name": "Thunder Blademaster",
+      "title": "Volt Duelist of Stormvault Ruins",
+      "sigil_name": "Storm Sigil",
+      "crest_name": "Stormvault Crest",
+      "crest_tiers": [
+        "Assist charge +20%, -15% CD, +50% capture burst",
+        "Assist charge +35%, -25% CD, +75% capture burst",
+        "Assist charge +50%, -35% CD, 2x capture burst"
+      ],
+      "p2_hint": "Homing Volt Orbs & Overload Maelstrom",
+      "counter_hint": "Discharge Storm Pylon (F) to absorb Maelstrom & strike back!"
+    }
+  ],
+  "village_facilities": [
+    {
+      "id": 0,
+      "name": "Camp Waystation",
+      "sigil_biome": 0,
+      "max_lv": 3,
+      "shard_costs": [60, 120, 220],
+      "sigil_costs": [1, 2, 4],
+      "descs": [
+        "-15% Camp Shop prices",
+        "2 purchases per camp & -25% prices",
+        "Camp Forge always upgrades Awakening & +10% bonus shield"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "Bounty Tavern",
+      "sigil_biome": 1,
+      "max_lv": 3,
+      "shard_costs": [60, 120, 220],
+      "sigil_costs": [1, 2, 4],
+      "descs": [
+        "+20% bounty Shards & 1 free reroll per return",
+        "+40% bounty Shards & guaranteed egg rewards",
+        "+60% bounty Shards & bonus Sigil chance on claims"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Spirit Pasture",
+      "sigil_biome": 2,
+      "max_lv": 3,
+      "shard_costs": [60, 120, 220],
+      "sigil_costs": [1, 2, 4],
+      "descs": [
+        "2 Dispatch slots & +4 Practice per spirit",
+        "3 Dispatch slots & +50% egg discovery",
+        "Guaranteed Nature scouting on every valid Dispatch"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Apex Monument",
+      "sigil_biome": 3,
+      "max_lv": 3,
+      "shard_costs": [60, 120, 220],
+      "sigil_costs": [1, 2, 4],
+      "descs": [
+        "+8 starting shield & +6 starting Resonance",
+        "+16 starting shield & +12 starting Resonance",
+        "+24 starting shield & +18 starting Resonance"
+      ]
+    }
+  ],
+  "bounty_templates": [
+    {
+      "id": 0,
+      "kind": "contraption_trigger",
+      "title": "Field Engineer",
+      "desc": "Activate Biome Contraptions (F)",
+      "target": 3,
+      "reward_shards": 40,
+      "reward_egg_biome": null
+    },
+    {
+      "id": 1,
+      "kind": "perfect_dash_counter",
+      "title": "Razor Reflex",
+      "desc": "Land Perfect Dash Counters (Space)",
+      "target": 4,
+      "reward_shards": 45,
+      "reward_egg_biome": null
+    },
+    {
+      "id": 2,
+      "kind": "wild_capture",
+      "title": "Bond Keeper",
+      "desc": "Capture Wild Roaming Spirits (F)",
+      "target": 1,
+      "reward_shards": 55,
+      "reward_egg_biome": 0
+    },
+    {
+      "id": 3,
+      "kind": "boss_break",
+      "title": "Shieldbreaker",
+      "desc": "Break Elite or Boss Shields",
+      "target": 2,
+      "reward_shards": 50,
+      "reward_egg_biome": 1
+    },
+    {
+      "id": 4,
+      "kind": "apex_kill",
+      "title": "Apex Hunter",
+      "desc": "Defeat any Biome Apex Lord",
+      "target": 1,
+      "reward_shards": 85,
+      "reward_egg_biome": 3
+    },
+    {
+      "id": 5,
+      "kind": "biome_act_clear",
+      "title": "Trailblazer",
+      "desc": "Clear an Act in the Wild",
+      "target": 2,
+      "reward_shards": 45,
+      "reward_egg_biome": 2
+    },
+    {
+      "id": 6,
+      "kind": "run_kills",
+      "title": "Tide Sweeper",
+      "desc": "Defeat wild monsters",
+      "target": 250,
+      "reward_shards": 40,
+      "reward_egg_biome": null
+    },
+    {
+      "id": 7,
+      "kind": "boss_counter",
+      "title": "Tactical Rupture",
+      "desc": "Counter an Apex Lord with a Contraption",
+      "target": 1,
+      "reward_shards": 65,
+      "reward_egg_biome": 1
     }
   ]
 }

@@ -280,12 +280,19 @@ impl Game {
                     fire_cd: 0.5,
                 });
             }
-            self.run.resonance = (self.run.resonance + 20.0).min(100.0);
+            let cap_mult = match self.crest_tier(3) {
+                1 => 1.5,
+                2 => 1.75,
+                3 => 2.0,
+                _ => 1.0,
+            };
+            self.run.resonance = (self.run.resonance + 20.0 * cap_mult).min(100.0);
             for m in &mut self.team {
                 if m.hp > 0 {
-                    m.hp = (m.hp + ((m.max as f32) * 0.12).ceil() as i32).min(m.max);
+                    m.hp = (m.hp + ((m.max as f32) * 0.12 * cap_mult).ceil() as i32).min(m.max);
                 }
             }
+            self.record_bounty_event("wild_capture", 1);
             self.run.fx.push(FxEvent {
                 kind: 15,
                 element: creature_kind(sp),
@@ -334,7 +341,13 @@ impl Game {
                 return vec![];
             };
             self.run.assist_charge[slot] = (self.run.assist_charge[slot] - FLASH_ASSIST_COST).max(0.0);
-            self.run.context_cd = FLASH_ASSIST_CD;
+            self.run.context_cd = FLASH_ASSIST_CD
+                * match self.crest_tier(3) {
+                    1 => 0.85,
+                    2 => 0.75,
+                    3 => 0.65,
+                    _ => 1.0,
+                };
             let sp = self.team[slot].id;
             let elem = creature_kind(sp);
             let stats = self.stats();

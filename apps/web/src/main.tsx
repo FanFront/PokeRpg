@@ -95,6 +95,34 @@ export interface MetaSnapshot {
   discovered_keystones: number;
   shrine_pacts_completed: number;
   milestones: MilestoneView[];
+  sigils?: number[];
+  facilities?: number[];
+  crest_tiers?: number[];
+  equipped_crest?: number | null;
+  start_biome?: number;
+  bounties?: {
+    template_id: number;
+    biome: number | null;
+    progress: number;
+    target: number;
+    claimed: boolean;
+    reward_shards: number;
+    reward_egg: number | null;
+  }[];
+  bounty_rerolls_used?: number;
+  bounty_reroll_cost?: number;
+  dispatches?: { species: number; biome: number }[];
+  max_dispatches?: number;
+  last_dispatch_report?: {
+    species: number;
+    biome: number;
+    practice_gain: number;
+    shards_gain: number;
+    egg_species: number | null;
+    nature_unlocked: number | null;
+  }[];
+  apex_kills?: number[];
+  tier_clears?: number;
 }
 
 interface AwakenOffer {
@@ -140,6 +168,12 @@ interface BossView {
   weak_mask: number;
   broken: boolean;
   mini_boss: boolean;
+  apex_lord?: number | null;
+  apex_p2?: boolean;
+  molten_armor?: boolean;
+  channel_t?: number;
+  channel_kind?: number;
+  vuln_t?: number;
 }
 
 export interface DamageEntry {
@@ -264,7 +298,11 @@ export interface HudSnapshot {
   frenzy_trial_t: number;
   act?: number;
   route_modifier?: number | null;
-  route_choices?: { map_id: number; modifier_id: number; next_boss_species: number; next_boss_weak_mask: number; stay_current?: boolean }[];
+  route_choices?: { map_id: number; modifier_id: number; next_boss_species: number; next_boss_weak_mask: number; stay_current?: boolean; is_apex?: boolean }[];
+  camp_budget?: number;
+  camp_buys_left?: number;
+  camp_offers?: { kind: number; target_id: number; cost: number; purchased: boolean; label: string; desc: string }[];
+  earned_sigils?: number[];
   contraptions?: { kind: number; x: number; y: number; ready: boolean; cd_ratio: number }[];
   context_prompt?: { kind: string; ready: boolean; cd_ratio: number; species?: number | null; contraption_kind?: number | null };
   roaming_pos?: [number, number, number] | null;
@@ -289,7 +327,8 @@ const readHud = (): HudSnapshot => JSON.parse(core.hud());
 
 let hud = readHud();
 let panel = "";
-let sanctTab: "incubator" | "squad" | "upgrades" | "milestones" = "incubator";
+let sanctTab: "incubator" | "squad" | "upgrades" | "bounties" | "dispatch" | "village" | "milestones" = "incubator";
+let selDispatchBiome = 0;
 let guideTab: "spirits" | "codex" = "spirits";
 let prevExtActive = false;
 let prevExtProgress = 0;
@@ -733,7 +772,7 @@ function open(s: string) {
   render();
 }
 
-function openSanctuary(tab: "incubator" | "squad" | "upgrades" | "milestones" = "incubator") {
+function openSanctuary(tab: "incubator" | "squad" | "upgrades" | "bounties" | "dispatch" | "village" | "milestones" = "incubator") {
   sanctTab = tab;
   if (tab === "squad" && hud.meta.squad.length > 0 && !hud.meta.roster[selSpecies]?.unlocked) {
     selSpecies = hud.meta.squad[0];
@@ -767,6 +806,7 @@ function send(c: Command) {
     for (const n of fx) commandFx.push(n);
   }
   hud = readHud();
+  view.setVillageFacilities(hud.meta.facilities ?? [0, 0, 0, 0], hud.map);
   observe(before, hud);
   if (c === "EnterWild" || c === "RestartRun" || c === "ContinueEndless") {
     sfx.playUi("enter");
@@ -774,13 +814,21 @@ function send(c: Command) {
     sfx.playUi("back");
   } else if (c === "Talk") {
     sfx.playUi("interact");
-  } else if (c === "RerollUpgrade" || c === "RefundMeta") {
+    if (before.map === 0 && hud.map === 0 && hud.team.length > 0) {
+      if (before.near_npc === "R") openSanctuary("bounties");
+      else if (before.near_npc === "M") openSanctuary("dispatch");
+      else if (before.near_npc === "N") openSanctuary("village");
+    }
+  } else if (c === "RerollUpgrade" || c === "RefundMeta" || c === "RerollBounties") {
     sfx.playUi("click");
   } else if (c === "HatchAllEggs") {
     sfx.playUi("card");
   } else if (c === "ClaimAllMilestones") {
     sfx.playUi("relic");
   } else if (typeof c === "object") {
+    if ("CampBuy" in c || "UpgradeFacility" in c || "ForgeCrest" in c || "ClaimBounty" in c) {
+      sfx.playUi("relic");
+    }
     if ("PickUpgrade" in c) {
       sfx.playUi(before.status === "RelicDraft" ? "relic" : "card");
     } else if ("ClaimMilestone" in c) {
@@ -1199,6 +1247,42 @@ function SanctuaryContent() {
         </button>
         <button
           className={
+            (sanctTab === "bounties" ? "active" : "") +
+            ((hud.meta.bounties ?? []).some((b) => !b.claimed && b.progress >= b.target) ? " has-badge tab-claimable" : "")
+          }
+          onClick={() => {
+            sanctTab = "bounties";
+            sfx.playUi("click");
+            render();
+          }}
+        >
+          <PixelUiIcon name="flag" size={14} />
+          <span>{t("Bounties")}</span>
+        </button>
+        <button
+          className={sanctTab === "dispatch" ? "active" : ""}
+          onClick={() => {
+            sanctTab = "dispatch";
+            sfx.playUi("click");
+            render();
+          }}
+        >
+          <PixelUiIcon name="users" size={14} />
+          <span>{t("Dispatch")}</span>
+        </button>
+        <button
+          className={sanctTab === "village" ? "active" : ""}
+          onClick={() => {
+            sanctTab = "village";
+            sfx.playUi("click");
+            render();
+          }}
+        >
+          <PixelUiIcon name="crown" size={14} />
+          <span>{t("Village")}</span>
+        </button>
+        <button
+          className={
             (sanctTab === "milestones" ? "active" : "") +
             (claimableCount > 0 ? " has-badge tab-claimable" : "")
           }
@@ -1527,6 +1611,219 @@ function SanctuaryContent() {
               </div>
             );
           })()}
+        </div>
+      )}
+
+      {sanctTab === "bounties" && (
+        <div className="village-panel">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <small>{language === "zh-CN" ? "所有悬赏自动追踪，回村一键领取" : "Auto-tracked during runs · Claim in village"}</small>
+            <button
+              type="button"
+              className="btn small"
+              disabled={hud.meta.shards < (hud.meta.bounty_reroll_cost ?? 15)}
+              onClick={() => send("RerollBounties")}
+            >
+              {t("Reroll")} ({(hud.meta.bounty_reroll_cost ?? 15) === 0 ? (language === "zh-CN" ? "免费" : "Free") : `${hud.meta.bounty_reroll_cost ?? 15} Shards`})
+            </button>
+          </div>
+          <div className="village-grid">
+            {(hud.meta.bounties ?? []).map((b, idx) => {
+              const tpl = ((db as any).bounty_templates ?? [])[b.template_id];
+              const done = b.progress >= b.target && !b.claimed;
+              const pct = Math.min(100, (100 * b.progress) / Math.max(1, b.target));
+              return (
+                <div key={idx} className={"bounty-card ornate-card" + (done ? " ready" : "")}>
+                  <strong>{t(tpl?.title ?? "Bounty")}</strong>
+                  <small>{tpl?.desc ?? ""}</small>
+                  <div className="xp-bar" style={{ width: "100%", margin: "6px 0" }}>
+                    <div style={{ width: pct + "%" }} />
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <small>{b.progress}/{b.target} · +{b.reward_shards} {b.reward_egg != null ? `+ Egg` : ""}</small>
+                    <button
+                      type="button"
+                      className={"btn small" + (done ? " btn-gold" : "")}
+                      disabled={!done}
+                      onClick={() => send({ ClaimBounty: idx })}
+                    >
+                      {t("Claim")}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {sanctTab === "dispatch" && (
+        <div className="village-panel">
+          {(hud.meta.last_dispatch_report ?? []).length > 0 && (
+            <div className="bounty-card ornate-card ready" style={{ marginBottom: 8 }}>
+              <small>
+                {language === "zh-CN" ? "上次派遣结算：" : "Last Dispatch Report: "}
+                {(hud.meta.last_dispatch_report ?? [])
+                  .map((r) => `${t(db.species[r.species]?.name ?? "")} +${r.practice_gain}修习 +${r.shards_gain}晶尘`)
+                  .join(" · ")}
+              </small>
+            </div>
+          )}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <small>
+              {language === "zh-CN"
+                ? `派遣槽位 ${(hud.meta.dispatches ?? []).length}/${hud.meta.max_dispatches ?? 1} · 与出战编队互斥 · 存活≥160s或击破小首领结算`
+                : `Slots ${(hud.meta.dispatches ?? []).length}/${hud.meta.max_dispatches ?? 1} · Bench only · Settles on ≥160s or mini-boss clear`}
+            </small>
+            <div style={{ display: "flex", gap: 4 }}>
+              {[0, 1, 2, 3].map((bi) => (
+                <button
+                  key={bi}
+                  type="button"
+                  className={"btn small" + (selDispatchBiome === bi ? " active" : "")}
+                  onClick={() => {
+                    selDispatchBiome = bi;
+                    render();
+                  }}
+                >
+                  {t(db.maps[2 + bi]?.name ?? `B${bi}`).slice(0, 2)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="village-grid" style={{ marginBottom: 8 }}>
+            {(hud.meta.dispatches ?? []).map((d, slot) => (
+              <div key={slot} className="bounty-card ornate-card">
+                <strong>{t(db.species[d.species]?.name ?? "")}</strong>
+                <small>{t(db.maps[2 + d.biome]?.name ?? "")}</small>
+                <button type="button" className="btn small" onClick={() => send({ RecallDispatch: slot })}>
+                  {t("Recall")}
+                </button>
+              </div>
+            ))}
+          </div>
+          {(hud.meta.dispatches ?? []).length < (hud.meta.max_dispatches ?? 1) && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {hud.meta.roster
+                .map((rec, sp) => ({ rec, sp }))
+                .filter(
+                  ({ rec, sp }) =>
+                    rec.unlocked &&
+                    !hud.meta.squad.includes(sp) &&
+                    !(hud.meta.dispatches ?? []).some((d) => d.species === sp),
+                )
+                .map(({ sp }) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    className="btn small"
+                    onClick={() =>
+                      send({
+                        AssignDispatch: {
+                          slot: (hud.meta.dispatches ?? []).length,
+                          sp,
+                          biome: selDispatchBiome,
+                        },
+                      })
+                    }
+                  >
+                    {t(db.species[sp]?.name ?? "")} →
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {sanctTab === "village" && (
+        <div className="village-panel">
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 8, fontSize: 12 }}>
+            {((db as any).apex_lords ?? []).map((l: any, i: number) => (
+              <span key={i} className="pill">
+                ✦ {t(l.sigil_name)}: <strong>{hud.meta.sigils?.[i] ?? 0}</strong>
+              </span>
+            ))}
+          </div>
+          <div className="village-grid" style={{ marginBottom: 10 }}>
+            {((db as any).village_facilities ?? []).map((f: any, i: number) => {
+              const lv = hud.meta.facilities?.[i] ?? 0;
+              const maxed = lv >= f.max_lv;
+              const sCost = maxed ? 0 : f.shard_costs[lv];
+              const gCost = maxed ? 0 : f.sigil_costs[lv];
+              const sigName = ((db as any).apex_lords ?? [])[f.sigil_biome]?.sigil_name ?? "Sigil";
+              const canUp = !maxed && hud.meta.shards >= sCost && (hud.meta.sigils?.[f.sigil_biome] ?? 0) >= gCost;
+              return (
+                <div key={i} className="bounty-card ornate-card">
+                  <strong>{t(f.name)} Lv.{lv}/{f.max_lv}</strong>
+                  <small>{maxed ? t("MAX") : f.descs[lv]}</small>
+                  {!maxed && (
+                    <button
+                      type="button"
+                      className={"btn small" + (canUp ? " btn-gold" : "")}
+                      disabled={!canUp}
+                      onClick={() => send({ UpgradeFacility: i })}
+                    >
+                      {t("Upgrade")} ({sCost} / {gCost}{t(sigName).slice(0, 2)})
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="village-grid" style={{ marginBottom: 10 }}>
+            {((db as any).apex_lords ?? []).map((l: any, i: number) => {
+              const tier = hud.meta.crest_tiers?.[i] ?? 0;
+              const eq = hud.meta.equipped_crest === i;
+              const sCost = [40, 90, 160][tier] ?? 0;
+              const gCost = [1, 2, 4][tier] ?? 0;
+              const canForge = tier < 3 && hud.meta.shards >= sCost && (hud.meta.sigils?.[i] ?? 0) >= gCost;
+              return (
+                <div key={i} className={"bounty-card ornate-card" + (eq ? " ready" : "")}>
+                  <strong>{t(l.crest_name)} {tier > 0 ? `T${tier}` : ""}</strong>
+                  <small>{tier > 0 ? l.crest_tiers[tier - 1] : l.crest_tiers[0]}</small>
+                  <div style={{ display: "flex", gap: 4, marginTop: 4 }}>
+                    {tier < 3 && (
+                      <button
+                        type="button"
+                        className={"btn small" + (canForge ? " btn-gold" : "")}
+                        disabled={!canForge}
+                        onClick={() => send({ ForgeCrest: i })}
+                      >
+                        {t("Forge")} ({sCost}/{gCost})
+                      </button>
+                    )}
+                    {tier > 0 && (
+                      <button
+                        type="button"
+                        className={"btn small" + (eq ? " active" : "")}
+                        onClick={() => send({ EquipCrest: eq ? undefined : i })}
+                      >
+                        {eq ? t("Equipped") : t("Equip")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <small>{language === "zh-CN" ? "起始生态:" : "Start Biome:"}</small>
+            {[2, 3, 4, 5].map((mId) => {
+              const unlocked = mId === 2 || ((hud.meta.tier_clears ?? 0) & 1) !== 0;
+              const active = (hud.meta.start_biome ?? 2) === mId;
+              return (
+                <button
+                  key={mId}
+                  type="button"
+                  disabled={!unlocked}
+                  className={"btn small" + (active ? " active" : "")}
+                  onClick={() => send({ SetStartBiome: mId })}
+                >
+                  {t(db.maps[mId]?.name ?? `Biome ${mId}`)}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -2499,7 +2796,9 @@ function WildHud() {
             )}
           </button>
         )}
-        {hud.boss && (
+        {hud.boss && (() => {
+          const apexDef = hud.boss.apex_lord != null ? ((db as any).apex_lords ?? [])[hud.boss.apex_lord] : null;
+          return (
           <div
             className={
               "boss-bar ornate" +
@@ -2510,13 +2809,23 @@ function WildHud() {
             <CornerFiligree />
             <strong>
               <PixelUiIcon name="crown" size={14} />{" "}
-              {hud.boss.mini_boss ? `${t("MINI-BOSS")} · ` : `${t("Boss")} · `}
-              {t(db.species[hud.boss.species].name)}
-              {hud.boss.enraged ? ` · ${t("Enraged")}` : ""}
+              {apexDef
+                ? `${t(apexDef.name)} · ${hud.boss.apex_p2 ? "P2" : "P1"}`
+                : `${hud.boss.mini_boss ? t("MINI-BOSS") : t("Boss")} · ${t(db.species[hud.boss.species].name)}`}
+              {hud.boss.molten_armor && (
+                <span className="boss-status-tag molten">{t("Molten Armor")}</span>
+              )}
+              {(hud.boss.vuln_t ?? 0) > 0 && (
+                <span className="boss-status-tag vuln">{t("Vulnerable")} +35%</span>
+              )}
+              {hud.boss.enraged && !apexDef ? ` · ${t("Enraged")}` : ""}
               {hud.boss.broken && (
                 <span className="boss-broken-tag">{t("BROKEN +75% DMG")}</span>
               )}
             </strong>
+            {(hud.boss.channel_t ?? 0) > 0 && apexDef && (
+              <div className="boss-counter-cue">⚠ {apexDef.counter_hint}</div>
+            )}
             <div className="boss-break-row">
               {!hud.boss.broken && hud.boss.shield_max > 0 && (
                 <span className="boss-shield-badge">
@@ -2546,7 +2855,8 @@ function WildHud() {
               />
             </div>
           </div>
-        )}
+          );
+        })()}
       </div>
 
       <nav className="wild-nav">
@@ -3286,7 +3596,7 @@ function WildHud() {
             <p className="sub">
               {language === "zh-CN" ? "全队已回复 25% 生命 · 点击伙伴可调整首发" : "Squad healed 25% HP · Tap a spirit to swap lead"}
             </p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginBottom: 12 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginBottom: 10 }}>
               {hud.team.map((m, i) => (
                 <button
                   key={m.id}
@@ -3299,11 +3609,41 @@ function WildHud() {
                 </button>
               ))}
             </div>
+            {(hud.camp_offers ?? []).length > 0 && (
+              <div className="camp-shop-box">
+                <div className="camp-shop-hdr">
+                  <small>
+                    {language === "zh-CN"
+                      ? `营地补给 · 本局晶尘预算: ${hud.camp_budget ?? 0} · 剩余购买: ${hud.camp_buys_left ?? 0}`
+                      : `Camp Shop · Run Shards: ${hud.camp_budget ?? 0} · Buys Left: ${hud.camp_buys_left ?? 0}`}
+                  </small>
+                </div>
+                <div className="camp-shop-row">
+                  {(hud.camp_offers ?? []).map((offer, idx) => {
+                    const cantAfford = offer.purchased || (hud.camp_buys_left ?? 0) <= 0 || (hud.camp_budget ?? 0) < offer.cost;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={cantAfford}
+                        className={"camp-stall-card ornate-card" + (offer.purchased ? " bought" : "")}
+                        onClick={() => send({ CampBuy: idx })}
+                      >
+                        <strong>{t(offer.label)}</strong>
+                        <small>{offer.desc}</small>
+                        <span className="camp-price">{offer.purchased ? "✓" : `${offer.cost} ✦`}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="draft-grid">
               {(hud.route_choices ?? []).map((offer, idx) => {
                 const biomeName = db.maps[offer.map_id]?.name ?? `Biome ${offer.map_id}`;
                 const mod = ((db as any).route_modifiers ?? [])[offer.modifier_id] as { name: string; risk: string; reward: string } | undefined;
-                const bossName = db.species[offer.next_boss_species]?.name ?? "";
+                const apexDef = offer.is_apex ? ((db as any).apex_lords ?? []).find((l: any) => l.biome_map === offer.map_id) : null;
+                const bossName = apexDef ? apexDef.name : (db.species[offer.next_boss_species]?.name ?? "");
                 const weaks = db.types.filter((_: string, ti: number) => (offer.next_boss_weak_mask & (1 << ti)) !== 0);
                 return (
                   <button
@@ -3321,8 +3661,8 @@ function WildHud() {
                         <small style={{ color: "#9bf2b2" }}>✦ {mod.reward}</small>
                       </>
                     )}
-                    <small style={{ marginTop: 6, opacity: 0.9 }}>
-                      {language === "zh-CN" ? "下幕首领" : "Next Boss"}: {t(bossName)} ({weaks.map((w) => t(w)).join(" / ")})
+                    <small style={{ marginTop: 6, opacity: 0.95, color: offer.is_apex ? "#ffe066" : undefined }}>
+                      {offer.is_apex ? "👑 " : ""}{language === "zh-CN" ? (offer.is_apex ? "生态领主" : "下幕首领") : (offer.is_apex ? "Apex Lord" : "Next Boss")}: {t(bossName)} ({weaks.map((w) => t(w)).join(" / ")})
                     </small>
                   </button>
                 );

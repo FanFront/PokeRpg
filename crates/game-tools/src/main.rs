@@ -43,6 +43,28 @@ fn main() {
         assert_eq!(m.id as usize, i);
         assert!(!m.name.is_empty() && !m.risk.is_empty() && !m.reward.is_empty());
     }
+    assert_eq!(db.apex_lords.len(), BIOME_COUNT);
+    for (i, l) in db.apex_lords.iter().enumerate() {
+        assert_eq!(l.id as usize, i);
+        assert!(l.biome_map < db.maps.len());
+        assert!(l.species < PARTNERS);
+        assert!(!l.name.is_empty() && !l.sigil_name.is_empty() && !l.crest_name.is_empty());
+    }
+    assert_eq!(db.village_facilities.len(), FACILITY_COUNT);
+    for (i, f) in db.village_facilities.iter().enumerate() {
+        assert_eq!(f.id as usize, i);
+        assert!(f.sigil_biome < BIOME_COUNT);
+        assert_eq!(f.max_lv, 3);
+        assert!(!f.name.is_empty());
+    }
+    assert_eq!(db.bounty_templates.len(), 8);
+    for (i, b) in db.bounty_templates.iter().enumerate() {
+        assert_eq!(b.id, i);
+        assert!(b.target > 0 && b.reward_shards > 0);
+        if let Some(bm) = b.reward_egg_biome {
+            assert!((bm as usize) < BIOME_COUNT);
+        }
+    }
     assert_eq!(db.maps.len(), 6);
     assert_eq!(db.quests.len(), 9);
     assert_eq!(db.chart.len(), db.types.len());

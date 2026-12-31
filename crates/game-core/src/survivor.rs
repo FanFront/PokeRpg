@@ -38,11 +38,13 @@ mod awaken;
 mod keystone;
 mod biome;
 mod capture;
+mod apex;
 pub use poi::*;
 pub use recap::*;
 pub use awaken::*;
 pub use biome::*;
 pub use capture::*;
+pub use apex::*;
 use roster::*;
 use std::f32::consts::TAU;
 
@@ -175,6 +177,18 @@ pub struct Enemy {
     pub shiny: bool,
     #[serde(default)]
     pub nature: u8,
+    #[serde(default)]
+    pub apex_lord: Option<u8>,
+    #[serde(default)]
+    pub apex_p2: bool,
+    #[serde(default)]
+    pub molten_armor: bool,
+    #[serde(default)]
+    pub channel_t: f32,
+    #[serde(default)]
+    pub channel_kind: u8,
+    #[serde(default)]
+    pub vuln_t: f32,
     #[serde(default)]
     pub mark_t: f32,
     #[serde(default)]
@@ -454,6 +468,16 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub captured_count: u32,
     #[serde(default)]
+    pub camp_shards_spent: u32,
+    #[serde(default)]
+    pub camp_buys_left: u8,
+    #[serde(default)]
+    pub camp_offers: Vec<CampOffer>,
+    #[serde(default)]
+    pub mini_boss_kills: u32,
+    #[serde(default)]
+    pub earned_sigils: [u32; BIOME_COUNT],
+    #[serde(default)]
     pub on_field_t: f32,
     #[serde(default)]
     pub frenzy_trial_t: f32,
@@ -582,6 +606,11 @@ impl Default for SurvivorRun {
             roaming_cd: 35.0,
             bond_companions: vec![],
             captured_count: 0,
+            camp_shards_spent: 0,
+            camp_buys_left: 0,
+            camp_offers: vec![],
+            mini_boss_kills: 0,
+            earned_sigils: [0; BIOME_COUNT],
             on_field_t: 0.0,
             frenzy_trial_t: 0.0,
             aegis_wave_icd: 0.0,
@@ -696,6 +725,18 @@ pub struct BossView {
     pub weak_mask: u8,
     pub broken: bool,
     pub mini_boss: bool,
+    #[serde(default)]
+    pub apex_lord: Option<u8>,
+    #[serde(default)]
+    pub apex_p2: bool,
+    #[serde(default)]
+    pub molten_armor: bool,
+    #[serde(default)]
+    pub channel_t: f32,
+    #[serde(default)]
+    pub channel_kind: u8,
+    #[serde(default)]
+    pub vuln_t: f32,
 }
 
 #[derive(Serialize, Debug)]
@@ -795,6 +836,14 @@ pub struct HudSnapshot {
     pub bond_count: u8,
     #[serde(default)]
     pub captured_count: u32,
+    #[serde(default)]
+    pub camp_budget: u32,
+    #[serde(default)]
+    pub camp_buys_left: u8,
+    #[serde(default)]
+    pub camp_offers: Vec<CampOffer>,
+    #[serde(default)]
+    pub earned_sigils: [u32; BIOME_COUNT],
     pub boss: Option<BossView>,
     pub meta: MetaSnapshot,
 }
@@ -1147,6 +1196,7 @@ impl Game {
         };
         if already_broken {
             self.run.damage_recap.breaks = self.run.damage_recap.breaks.saturating_add(1);
+            self.record_bounty_event("boss_break", 1);
             let st = self.stats();
             self.trigger_shatter_storm(x, y, elem, is_major, &st);
             self.on_awaken_break(x, y, &st);
@@ -1257,6 +1307,12 @@ impl Game {
             roaming: false,
             shiny: false,
             nature: 0,
+            apex_lord: None,
+            apex_p2: false,
+            molten_armor: false,
+            channel_t: 0.0,
+            channel_kind: 0,
+            vuln_t: 0.0,
             mark_t: 0.0,
             fragment: false,
             swarm: false,
@@ -1528,7 +1584,12 @@ impl Game {
             shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult * chalice_mult * n_shard * shiny_shard * route_shard,
             dmg_taken_mult,
             bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench * lantern_bench * heal_mult * n_heal,
-            dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv - 0.10 * dash_lv - 0.06 * m_spd) * dash_cd_rel * dash_cd_awk).max(0.75),
+            dash_cd_max: (2.4
+                * (1.0 - 0.07 * spd_lv - 0.10 * dash_lv - 0.06 * m_spd)
+                * dash_cd_rel
+                * dash_cd_awk
+                * match self.crest_tier(0) { 1 => 0.92, 2 => 0.86, 3 => 0.80, _ => 1.0 })
+            .max(0.75),
             reaction_mult: reaction_mult * n_elem,
             reaction_aoe_mult,
             shatter_mult,
@@ -1549,9 +1610,15 @@ impl Game {
 
     pub fn enter_wild(&mut self) {
         self.sync_team_from_squad();
-        self.map = 2;
-        self.x = 54.0;
-        self.y = 36.0;
+        let chosen_map = if (self.meta.tier_clears & 1) != 0 && (2..=5).contains(&self.meta.start_biome) {
+            self.meta.start_biome
+        } else {
+            2
+        };
+        self.map = chosen_map;
+        let map = &data().maps[chosen_map];
+        self.x = map.width() as f32 * 0.5;
+        self.y = map.height() as f32 * 0.5;
         self.face = 2;
         let starter_kind = self
             .active_mon()
@@ -1572,9 +1639,18 @@ impl Game {
                 start_relics.push(rid);
             }
         }
+        let monument_lv = self.meta.facilities[3] as f32;
+        let glacier_shield = match self.crest_tier(2) {
+            1 => 15.0,
+            2 => 28.0,
+            3 => 42.0,
+            _ => 0.0,
+        };
         let start_shield = (if syns.contains(&4) { 20.0 } else { 0.0 })
-            + (if start_relics.contains(&16) { 16.0 } else { 0.0 });
-        let start_res = (self.meta.upgrades[9] as f32 * 10.0).min(50.0);
+            + (if start_relics.contains(&16) { 16.0 } else { 0.0 })
+            + monument_lv * 8.0
+            + glacier_shield;
+        let start_res = (self.meta.upgrades[9] as f32 * 10.0 + monument_lv * 6.0).min(65.0);
         self.run = SurvivorRun {
             status: RunStatus::Fighting,
             active_skills: vec![SkillSlot {
@@ -1596,6 +1672,7 @@ impl Game {
             boss_lineup: Some(director::lineup(self.seed, tier, self.meta.runs_completed)),
             elite_cd: 38.0 - director::rules(tier).elite_advance,
             event_cd: 35.0 - director::rules(tier).event_advance,
+            visited_biomes: 1u8 << chosen_map,
             ..Default::default()
         };
         self.spawn_biome_contraptions();
@@ -1603,6 +1680,11 @@ impl Game {
     }
 
     pub fn return_village(&mut self) {
+        let valid_run = self.run.elapsed >= 160.0
+            || self.run.mini_boss_kills > 0
+            || self.run.boss_kills > 0;
+        self.resolve_dispatches_after_run(valid_run);
+        self.ensure_bounties();
         self.map = 0;
         self.x = 18.5;
         self.y = 8.0;
@@ -2331,6 +2413,12 @@ curve: 0.0,
             roaming: false,
             shiny: false,
             nature: 0,
+            apex_lord: None,
+            apex_p2: false,
+            molten_armor: false,
+            channel_t: 0.0,
+            channel_kind: 0,
+            vuln_t: 0.0,
             mark_t: 0.0,
             fragment: false,
             swarm: false,
@@ -4164,11 +4252,39 @@ curve: 0.0,
     }
 
     fn perfect_dash(&mut self, stats: &Stats) {
-        // Perfect Dash!
+        // Perfect Dash Counter!
         self.run.haste_t = 2.5;
         self.run.resonance = (self.run.resonance + 15.0 * stats.res_mult).min(100.0);
         self.run.perfect_dash_cd = 1.0;
         self.run.graze_count += 1;
+        let gale_tier = self.crest_tier(0);
+        let assist_gain = 20.0 * match self.crest_tier(3) { 1 => 1.2, 2 => 1.35, 3 => 1.5, _ => 1.0 };
+        for i in 0..self.team.len().min(6) {
+            if i != self.active && self.team[i].hp > 0 {
+                self.run.assist_charge[i] = (self.run.assist_charge[i] + assist_gain).min(100.0);
+            }
+        }
+        let wave_r = match gale_tier { 1 => 5.5, 2 => 6.2, 3 => 7.0, _ => 4.5 };
+        let wave_mult = match gale_tier { 1 => 1.3, 2 => 1.55, 3 => 1.85, _ => 1.0 };
+        let shred_amt: u8 = if gale_tier >= 3 { 2 } else { 1 };
+        let wave_dmg = 28.0 * stats.dmg_mult * wave_mult;
+        let px = self.x;
+        let py = self.y;
+        let active_elem = self.active_mon().map(|m| creature_kind(m.id)).unwrap_or(5);
+        let mut shred_targets = Vec::new();
+        for (ei, e) in self.run.enemies.iter_mut().enumerate() {
+            if e.hp > 0.0 && (e.x - px).hypot(e.y - py) <= wave_r {
+                e.hp -= wave_dmg;
+                e.hit_flash = 0.16;
+                if (e.boss || e.mini_boss || e.elite) && e.shield > 0 {
+                    shred_targets.push(ei);
+                }
+            }
+        }
+        for ei in shred_targets {
+            self.damage_break_shield(ei, shred_amt, true);
+        }
+        self.record_bounty_event("perfect_dash_counter", 1);
         if self.relic_count(1) > 0 {
             for s in &mut self.run.active_skills { s.cd *= 0.70; }
         }
@@ -4181,6 +4297,15 @@ curve: 0.0,
             x: self.x,
             y: self.y,
             value: 7.0,
+            ..Default::default()
+        });
+        self.run.fx.push(FxEvent {
+            kind: 17,
+            element: active_elem,
+            x: self.x,
+            y: self.y,
+            radius: wave_r,
+            value: 0.06,
             ..Default::default()
         });
     }
@@ -5015,6 +5140,8 @@ curve: 0.0,
         let mut new_hazards: Vec<Hazard> = vec![];
         let mut player_hit = 0.0f32;
         let mut dot_hits: Vec<(usize, f32, usize)> = vec![];
+        let mut apex_pull = (0.0f32, 0.0f32);
+        let mut blizzard_dmg = 0.0f32;
 
         let drums: Vec<_> = self.run.enemies.iter()
             .filter(|e| e.species == DRUM && e.hp > 0.0 && e.state == EnemyState::Windup && e.freeze_t <= 0.0)
@@ -5128,6 +5255,21 @@ curve: 0.0,
                 e.tick_special(dt,(px,py),slow_mult,base_dmg,&mut new_hazards,&mut self.run.fx);
                 if e.species == MOLE && e.state == EnemyState::Windup { continue; }
             } else if e.boss {
+                if e.tick_apex_lord(
+                    dt,
+                    (px, py),
+                    slow_mult,
+                    base_dmg,
+                    tier_spd,
+                    &mut self.serial,
+                    &mut new_bullets,
+                    &mut new_hazards,
+                    &mut self.run.fx,
+                    &mut apex_pull,
+                    &mut blizzard_dmg,
+                ) {
+                    continue;
+                }
                 match e.state {
                     EnemyState::Chase => {
                         let spd = 2.0 * slow_mult;
@@ -5810,6 +5952,18 @@ curve: 0.0,
         if player_hit > 0.0 {
             self.damage_player(player_hit);
         }
+        if apex_pull.0 != 0.0 || apex_pull.1 != 0.0 {
+            let map = &data().maps[self.map];
+            let nx = (self.x + apex_pull.0).clamp(2.0, map.width() as f32 - 3.0);
+            let ny = (self.y + apex_pull.1).clamp(2.0, map.height() as f32 - 3.0);
+            if !enemy_solid_tile(map.tile(nx.round() as isize, ny.round() as isize)) {
+                self.x = nx;
+                self.y = ny;
+            }
+        }
+        if blizzard_dmg > 0.0 && !self.inside_ice_shelter() && self.run.invuln <= 0.0 {
+            self.damage_player(blizzard_dmg);
+        }
     }
 
     pub(crate) fn apply_enemy_damage(&mut self, ei: usize, raw: f32, elem: usize, is_dot: bool) {
@@ -5861,13 +6015,14 @@ curve: 0.0,
         let has_rel25 = self.relic_count(25) > 0;
         let has_rel30 = self.relic_count(30) > 0;
 
-        let break_mult = if is_broken {
+        let break_mult = (if is_broken {
             victim.break_damage() * stats.break_dmg_mult
         } else if victim.ward_t > 0.0 {
             0.55
         } else {
             1.0
-        };
+        }) * (if victim.molten_armor { 0.55 } else { 1.0 })
+            * (if victim.vuln_t > 0.0 { 1.35 } else { 1.0 });
         let hunter_mult = if is_boss_or_elite {
             (if has_rel13 { 1.35 } else { 1.0 })
                 * (if has_rel30 { 1.65 } else { 1.0 })
@@ -6378,6 +6533,7 @@ curve: 0.0,
             if e.species == SLIME && !e.fragment { splits.push((e.x,e.y)); }
             self.run.kills += 1;
             self.total_kills += 1;
+            self.record_bounty_event("run_kills", 1);
             self.seen[e.species] = self.seen[e.species].max(1);
             self.on_awaken_kill(e.x, e.y, e.poison_t > 0.0, &stats);
             self.run.resonance = (self.run.resonance + (if e.swarm { 0.65 } else { 2.0 }) * stats.res_mult).min(100.0);
@@ -6490,11 +6646,24 @@ curve: 0.0,
             }
             if e.mini_boss && !e.boss {
                 mini_boss_killed = true;
+                self.run.mini_boss_kills += 1;
             }
             if e.boss {
                 drops.push((2, 0, e.x + 0.5, e.y, 0));
                 drops.push((4, 0, e.x + 0.35, e.y - 0.35, 2));
                 boss_killed = true;
+                if let Some(lord_id) = e.apex_lord {
+                    let lid = (lord_id as usize).min(BIOME_COUNT - 1);
+                    let sigil_gain = 1 + self.run.threat_tier as u32;
+                    self.meta.sigils[lid] += sigil_gain;
+                    self.run.earned_sigils[lid] += sigil_gain;
+                    self.meta.apex_kills[lid] += 1;
+                    self.record_bounty_event("apex_kill", 1);
+                    events.push(format!(
+                        "+{sigil_gain} {}",
+                        data().apex_lords[lid].sigil_name
+                    ));
+                }
             } else {
                 let r = randf(&mut self.seed);
                 if r < (if self.run.wave <= 2 { 0.019 } else { 0.008 }) {
@@ -6861,7 +7030,7 @@ curve: 0.0,
     pub fn hud(&self) -> HudSnapshot {
         let stats = self.stats();
         let db = data();
-        let hp_mult = if self.map == 2 { stats.max_hp_mult } else { 1.0 };
+        let hp_mult = if is_wild_map(self.map) { stats.max_hp_mult } else { 1.0 };
         let team = self
             .team
             .iter()
@@ -6910,6 +7079,12 @@ curve: 0.0,
                 weak_mask: b.weak_mask,
                 broken: b.break_t > 0.0,
                 mini_boss: b.mini_boss && !b.boss,
+                apex_lord: b.apex_lord,
+                apex_p2: b.apex_p2,
+                molten_armor: b.molten_armor,
+                channel_t: b.channel_t,
+                channel_kind: b.channel_kind,
+                vuln_t: b.vuln_t,
             });
         let shrine = if self.run.shrine_active {
             Some([self.run.shrine_x, self.run.shrine_y, self.run.shrine_prog])
@@ -7039,6 +7214,10 @@ curve: 0.0,
                 .map(|e| [e.x, e.y, if is_capturable(e) { 1.0 } else { 0.0 }]),
             bond_count: self.run.bond_companions.len() as u8,
             captured_count: self.run.captured_count,
+            camp_budget: self.camp_budget(),
+            camp_buys_left: self.run.camp_buys_left,
+            camp_offers: self.run.camp_offers.clone(),
+            earned_sigils: self.run.earned_sigils,
             boss,
             meta: self.meta_snapshot(),
         }

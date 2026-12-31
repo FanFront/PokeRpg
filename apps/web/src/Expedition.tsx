@@ -130,6 +130,24 @@ export function Expedition({
                   )}
                 </div>
               )}
+              {(h.earned_sigils ?? []).some((n) => n > 0) && (
+                <div className="honor">
+                  ✦ {(h.earned_sigils ?? [])
+                    .map((n, i) =>
+                      n > 0 ? `+${n} ${t(((db as any).apex_lords ?? [])[i]?.sigil_name ?? "Sigil")}` : "",
+                    )
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              )}
+              {(h.meta.dispatches?.length ?? 0) > 0 && (h.elapsed >= 160 || win) && (
+                <div className="pending">
+                  {tr(
+                    `回村自动结算 ${h.meta.dispatches!.length} 队派遣奖励`,
+                    `${h.meta.dispatches!.length} Dispatch reward(s) ready upon returning to village`,
+                  )}
+                </div>
+              )}
               <div className="run-facts">
                 {time}　{t("Wave")} {h.wave}　{t("Kills")} {h.kills}
                 {"　"}
