@@ -1906,7 +1906,7 @@ impl Game {
         });
 
         match sp {
-            8..=15 => self.roster_ultimate(sp, mon.evo, ult_dmg),
+            8..=17 => self.roster_ultimate(sp, mon.evo, ult_dmg),
             0 => {
                 // Solar Rain: 12 radial exploding fireballs + 5 meteors
                 for k in 0..12 {
@@ -3007,7 +3007,7 @@ curve: 0.0,
                     self.run.cast_pulse = self.run.cast_pulse.max(0.45);
                 }
                 match sp {
-                    8..=15 => self.signature(sp, evo, ang, finisher, power_base, stats),
+                    8..=17 => self.signature(sp, evo, ang, finisher, power_base, stats),
                     0 => {
                         self.run.basic_cd = (0.68 - evo as f32 * 0.05) * stats.cdr;
                         let count = 1 + stats.extra_proj + evo as i32;
@@ -4436,6 +4436,9 @@ curve: 0.0,
                         b.hit_uids.push(target.uid);
                         let (ex, ey) = (self.run.enemies[ei].x, self.run.enemies[ei].y);
                         self.run.moves.push(b.impact(ex, ey));
+                        if b.source.is_fault_lance() {
+                            self.damage_break_shield(ei, 1, true);
+                        }
                         if b.splash > 0.0 {
                             splash_events.push((ex, ey, b.splash, b.damage, b.element, b.burn, b.chill, b.source));
                         } else {
@@ -4505,6 +4508,10 @@ curve: 0.0,
                 if self.run.enemies[ei].hp > 0.0
                     && (self.run.enemies[ei].x - sx).hypot(self.run.enemies[ei].y - sy) <= rad
                 {
+                    if src.is_resin() {
+                        let e = &mut self.run.enemies[ei];
+                        e.slow_t = e.slow_t.max(1.2);
+                    }
                     if burn {
                         self.run.enemies[ei].burn_t = self.run.enemies[ei].burn_t.max(2.6);
                     }

@@ -2073,11 +2073,11 @@ function panelContent() {
   ));
   if (choose) return entries;
   const popcnt = (n: number) => {
-    let x = n >>> 0;
+    let x = n;
     let c = 0;
     while (x) {
       c += x & 1;
-      x >>>= 1;
+      x = Math.floor(x / 2);
     }
     return c;
   };
@@ -2102,7 +2102,7 @@ function panelContent() {
             render();
           }}
         >
-          {t("Awakenings & Keystones")} ({discAwk}/32 · {discKs}/6)
+          {t("Awakenings & Keystones")} ({discAwk}/{db.awakenings.length} · {discKs}/6)
         </button>
       </div>
       {guideTab === "spirits" ? (
@@ -2145,7 +2145,7 @@ function panelContent() {
             {t("Spirit Awakenings")} ({discAwk}/{db.awakenings.length})
           </h3>
           {db.awakenings.map((aw) => {
-            const seen = ((hud.meta.discovered_awakenings ?? 0) & (1 << aw.id)) !== 0;
+            const seen = Math.floor((hud.meta.discovered_awakenings ?? 0) / 2 ** aw.id) % 2 === 1;
             const sp = db.species[aw.species];
             return (
               <div

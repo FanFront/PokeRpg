@@ -384,6 +384,22 @@ Object.assign(zh, {
   "Crosswinds": "千回风阵",
   "Cast eight returning blades in a circle.": "向八个方向掷出折返风刃。",
   "It chases its own tail through pockets of wind.": "它借风追逐自己的尾巴。",
+  "Flintip": "燧角仔",
+  "Cragcrest": "峭冠龙",
+  "Calderake": "熔峰翼龙",
+  "Its copper horns hum before a landslide.": "山岩崩落前，它的铜角会低声鸣响。",
+  "Fault Lance": "裂岩枪",
+  "Piercing shards hit more foes after evolution. Every third volley strips an extra shield point per hit.": "进化可增加岩枪穿透数。每第三轮射出重枪，每次命中额外削减一点破盾槽。",
+  "Caldera Crown": "环山冠冕",
+  "Fire twelve piercing shards in a ring and gain 14 shield.": "向四周发射十二枚穿透岩锥，获得 14 点护盾。",
+  "Dewpip": "露珠仔",
+  "Pondfrill": "涟鳍龙",
+  "Lagoonwyrm": "碧潭游龙",
+  "It catches moonlight in beads of sticky sap.": "它把月光藏在黏稠的树液珠里。",
+  "Resin Bloom": "凝露弹",
+  "Homing drops slow foes in a splash for 1.2s. Every third volley adds two drops.": "追踪黏液弹溅射并减速范围内敌人 1.2 秒。每第三轮额外发射两枚。",
+  "Lagoon Burst": "碧潭潮涌",
+  "Launch eight large slowing splashes in a ring.": "向八方发射大范围减速黏液弹。",
   "Floeling": "雪泡鲸",
   "Rimehorn": "霜角鲸",
   "Glaciera": "极洋鲸皇",
@@ -797,7 +813,7 @@ Object.assign(zh, {
   "Keeper of Forms": "万象守望者",
   "Unlock 12 spirits in the Sanctuary": "在微光工坊解锁 12 只伙伴",
   "Complete Bestiary": "全图鉴大师",
-  "Unlock all 16 spirits in the Sanctuary": "在微光工坊解锁全部 16 只伙伴",
+  "Unlock all 18 spirits in the Sanctuary": "在微光工坊解锁全部 18 只伙伴",
   "Apex Awakening": "三阶觉醒",
   "Evolve any spirit to Stage 2": "任意伙伴完成三阶进化",
   "Grandmaster Path": "专精宗师",
@@ -992,6 +1008,7 @@ register(
     "菌群扩编", "共鸣菇阵", "雷斩连突", "磁暴过载",
     "晶刺狂潮", "永恒壁垒", "双旋回刃", "风影穿梭",
     "冰墙爆破", "冰川堡垒", "星标连爆", "协奏接力",
+    "曜石锋刃", "疾火石", "浓露", "骤雨律动",
   ],
 );
 register(
@@ -1029,6 +1046,7 @@ register(
     "冰墙持续翻倍并生成时获得护盾",
     "光弹标记多目标，切人追击引发范围爆炸",
     "缩短切人冷却，后台自动标记敌人",
+    "普攻伤害提高 15%", "普攻冷却缩短 10%", "普攻伤害提高 15%", "普攻冷却缩短 10%",
   ],
 );
 register(
@@ -1066,6 +1084,7 @@ register(
     "碎墙释放清弹寒潮",
     "追击爆炸额外削减 2 点护盾",
     "任意换人均触发星光协击齐射",
+    "普攻伤害提高 30%", "普攻冷却缩短 20%", "普攻伤害提高 30%", "普攻冷却缩短 20%",
   ],
 );
 

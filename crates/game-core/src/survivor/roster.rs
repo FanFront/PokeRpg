@@ -249,6 +249,34 @@ impl Game {
                 self.fan(source, 7, a, n + 2 * finisher as usize, 0.42, power * 0.7);
                 0.6
             }
+            16 | 17 => {
+                let force = self.has_awaken(sp, 1) as f32;
+                let haste = self.has_awaken(sp, 2) as f32;
+                let stone = sp == 16;
+                let count = n + if !stone && finisher { 2 } else { 0 };
+                for i in 0..count {
+                    let angle = a + (i as f32 - (count - 1) as f32 * 0.5) * 0.24;
+                    let scale = match (stone, finisher) {
+                        (true, true) => 1.55,
+                        (true, false) => 1.0,
+                        (false, true) => 0.62,
+                        (false, false) => 0.85,
+                    };
+                    let mut b = shot(x, y, angle, if stone { 4 } else { 1 },
+                        power * scale * (1. + 0.15 * force));
+                    b.source = source;
+                    if stone {
+                        b.style = 1;
+                        b.pierce = 2 + evo + if finisher { 3 } else { 0 };
+                        b.radius = if finisher { 0.46 } else { 0.24 };
+                    } else {
+                        b.splash = (1.15 + stage * 0.15) * stats.area_mult;
+                        b.homing = true;
+                    }
+                    self.push_bullet(b);
+                }
+                (if stone { 0.72 } else { 0.8 }) * (1. - 0.1 * haste)
+            }
             _ => unreachable!(),
         };
         self.run.basic_cd = cd * stats.cdr;
@@ -344,6 +372,18 @@ impl Game {
                     }
                 }
             }
+            16 => {
+                self.fan(source, 4, a, 12, TAU / 12., dmg);
+                self.add_shield(14.);
+            }
+            17 => {
+                for i in 0..8 {
+                    let mut b = shot(x, y, a + i as f32 * TAU / 8., 1, dmg);
+                    b.source = source;
+                    b.splash = 2.2;
+                    self.push_bullet(b);
+                }
+            }
             _ => unreachable!(),
         }
     }
@@ -435,12 +475,12 @@ impl Game {
     }
 }
 
-pub(super) const MOLE: usize = 16;
-pub(super) const MIRROR: usize = 17;
-pub(super) const DRUM: usize = 18;
-pub(super) const SLIME: usize = 19;
-pub(super) const BAT: usize = 20;
-pub(super) const JELLY: usize = 21;
+pub(super) const MOLE: usize = PARTNERS;
+pub(super) const MIRROR: usize = PARTNERS + 1;
+pub(super) const DRUM: usize = PARTNERS + 2;
+pub(super) const SLIME: usize = PARTNERS + 3;
+pub(super) const BAT: usize = PARTNERS + 4;
+pub(super) const JELLY: usize = PARTNERS + 5;
 
 impl Enemy {
     pub(super) fn tick_special(
@@ -744,7 +784,32 @@ mod tests {
             g.spawn_drop(1, id as u32, g.x, g.y, 0);
         }
         g.tick_drops(0.01, &g.stats(), &mut vec![]);
-        assert_eq!(g.meta.eggs[8..], [1; 8]);
-        assert_eq!(g.run.collected_eggs[8..], [1; 8]);
+        assert_eq!(g.meta.eggs[8..], [1; PARTNERS - 8]);
+        assert_eq!(g.run.collected_eggs[8..], [1; PARTNERS - 8]);
+    }
+
+    #[test]
+    fn dragon_third_strikes_shred_and_slow() {
+        for sp in [16, 17] {
+            let mut g = arena(sp);
+            g.run.enemies[0].shield_max = 8;
+            g.run.enemies[0].shield = 8;
+            g.run.enemies[0].shield_icd = 1.;
+            g.run.basic_count = 2;
+            g.run.basic_cd = 0.;
+            let stats = g.stats();
+            g.tick_player_weapons(0.01, &stats);
+            assert_eq!(g.run.bullets.len(), if sp == 16 { 1 } else { 3 });
+            let mut g = Game::load(&g.save()).unwrap();
+            for _ in 0..12 {
+                g.tick_bullets(0.02, &stats);
+            }
+            assert!(g.run.damage_recap.spirits[sp] > 0);
+            if sp == 16 {
+                assert_eq!(g.run.enemies[0].shield, 7);
+            } else {
+                assert!(g.run.enemies[0].slow_t >= 1.2);
+            }
+        }
     }
 }

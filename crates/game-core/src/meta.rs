@@ -70,7 +70,7 @@ pub struct MetaState {
     #[serde(default)]
     pub tier_clears: u8,
     #[serde(default)]
-    pub discovered_awakenings: u32,
+    pub discovered_awakenings: u64,
     #[serde(default)]
     pub discovered_keystones: u8,
     #[serde(default)]
@@ -118,7 +118,7 @@ pub struct MetaSnapshot {
     pub best_wave: u32,
     pub extractions_completed: u32,
     pub best_extraction_mult: f32,
-    pub discovered_awakenings: u32,
+    pub discovered_awakenings: u64,
     pub discovered_keystones: u8,
     pub shrine_pacts_completed: u32,
     pub milestones: Vec<MilestoneView>,

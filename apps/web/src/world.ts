@@ -359,7 +359,7 @@ export function world(
   const echoes = Array.from({ length: 16 }, () => {
     const mesh = new T.Mesh(plane, new T.MeshBasicMaterial({
       transparent: true, depthWrite: false, opacity: 0.58, color: 0xb98aff,
-      map: spiritMat(20, false).map,
+      map: spiritMat(db.species.length + 4, false).map,
     }));
     mesh.renderOrder = 8;
     mesh.rotation.x = -0.28;
@@ -1795,8 +1795,9 @@ export function world(
               ? 0.82
               : 1 - Math.sin(vt * 0.018 + i) * 0.06 - (eFlash > 0.1 ? 0.12 : 0);
 
-      const buried = sp === 16 && windup;
-      if (sp === 20 && windup) {
+      const foe = sp - db.species.length;
+      const buried = foe === 0 && windup;
+      if (foe === 4 && windup) {
         for (const side of [-1, 1]) {
           if (echoCount >= echoes.length) break;
           const echo = echoes[echoCount++];
@@ -1918,16 +1919,16 @@ export function world(
         slot.ringMat.opacity = 1;
         if (emitStatus) fxDirector.emitAmbient(ex, ez, 7);
       }
-      if (windup && sp === 17) {
+      if (windup && foe === 1) {
         slot.ringMat.color.set(0x6dffff);
         slot.ring.position.set(ex + enemies[i+10]*0.45, 0.06, ez + enemies[i+11]*0.45);
       }
-      if (windup && sp === 18) {
+      if (windup && foe === 2) {
         slot.ringMat.color.set(0x94ff74);
         slot.ring.scale.setScalar(2 + 8 * ((vt % 620) / 620));
         slot.ringMat.opacity = 0.25;
       }
-      const showHp = !swarm && !buried && (sp === 20 || hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
+      const showHp = !swarm && !buried && (foe === 4 || hpRatio < 0.999 || elite || boss || treasure) && hpRatio > 0;
       slot.hpBg.visible = slot.hpFill.visible = showHp;
       if (showHp) {
         const hy = sc * 1.08 + 0.14;

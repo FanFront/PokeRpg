@@ -93,7 +93,7 @@ fn main() {
         }
     }
     println!(
-        "Verified {} maps, {} spirits (48 forms, 6 hostile species), {} awakenings, {} keystones, {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
+        "Verified {} maps, {} spirits (54 forms, 6 hostile species), {} awakenings, {} keystones, {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
         db.maps.len(),
         db.species.len(),
         db.awakenings.len(),
