@@ -1,6 +1,6 @@
 # Lumen Vale · First Light
 
-[English](https://www.google.com/search?q=.%2FREADME.md) | [简体中文](https://www.google.com/search?q=.%2FREADME-zh.md)
+[English](https://www.google.com/search?q=.%2FREADME.md) | [简体中文](https://www.google.com/search?q=.%2Freadme_zh.md)
 
 An original single-player **HD-2D roguelike survivor RPG** built with a deterministic **Rust/WASM** simulation core, **Three.js** pixel-art rendering, **React 19**, and **Tauri v2** (Web, Desktop, and ARM64 Android).
 
