@@ -54,7 +54,7 @@ impl Engine {
             hp_ratio,
             xp_ratio,
             stats.pickup_radius,
-            if g.map == 2 && g.run.status == RunStatus::Fighting {
+            if is_wild_map(g.map) && g.run.status == RunStatus::Fighting {
                 1.0
             } else {
                 0.0
@@ -76,6 +76,9 @@ impl Engine {
         // enemies_buf (stride 15)
         self.enemies_buf.clear();
         for e in &g.run.enemies {
+            let capturable = e.roaming
+                && e.hp > 0.0
+                && (e.hp <= e.max_hp * 0.35 || e.break_t > 0.0 || (e.shield_max > 0 && e.shield == 0));
             let flags = (if e.elite { 1 } else { 0 })
                 | (if e.boss { 2 } else { 0 })
                 | (if e.freeze_t > 0.0 { 4 } else { 0 })
@@ -87,7 +90,10 @@ impl Engine {
                 | (if e.mark_t > 0.0 { 256 } else { 0 })
                 | (if e.fragment { 512 } else { 0 })
                 | (if e.swarm { 1024 } else { 0 })
-                | (if e.bounty { 2048 } else { 0 });
+                | (if e.bounty { 2048 } else { 0 })
+                | (if e.roaming { 4096 } else { 0 })
+                | (if e.shiny { 8192 } else { 0 })
+                | (if capturable { 16384 } else { 0 });
             let state = match e.state {
                 EnemyState::Chase => 0.0,
                 EnemyState::Windup => 1.0,
@@ -135,7 +141,7 @@ impl Engine {
             ]);
         }
         // Pack Flame Orbit / Solar Corona orbs
-        if g.map == 2 {
+        if is_wild_map(g.map) {
             if let Some(orbit) = g.run.active_skills.iter().find(|s| s.id == 0) {
                 let evolved = orbit.level >= 6;
                 let orbs = if evolved {
@@ -234,6 +240,39 @@ impl Engine {
                 2.2,
                 g.run.shrine_prog,
                 2.2,
+            ]);
+        }
+
+        // Biome contraptions (kind 19)
+        for c in &g.run.contraptions {
+            let prog = if c.cd <= 0.0 {
+                1.0
+            } else {
+                (1.0 - c.cd / c.max_cd.max(0.01)).clamp(0.0, 0.99)
+            };
+            self.hazards_buf.extend_from_slice(&[
+                19.0,
+                c.kind as f32,
+                c.x,
+                c.y,
+                3.2,
+                prog,
+                3.2,
+            ]);
+        }
+
+        // Bond companion echoes (kind 20)
+        let b_len = g.run.bond_companions.len().max(1);
+        for (i, bc) in g.run.bond_companions.iter().enumerate() {
+            let ang = bc.angle + (i as f32 * TAU) / (b_len as f32);
+            self.hazards_buf.extend_from_slice(&[
+                20.0,
+                bc.species as f32,
+                g.x + ang.cos() * 1.45,
+                g.y + ang.sin() * 1.45,
+                0.6,
+                if bc.shiny { 1.0 } else { 0.0 },
+                0.6,
             ]);
         }
 

@@ -107,7 +107,7 @@ impl Game {
             region_species(draw, self.run.boss_kills as usize)
         };
         let (x, y) = self.find_spawn_pos().unwrap_or((
-            (self.x + 7.5).clamp(2.5, data().maps[2].width() as f32 - 2.5),
+            (self.x + 7.5).clamp(2.5, data().maps[self.map].width() as f32 - 2.5),
             self.y,
         ));
         self.spawn_enemy_at(sp, x, y, true, mini, !mini);
@@ -274,7 +274,7 @@ pub(super) fn rules(tier: u8) -> &'static ThreatTierDef {
     &tiers[(tier as usize).min(tiers.len() - 1)]
 }
 
-const CLASSIC: [usize; 3] = [6, 4, 5];
+pub(super) const CLASSIC: [usize; 3] = [6, 4, 5];
 
 // Each column draws from a distinct set of elements. Use a private RNG so
 // unrelated loot and combat rolls cannot change the scheduled encounters.
@@ -303,7 +303,7 @@ pub(super) fn lineup(mut seed: u32, tier: u8, clears: u32) -> [usize; 3] {
     pools.map(|pool| pool[roll(&mut seed, pool.len() as u32) as usize])
 }
 
-fn region_species(draw: [usize; 3], kills: usize) -> usize {
+pub(super) fn region_species(draw: [usize; 3], kills: usize) -> usize {
     (0..PARTNERS)
         .map(|i| (draw[2] + i * 5) % PARTNERS)
         .filter(|sp| !draw[..2].contains(sp))

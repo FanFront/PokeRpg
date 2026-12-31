@@ -36,9 +36,13 @@ mod poi;
 mod recap;
 mod awaken;
 mod keystone;
+mod biome;
+mod capture;
 pub use poi::*;
 pub use recap::*;
 pub use awaken::*;
+pub use biome::*;
+pub use capture::*;
 use roster::*;
 use std::f32::consts::TAU;
 
@@ -53,6 +57,7 @@ pub enum RunStatus {
     AwakenDraft,
     KeystoneDraft,
     ShrineDraft,
+    RouteDraft,
     Victory,
     Defeat,
 }
@@ -66,6 +71,7 @@ impl RunStatus {
                 | Self::AwakenDraft
                 | Self::KeystoneDraft
                 | Self::ShrineDraft
+                | Self::RouteDraft
         )
     }
 }
@@ -163,6 +169,12 @@ pub struct Enemy {
     pub shield_icd: f32,
     #[serde(default)]
     pub treasure: bool,
+    #[serde(default)]
+    pub roaming: bool,
+    #[serde(default)]
+    pub shiny: bool,
+    #[serde(default)]
+    pub nature: u8,
     #[serde(default)]
     pub mark_t: f32,
     #[serde(default)]
@@ -420,6 +432,26 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub shrine_choices: Vec<ShrineOffer>,
     #[serde(default)]
+    pub act: u8,
+    #[serde(default)]
+    pub visited_biomes: u8,
+    #[serde(default)]
+    pub route_modifier: Option<u8>,
+    #[serde(default)]
+    pub route_choices: Vec<RouteOffer>,
+    #[serde(default)]
+    pub contraptions: Vec<BiomeContraption>,
+    #[serde(default)]
+    pub biome_hazard_cd: f32,
+    #[serde(default)]
+    pub context_cd: f32,
+    #[serde(default)]
+    pub roaming_cd: f32,
+    #[serde(default)]
+    pub bond_companions: Vec<BondCompanion>,
+    #[serde(default)]
+    pub captured_count: u32,
+    #[serde(default)]
     pub on_field_t: f32,
     #[serde(default)]
     pub frenzy_trial_t: f32,
@@ -537,6 +569,16 @@ impl Default for SurvivorRun {
             awaken_choices: vec![],
             keystone_choices: vec![],
             shrine_choices: vec![],
+            act: 0,
+            visited_biomes: 1u8 << 2,
+            route_modifier: None,
+            route_choices: vec![],
+            contraptions: vec![],
+            biome_hazard_cd: 3.5,
+            context_cd: 0.0,
+            roaming_cd: 35.0,
+            bond_companions: vec![],
+            captured_count: 0,
             on_field_t: 0.0,
             frenzy_trial_t: 0.0,
             aegis_wave_icd: 0.0,
@@ -734,6 +776,21 @@ pub struct HudSnapshot {
     pub shrine_choices: Vec<ShrineOffer>,
     #[serde(default)]
     pub frenzy_trial_t: f32,
+    #[serde(default)]
+    pub act: u8,
+    #[serde(default)]
+    pub route_modifier: Option<u8>,
+    #[serde(default)]
+    pub route_choices: Vec<RouteOffer>,
+    #[serde(default)]
+    pub contraptions: Vec<ContraptionView>,
+    pub context_prompt: ContextPromptView,
+    #[serde(default)]
+    pub roaming_pos: Option<[f32; 3]>,
+    #[serde(default)]
+    pub bond_count: u8,
+    #[serde(default)]
+    pub captured_count: u32,
     pub boss: Option<BossView>,
     pub meta: MetaSnapshot,
 }
@@ -1193,6 +1250,9 @@ impl Game {
             break_t: 0.0,
             shield_icd: 0.0,
             treasure: true,
+            roaming: false,
+            shiny: false,
+            nature: 0,
             mark_t: 0.0,
             fragment: false,
             swarm: false,
@@ -1427,33 +1487,54 @@ impl Game {
             reaction_mult += crit_chance.min(0.95) * 2.2;
         }
 
+        let active_rec = self.active_mon().map(|m| self.meta.roster[m.id]);
+        let nat = active_rec
+            .and_then(|r| r.equipped_nature)
+            .and_then(|n| data().natures.get(n as usize));
+        let n_dmg = nat.map_or(1.0, |n| n.dmg_mult);
+        let n_spd = nat.map_or(1.0, |n| n.spd_mult);
+        let n_hp = nat.map_or(1.0, |n| n.hp_mult);
+        let n_crit = nat.map_or(0.0, |n| n.crit_bonus);
+        let n_area = nat.map_or(1.0, |n| n.area_mult);
+        let n_elem = nat.map_or(1.0, |n| n.elem_mult);
+        let n_heal = nat.map_or(1.0, |n| n.heal_mult);
+        let n_aspd = nat.map_or(1.0, |n| n.aspd_mult);
+        let n_shard = nat.map_or(1.0, |n| n.shard_mult);
+        let n_xp = nat.map_or(1.0, |n| n.xp_mult);
+        let shiny_shard = if active_rec.is_some_and(|r| r.shiny_unlocked && r.shiny_equipped) {
+            1.05
+        } else {
+            1.0
+        };
+        let route_shard = if self.run.route_modifier == Some(3) { 1.35 } else { 1.0 };
+
         Stats {
-            dmg_mult: star_mult * evo_atk * (1.0 + 0.16 * atk_lv + 0.12 * m_atk + self.run.bonus_dmg) * extra_atk_mult * harm * ks_lone_dmg * ks_gale_decay * awk_peb_atk,
-            move_speed,
-            cdr: ((1.0 - 0.09 * cdr_lv).max(0.45)) * haste_cdr * ult_cdr * syn_cdr * astrolabe_cdr * frenzy_cdr * ramp_cdr * phen_cdr * ks_lone_cdr * awk_dew_cdr,
-            max_hp_mult: (1.0 + 0.20 * hp_lv) * (1.0 + 0.12 * m_hp) * syn_hp * curse_hp * harm * ks_aegis_hp,
-            hp_regen: hp_regen * heal_mult * harm,
+            dmg_mult: star_mult * evo_atk * (1.0 + 0.16 * atk_lv + 0.12 * m_atk + self.run.bonus_dmg) * extra_atk_mult * harm * ks_lone_dmg * ks_gale_decay * awk_peb_atk * n_dmg,
+            move_speed: move_speed * n_spd,
+            cdr: (((1.0 - 0.09 * cdr_lv).max(0.45)) * haste_cdr * ult_cdr * syn_cdr * astrolabe_cdr * frenzy_cdr * ramp_cdr * phen_cdr * ks_lone_cdr * awk_dew_cdr) / n_aspd.max(0.5),
+            max_hp_mult: (1.0 + 0.20 * hp_lv) * (1.0 + 0.12 * m_hp) * syn_hp * curse_hp * harm * ks_aegis_hp * n_hp,
+            hp_regen: hp_regen * heal_mult * n_heal * harm,
             pickup_radius: 2.35 * (1.0 + 0.38 * mag_lv + 0.18 * m_mag),
-            xp_mult: xp_mult * harm,
-            area_mult,
+            xp_mult: xp_mult * harm * n_xp,
+            area_mult: area_mult * n_area,
             extra_proj,
-            crit_chance: crit_chance.min(0.95),
+            crit_chance: (crit_chance + n_crit).clamp(0.0, 0.95),
             crit_mult,
             egg_bonus: (1.0 + 0.05 * luck_lv + 0.04 * m_greed) * chalice_mult,
-            shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult * chalice_mult,
+            shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult * chalice_mult * n_shard * shiny_shard * route_shard,
             dmg_taken_mult,
-            bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench * lantern_bench * heal_mult,
+            bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench * lantern_bench * heal_mult * n_heal,
             dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv - 0.10 * dash_lv - 0.06 * m_spd) * dash_cd_rel * dash_cd_awk).max(0.75),
-            reaction_mult,
+            reaction_mult: reaction_mult * n_elem,
             reaction_aoe_mult,
             shatter_mult,
             res_mult,
             trait_scale,
-            break_dmg_mult,
+            break_dmg_mult: break_dmg_mult * n_elem,
             dash_pulse_lv: dash_lv,
             graze_radius_mult: (if has_rel(17) { 1.25 } else { 1.0 }) * graze_awk,
             graze_res_mult: 1.0 + 0.18 * dash_lv,
-            heal_mult,
+            heal_mult: heal_mult * n_heal,
             hazard_dur_mult: hazard_dur_mult * ks_domain_dur,
             hazard_rate_mult: hazard_rate_mult * ks_domain_rate,
             enemy_bullet_spd_mult: if has_rel(33) { 1.15 } else { 1.0 },
@@ -1513,6 +1594,7 @@ impl Game {
             event_cd: 35.0 - director::rules(tier).event_advance,
             ..Default::default()
         };
+        self.spawn_biome_contraptions();
         self.spawn_pack(20, TAU, 6.3);
     }
 
@@ -1529,7 +1611,7 @@ impl Game {
         if i >= self.team.len() || self.team[i].hp <= 0 || i == self.active {
             return vec![];
         }
-        if self.map == 2 && self.run.status == RunStatus::Fighting {
+        if is_wild_map(self.map) && self.run.status == RunStatus::Fighting {
             if self.run.switch_cd > 0.0 {
                 return vec![];
             }
@@ -1671,6 +1753,9 @@ impl Game {
     }
 
     pub fn pick_upgrade(&mut self, idx: usize) -> Vec<String> {
+        if self.run.status == RunStatus::RouteDraft {
+            return self.pick_route(idx);
+        }
         if self.run.status == RunStatus::AwakenDraft {
             return self.pick_awaken_choice(idx);
         }
@@ -1780,7 +1865,7 @@ impl Game {
     }
 
     pub fn trigger_ultimate(&mut self) -> Vec<String> {
-        if self.map != 2 || self.run.status != RunStatus::Fighting || self.run.resonance < 100.0 {
+        if !is_wild_map(self.map) || self.run.status != RunStatus::Fighting || self.run.resonance < 100.0 {
             return vec![];
         }
         let Some(mon) = self.active_mon().cloned() else {
@@ -2239,6 +2324,9 @@ curve: 0.0,
             break_t: 0.0,
             shield_icd: 0.0,
             treasure: false,
+            roaming: false,
+            shiny: false,
+            nature: 0,
             mark_t: 0.0,
             fragment: false,
             swarm: false,
@@ -2280,11 +2368,11 @@ curve: 0.0,
             self.run.last_portal_prompt = (self.run.last_portal_prompt - dt).max(0.0);
         }
 
-        if self.map != 2 || self.run.status == RunStatus::Fighting {
+        if !is_wild_map(self.map) || self.run.status == RunStatus::Fighting {
             self.minutes = (self.minutes + dt * 2.2) % 1440.0;
         }
 
-        if self.map == 2 && self.run.status != RunStatus::Fighting {
+        if is_wild_map(self.map) && self.run.status != RunStatus::Fighting {
             return events;
         }
 
@@ -2327,7 +2415,7 @@ curve: 0.0,
             self.run.cast_pulse = (self.run.cast_pulse - dt * 4.5).max(0.0);
         }
 
-        if dash && self.map == 2 && self.run.status == RunStatus::Fighting && self.run.dash_cd <= 0.0 {
+        if dash && is_wild_map(self.map) && self.run.status == RunStatus::Fighting && self.run.dash_cd <= 0.0 {
             self.run.dash_cd = stats.dash_cd_max;
             let guard = self.path_rank(1);
             if guard > 0 {
@@ -2402,10 +2490,11 @@ curve: 0.0,
 
         let (vx, vy, moving) = if self.run.dash_t > 0.0 {
             self.run.dash_t = (self.run.dash_t - dt).max(0.0);
-            let s = stats.move_speed * 2.55;
+            let ice_boost = if self.map == BIOME_FROST { 1.22 } else { 1.0 };
+            let s = stats.move_speed * 2.55 * ice_boost;
             (self.run.dash_dx * s, self.run.dash_dy * s, true)
         } else {
-            let s = if self.map == 2 { stats.move_speed } else { 4.2 };
+            let s = if is_wild_map(self.map) { stats.move_speed } else { 4.2 };
             (in_x * s, in_y * s, mag > 0.08)
         };
         self.run.moving = moving;
@@ -2528,13 +2617,24 @@ curve: 0.0,
 
         // Assist Switch passive charge for bench spirits
         self.tick_terrain(dt);
+        if self.run.context_cd > 0.0 {
+            self.run.context_cd = (self.run.context_cd - dt).max(0.0);
+        }
+        self.tick_biome_systems(dt, &mut events);
+        self.tick_bond_companions(dt);
+        let n_assist = self
+            .active_mon()
+            .and_then(|m| self.meta.roster[m.id].equipped_nature)
+            .and_then(|n| data().natures.get(n as usize))
+            .map_or(1.0, |n| n.assist_mult);
         let syns = self.active_synergies();
         let tags = self.relic_tag_counts();
         let assist_mult = (if syns.contains(&0) { 1.25 } else { 1.0 })
             * (if self.relic_count(2) > 0 { 1.50 } else { 1.0 })
             * (if self.relic_count(23) > 0 { 1.35 } else { 1.0 })
             * (if tags[4] >= 2 { 1.30 } else { 1.0 })
-            * (if self.run.terrain.lantern_active { 1.30 } else { 1.0 });
+            * (if self.run.terrain.lantern_active { 1.30 } else { 1.0 })
+            * n_assist;
         for i in 0..self.team.len().min(6) {
             if i != self.active && self.team[i].hp > 0 {
                 self.run.assist_charge[i] = (self.run.assist_charge[i] + 10.0 * dt * assist_mult).min(100.0);
@@ -4454,6 +4554,13 @@ curve: 0.0,
                     self.tick_field(&mut h, dt);
                     if h.age < h.duration { keep.push(h); }
                 }
+                17 | 18 => {
+                    if h.age >= h.duration {
+                        self.biome_hazard_impact(h.kind, h.x, h.y, h.radius, h.damage);
+                    } else {
+                        keep.push(h);
+                    }
+                }
                 0 | 5 => {
                     // Spore Pool / Venom Bloom Vortex
                     if h.kind == 5 {
@@ -6241,6 +6348,7 @@ curve: 0.0,
         let mut alive = vec![];
         let mut drops = vec![];
         let mut boss_killed = false;
+        let mut mini_boss_killed = false;
         let mut splits = vec![];
         let enemies = std::mem::take(&mut self.run.enemies);
         for e in enemies {
@@ -6368,6 +6476,9 @@ curve: 0.0,
             if e.treasure || e.mini_boss || (e.elite && !e.boss && randf(&mut self.seed) < 0.35) {
                 drops.push((4, 0, e.x + 0.35, e.y - 0.35, 1));
             }
+            if e.mini_boss && !e.boss {
+                mini_boss_killed = true;
+            }
             if e.boss {
                 drops.push((2, 0, e.x + 0.5, e.y, 0));
                 drops.push((4, 0, e.x + 0.35, e.y - 0.35, 2));
@@ -6440,7 +6551,10 @@ curve: 0.0,
             } else {
                 events.push("Boss defeated!".into());
                 self.on_endless_boss_killed(events);
+                self.open_route_draft(true, events);
             }
+        } else if mini_boss_killed && !self.run.endless && self.run.act < 2 {
+            self.open_route_draft(false, events);
         }
     }
 
@@ -6820,7 +6934,7 @@ curve: 0.0,
                     keystone: self.run.keystone.map(|k| (k as usize, self.run.keystone_overloaded)),
                 }),
             milestones: [MINI_TIMES[0], MINI_TIMES[1], REGION_TIME],
-            next_target: if self.map != 2 || boss.as_ref().is_some_and(|b| !b.mini_boss) {
+            next_target: if !is_wild_map(self.map) || boss.as_ref().is_some_and(|b| !b.mini_boss) {
                 None
             } else if self.run.endless {
                 Some(("endless", self.run.next_boss_time))
@@ -6899,6 +7013,19 @@ curve: 0.0,
             keystone_choices: self.run.keystone_choices.clone(),
             shrine_choices: self.run.shrine_choices.clone(),
             frenzy_trial_t: self.run.frenzy_trial_t,
+            act: self.run.act,
+            route_modifier: self.run.route_modifier,
+            route_choices: self.run.route_choices.clone(),
+            contraptions: self.contraption_views(),
+            context_prompt: self.context_prompt_view(),
+            roaming_pos: self
+                .run
+                .enemies
+                .iter()
+                .find(|e| e.roaming && e.hp > 0.0)
+                .map(|e| [e.x, e.y, if is_capturable(e) { 1.0 } else { 0.0 }]),
+            bond_count: self.run.bond_companions.len() as u8,
+            captured_count: self.run.captured_count,
             boss,
             meta: self.meta_snapshot(),
         }

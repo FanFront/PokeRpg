@@ -1625,6 +1625,51 @@ export function effects(scene: T.Scene) {
           slot.beamMat.opacity = 0.58;
         }
         if (emitTrail && Math.random() < 0.25) emitAmbient(hx, hz, kind === 7 ? 4 : 6);
+      } else if (kind === 17 || kind === 18) {
+        // Biome Hazard telegraph: 17=Lava Vent, 18=Storm Strike (affects both player & enemies)
+        const radius = Math.max(0.6, x2);
+        const isLava = kind === 17;
+        slot.disc.visible = true;
+        slot.disc.renderOrder = 3;
+        slot.disc.position.set(hx, 0.055, hz);
+        slot.disc.scale.setScalar(radius);
+        slot.discMat.uniforms.uMode.value = 1;
+        slot.discMat.uniforms.uProgress.value = y2;
+        slot.discMat.uniforms.uColor.value.set(isLava ? "#ff5722" : "#b388ff").multiplyScalar(1.3);
+        slot.discMat.uniforms.uColor2.value.set(isLava ? "#ffd54f" : "#e1f5fe");
+        slot.discMat.uniforms.uOpacity.value = 0.45 + 0.45 * y2;
+        if (emitTrail && Math.random() < 0.25) emitAmbient(hx, hz, isLava ? 2 : 4);
+      } else if (kind === 19) {
+        // Biome Contraption: 0=WindChime, 1=EmberCluster, 2=ResonantIcicle, 3=StormPylon
+        const ready = y2 >= 0.999;
+        const cCol = elem === 1 ? "#ff7a33" : elem === 2 ? "#6eeeff" : elem === 3 ? "#b388ff" : "#78f0a4";
+        slot.disc.visible = true;
+        slot.disc.renderOrder = 3;
+        slot.disc.position.set(hx, 0.06, hz);
+        slot.disc.scale.setScalar(ready ? 1.55 + Math.sin(animClock * 4.5) * 0.14 : 1.05);
+        slot.discMat.uniforms.uMode.value = 5;
+        slot.discMat.uniforms.uProgress.value = y2;
+        slot.discMat.uniforms.uColor.value.set(cCol).multiplyScalar(ready ? 1.65 : 0.65);
+        slot.discMat.uniforms.uColor2.value.set("#ffffff");
+        slot.discMat.uniforms.uOpacity.value = ready ? 0.85 : 0.34;
+        if (ready) {
+          slot.beam.visible = true;
+          slot.beam.position.set(hx, 1.3, hz);
+          slot.beam.scale.set(0.28, 2.6, 0.28);
+          slot.beamMat.color.set(cCol);
+          slot.beamMat.opacity = 0.28 + 0.14 * Math.sin(animClock * 5.0);
+        }
+      } else if (kind === 20) {
+        // Bond Companion Echo
+        slot.disc.visible = true;
+        slot.disc.renderOrder = 4;
+        slot.disc.position.set(hx, 0.18, hz);
+        slot.disc.scale.setScalar(0.55);
+        slot.discMat.uniforms.uMode.value = 5;
+        slot.discMat.uniforms.uProgress.value = 1;
+        slot.discMat.uniforms.uColor.value.set(y2 > 0.5 ? "#ffe566" : "#80e8ff").multiplyScalar(1.4);
+        slot.discMat.uniforms.uColor2.value.set("#ffffff");
+        slot.discMat.uniforms.uOpacity.value = 0.72;
       } else {
         // Familiar (10), Bramble Bloom (13), Magma Mine (15)
         const isMine = kind === 15;
@@ -1657,7 +1702,25 @@ export function effects(scene: T.Scene) {
       const radius = fx[i + 6];
       const value = fx[i + 7];
       const tint = colorFor(elem);
-      if (kind === 0) {
+      if (kind === 15) {
+        // Lumen Orb Capture burst
+        const col = value > 0.5 ? "#ffe566" : "#7cf7ff";
+        ringBurst(x, z, Math.max(1.8, radius), col, value > 0.5 ? 28 : 20, 2, 10);
+        burst(x, z, col, value > 0.5 ? 24 : 16, 5.2, 0.28, 0.65, 1.2, 2, 0, elemTile(elem));
+        flashLight(x, z, col, 6.0, 0.35);
+      } else if (kind === 16) {
+        // Biome Contraption detonation
+        ringBurst(x, z, Math.max(2.6, radius), tint, 28, 2, 10);
+        burst(x, z, tint, 26, 6.8, 0.3, 0.55, 1.1, 1, 0, elemTile(elem));
+        flashLight(x, z, tint, 7.2, 0.4);
+        onShake?.(0.35);
+      } else if (kind === 17 || kind === 18) {
+        // 17=Bench Flash Assist, 18=Solo Lumen Pulse
+        ringBurst(x, z, Math.max(2.2, radius), tint, kind === 17 ? 20 : 16, 2, 10);
+        burst(x, z, tint, kind === 17 ? 18 : 14, 5.6, 0.24, 0.42, 0.9, 1, 0, elemTile(elem));
+        flashLight(x, z, tint, 5.2, 0.25);
+        onShake?.(kind === 17 ? 0.22 : 0.14);
+      } else if (kind === 0) {
         priority = (value & 1) !== 0;
         if (priority) {
           requestedHold = Math.max(requestedHold, 0.03);

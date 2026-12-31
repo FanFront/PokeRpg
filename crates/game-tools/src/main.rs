@@ -33,6 +33,17 @@ fn main() {
         assert!(k.kind < db.types.len());
         assert!(!k.name.is_empty() && !k.bonus.is_empty() && !k.cost.is_empty() && !k.overload.is_empty());
     }
+    assert_eq!(db.natures.len(), 8);
+    for (i, n) in db.natures.iter().enumerate() {
+        assert_eq!(n.id as usize, i);
+        assert!(!n.name.is_empty() && !n.bonus.is_empty() && !n.cost.is_empty());
+    }
+    assert_eq!(db.route_modifiers.len(), 6);
+    for (i, m) in db.route_modifiers.iter().enumerate() {
+        assert_eq!(m.id as usize, i);
+        assert!(!m.name.is_empty() && !m.risk.is_empty() && !m.reward.is_empty());
+    }
+    assert_eq!(db.maps.len(), 6);
     assert_eq!(db.quests.len(), 9);
     assert_eq!(db.chart.len(), db.types.len());
     for row in &db.chart {
@@ -118,6 +129,9 @@ fn main() {
                 }
                 if g.run.resonance >= 100.0 {
                     g.act(Command::Ultimate);
+                }
+                if step % 73 == 0 {
+                    g.act(Command::ContextAction);
                 }
                 peak = peak.max(g.run.enemies.len());
                 nearby += g

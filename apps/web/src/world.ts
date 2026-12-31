@@ -892,7 +892,7 @@ export function world(
       addLightGlow(bx, 1.24, bz, 0xff9a44, 2.35, addLight);
     }
 
-    const useShaderGround = map === 0 || map === 2;
+    const useShaderGround = map === 0 || map >= 2;
     const cleanupList: Array<() => void> = [];
 
     if (useShaderGround) {
@@ -1473,7 +1473,7 @@ export function world(
     const dashDx = p[22] || 0;
     const dashDy = p[23] || 0;
     const activeShiny = (p[24] || 0) > 0.5;
-    const wild = map === 2;
+    const wild = map >= 2;
 
     if (map !== current) {
       moves.reset();
@@ -1760,11 +1760,14 @@ export function world(
       const wet = (flags & 128) !== 0;
       const swarm = (flags & 1024) !== 0;
       const bounty = (flags & 2048) !== 0;
-      const sc = swarm ? 0.92 : (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure ? 1.32 : 1.15;
+      const roaming = (flags & 4096) !== 0;
+      const shiny = (flags & 8192) !== 0;
+      const capturable = (flags & 16384) !== 0;
+      const sc = swarm ? 0.92 : (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure || roaming ? 1.32 : 1.15;
 
       const slot = enemyPool[ei++];
       slot.sprite.castShadow = !swarm;
-      const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0, treasure);
+      const texMat = spiritMat(sp, eFace < 0, boss ? 2 : elite ? 1 : 0, treasure || shiny);
       if (slot.spriteMat.map !== texMat.map) {
         slot.spriteMat.map = texMat.map;
         slot.spriteMat.needsUpdate = true;
@@ -1828,6 +1831,12 @@ export function world(
         slot.uniforms.uOutlineAlpha.value = enraged
           ? 0.88 + 0.12 * Math.sin(vt * 0.022)
           : 0.92;
+      } else if (capturable) {
+        slot.uniforms.uOutlineColor.value.setHex(shiny ? 0xffe552 : 0x6bf5ff);
+        slot.uniforms.uOutlineAlpha.value = 0.72 + 0.28 * Math.sin(vt * 0.032);
+      } else if (roaming) {
+        slot.uniforms.uOutlineColor.value.setHex(shiny ? 0xffe552 : 0xff7af5);
+        slot.uniforms.uOutlineAlpha.value = 0.9;
       } else if (bounty) {
         slot.uniforms.uOutlineColor.value.setHex(0xff6b4a);
         slot.uniforms.uOutlineAlpha.value = 0.92;
@@ -1843,7 +1852,9 @@ export function world(
       } else {
         slot.uniforms.uOutlineAlpha.value = 0;
       }
-      if (broken) {
+      if (capturable) {
+        slot.spriteMat.emissive.set(shiny ? 0xffe552 : 0x6bf5ff).multiplyScalar(0.35 + Math.sin(vt * 0.032) * 0.2);
+      } else if (broken) {
         slot.spriteMat.emissive.set(0xffdf6b).multiplyScalar(0.38 + Math.sin(vt * 0.02) * 0.14);
       } else if (treasure) {
         slot.spriteMat.emissive.set(0xffe066).multiplyScalar(0.42 + Math.sin(vt * 0.016) * 0.16);

@@ -176,6 +176,38 @@ pub struct Progression {
     pub training: [(u32, u32); 5],
 }
 
+#[derive(Deserialize, Clone, Debug)]
+pub struct NatureDef {
+    pub id: u8,
+    pub name: String,
+    pub dmg_mult: f32,
+    pub spd_mult: f32,
+    pub hp_mult: f32,
+    pub assist_mult: f32,
+    pub crit_bonus: f32,
+    pub area_mult: f32,
+    pub elem_mult: f32,
+    pub heal_mult: f32,
+    pub shield_mult: f32,
+    pub aspd_mult: f32,
+    pub shard_mult: f32,
+    pub xp_mult: f32,
+    pub bonus: String,
+    pub cost: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct RouteModifierDef {
+    pub id: u8,
+    pub name: String,
+    pub risk: String,
+    pub reward: String,
+}
+
+pub const fn is_wild_map(map: usize) -> bool {
+    map >= 2
+}
+
 #[derive(Deserialize)]
 pub struct Registry {
     pub species: Vec<Species>,
@@ -191,6 +223,8 @@ pub struct Registry {
     pub synergies: Vec<SynergyDef>,
     pub awakenings: Vec<AwakeningDef>,
     pub keystones: Vec<KeystoneDef>,
+    pub natures: Vec<NatureDef>,
+    pub route_modifiers: Vec<RouteModifierDef>,
     pub maps: Vec<Map>,
     pub chart: Vec<Vec<f32>>,
     pub types: Vec<String>,
@@ -387,6 +421,11 @@ pub enum Command {
     SetAutoCast(bool),
     ClaimMilestone(usize),
     ClaimAllMilestones,
+    ContextAction,
+    PickRoute(usize),
+    CampSwapLead(usize),
+    EquipNature { sp: usize, nature: Option<u8> },
+    ToggleShiny(usize),
 }
 
 impl Default for Game {
@@ -536,6 +575,11 @@ impl Game {
             SetThreat(tier) => return self.set_threat(tier),
             ClaimMilestone(id) => return self.claim_milestone(id),
             ClaimAllMilestones => return self.claim_all_milestones(),
+            ContextAction => return self.context_action(),
+            PickRoute(i) => return self.pick_route(i),
+            CampSwapLead(i) => return self.camp_swap_lead(i),
+            EquipNature { sp, nature } => return self.equip_nature(sp, nature),
+            ToggleShiny(sp) => return self.toggle_shiny(sp),
             SetAutoCast(on) => {
                 self.auto_cast = on;
                 return vec![if on {
@@ -564,7 +608,7 @@ impl Game {
                 return vec![db.maps[2].name.clone()];
             }
             ContinueEndless => {
-                if self.map == 2 && self.run.status == RunStatus::Victory && !self.run.extracted {
+                if is_wild_map(self.map) && self.run.status == RunStatus::Victory && !self.run.extracted {
                     self.run.status = RunStatus::Fighting;
                     self.run.endless = true;
                     self.run.invuln = self.run.invuln.max(1.2);
@@ -914,6 +958,8 @@ mod tests {
         g.run.enemies[idx].hp = 0.0;
         let mut ev = vec![];
         g.cleanup_dead_enemies(&mut ev);
+        assert_eq!(g.run.status, RunStatus::RouteDraft);
+        g.pick_route(0);
         assert_eq!(g.run.status, RunStatus::Fighting);
         assert!(ev.iter().any(|m| m == "Boss defeated!"));
         assert_eq!(g.run.boss_kills, 2);

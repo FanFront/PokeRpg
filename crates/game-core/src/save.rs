@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 9,
+            schema_version: 10,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,7 +81,7 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 | 5 | 6 | 7 | 8 | 9 => (),
+            4 | 5 | 6 | 7 | 8 | 9 | 10 => (),
             _ => return None,
         }
         if env.schema_version < 5 {
@@ -151,7 +151,7 @@ impl Game {
             || g.minutes < 0.0
             || g.minutes >= 1440.0
             || g.serial > 100_000_000
-            || (g.map == 2 && g.team.is_empty())
+            || (is_wild_map(g.map) && g.team.is_empty())
             || (!g.team.is_empty() && g.active >= g.team.len())
             || g.meta.threat_unlocked >= db.threat_tiers.len() as u8
             || g.meta.selected_threat > g.meta.threat_unlocked
@@ -163,6 +163,14 @@ impl Game {
                 || r.paths.iter().any(|&v| v as usize > db.progression.training.len())
                 || r.star_progress >= 10 { return None; }
             if i >= db.species.len() || r.evo > 2 || !(1..=5).contains(&r.stars) {
+                return None;
+            }
+            if let Some(n) = r.equipped_nature {
+                if n >= 8 || (r.natures_unlocked & (1u8 << n)) == 0 {
+                    return None;
+                }
+            }
+            if r.shiny_equipped && !r.shiny_unlocked {
                 return None;
             }
         }
@@ -444,7 +452,7 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     village.meta.selected_threat = 1;
     village.meta.shards = 640;
     let mut env: Envelope = serde_json::from_str(&village.save()).unwrap();
-    assert_eq!(env.schema_version, 9);
+    assert_eq!(env.schema_version, 10);
     let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
     let meta_obj = v["meta"].as_object_mut().unwrap();
     for key in [
@@ -471,7 +479,7 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     // Re-save as v9 and round-trip cleanly
     let resaved = loaded_village.save();
     let resaved_env: Envelope = serde_json::from_str(&resaved).unwrap();
-    assert_eq!(resaved_env.schema_version, 9);
+    assert_eq!(resaved_env.schema_version, 10);
     assert_eq!(Game::load(&resaved).unwrap(), loaded_village);
 
     // 2. Active in-flight v7 endless run initializes extraction state cleanly
@@ -524,7 +532,7 @@ fn migrate_v8_to_v9_and_roundtrip_codex() {
     g.enter_wild();
     let v9 = g.save();
     let mut env: Envelope = serde_json::from_str(&v9).unwrap();
-    assert_eq!(env.schema_version, 9);
+    assert_eq!(env.schema_version, 10);
 
     // Downgrade envelope to schema 8 and strip new fields
     env.schema_version = 8;

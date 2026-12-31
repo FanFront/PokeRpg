@@ -893,6 +893,18 @@ export function createSfx(options?: {
             put({ category: "kill", priority: 0, elem, radius, value });
           }
           break;
+        case 15:
+          put({ category: "levelup", priority: 2, elem, radius, value });
+          break;
+        case 16:
+          put({ category: "shockwave", priority: 2, elem, radius, value });
+          break;
+        case 17:
+          put({ category: "assist", priority: 1, elem, radius, value });
+          break;
+        case 18:
+          put({ category: "reaction", priority: 1, elem, radius, value });
+          break;
       }
     }
 

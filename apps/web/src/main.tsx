@@ -208,7 +208,7 @@ export interface HudSnapshot {
   total_kills: number;
   eggs_hatched: number;
   near_npc: string | null;
-  status: "Exploring" | "Fighting" | "LevelUp" | "RelicDraft" | "AwakenDraft" | "KeystoneDraft" | "ShrineDraft" | "Victory" | "Defeat";
+  status: "Exploring" | "Fighting" | "LevelUp" | "RelicDraft" | "AwakenDraft" | "KeystoneDraft" | "ShrineDraft" | "RouteDraft" | "Victory" | "Defeat";
   mob_count: number;
   elapsed: number;
   wave: number;
@@ -258,6 +258,14 @@ export interface HudSnapshot {
   keystone_choices: number[];
   shrine_choices: ShrineOffer[];
   frenzy_trial_t: number;
+  act?: number;
+  route_modifier?: number | null;
+  route_choices?: { map_id: number; modifier_id: number; next_boss_species: number; next_boss_weak_mask: number; stay_current?: boolean }[];
+  contraptions?: { kind: number; x: number; y: number; ready: boolean; cd_ratio: number }[];
+  context_prompt?: { kind: string; ready: boolean; cd_ratio: number; species?: number | null; contraption_kind?: number | null };
+  roaming_pos?: [number, number, number] | null;
+  bond_count?: number;
+  captured_count?: number;
   boss: BossView | null;
   meta: MetaSnapshot;
 }
@@ -267,7 +275,8 @@ const isDraftStatus = (s: HudSnapshot["status"]) =>
   s === "RelicDraft" ||
   s === "AwakenDraft" ||
   s === "KeystoneDraft" ||
-  s === "ShrineDraft";
+  s === "ShrineDraft" ||
+  s === "RouteDraft";
 
 const wasm = await init();
 await Promise.all([preloadSprites(), preloadTiles()]);
@@ -313,7 +322,7 @@ function syncMusicIntensity() {
       paused:
         onTitle ||
         panel !== "" ||
-        (hud.map === 2 && hud.status !== "Fighting"),
+        (hud.map >= 2 && hud.status !== "Fighting"),
       onTitle,
       hasPanel: panel !== "",
     }),
@@ -465,31 +474,45 @@ function updateRadar({ player, enemies }: FrameBuffers) {
   const canvas = document.querySelector<HTMLCanvasElement>(".wild-radar");
   const ctx = canvas?.getContext("2d");
   if (!ctx || !canvas) return;
-  if (!radarBase) {
+  const mapRows = db.maps[hud.map]?.rows ?? db.maps[2].rows;
+  const expectedW = mapRows[0].length * 2;
+  const expectedH = mapRows.length * 2;
+  if (canvas.width !== expectedW || canvas.height !== expectedH) {
+    canvas.width = expectedW;
+    canvas.height = expectedH;
+    radarBase = undefined;
+  }
+  if (!radarBase || (radarBase as any).datasetMap !== hud.map) {
     radarBase = document.createElement("canvas");
     radarBase.width = canvas.width;
     radarBase.height = canvas.height;
+    (radarBase as any).datasetMap = hud.map;
     const base = radarBase.getContext("2d")!;
-    db.maps[2].rows.forEach((row, y) =>
+    mapRows.forEach((row, y) =>
       [...row].forEach((tile, x) => {
-        if (tile === "~") base.fillStyle = "#2f6b8c";
-        else if (tile === "T") base.fillStyle = x > 62 && y < 35 ? "#5b3b24" : "#153336";
+        if (tile === "~") base.fillStyle = hud.map === 3 ? "#c84b1e" : hud.map === 4 ? "#67b7dc" : "#2f6b8c";
+        else if (tile === "T" || tile === "#") base.fillStyle = hud.map === 3 ? "#2c1916" : hud.map === 4 ? "#2e485c" : hud.map === 5 ? "#262244" : x > 62 && y < 35 ? "#5b3b24" : "#153336";
         else if (tile === "O") base.fillStyle = "#6f7f7d";
-        else if (tile === "U") base.fillStyle = "#c2b394";
-        else if (tile === "=") base.fillStyle = "#967448";
-        else if (tile === "g") base.fillStyle = "#24533c";
+        else if (tile === "U") base.fillStyle = hud.map === 4 ? "#bfefff" : "#c2b394";
+        else if (tile === "=") base.fillStyle = hud.map === 3 ? "#6b554c" : hud.map === 5 ? "#564b7a" : "#967448";
+        else if (tile === "g") base.fillStyle = hud.map === 3 ? "#4b2c25" : hud.map === 4 ? "#8db8ce" : hud.map === 5 ? "#3f3868" : "#24533c";
         else if (tile === "i") base.fillStyle = "#ffd66b";
         else {
-          const inRuins = x >= 42 && x <= 68 && y >= 24 && y <= 48;
-          const inAutumn = x >= 63 && y <= 34;
-          const inSouth = y >= 46;
-          base.fillStyle = inRuins
-            ? "#44574c"
-            : inAutumn
-              ? "#515636"
-              : inSouth
-                ? "#2b5944"
-                : "#325c48";
+          if (hud.map === 3) base.fillStyle = "#4c2620";
+          else if (hud.map === 4) base.fillStyle = "#52788f";
+          else if (hud.map === 5) base.fillStyle = "#2f2a4f";
+          else {
+            const inRuins = x >= 42 && x <= 68 && y >= 24 && y <= 48;
+            const inAutumn = x >= 63 && y <= 34;
+            const inSouth = y >= 46;
+            base.fillStyle = inRuins
+              ? "#44574c"
+              : inAutumn
+                ? "#515636"
+                : inSouth
+                  ? "#2b5944"
+                  : "#325c48";
+          }
         }
         base.fillRect(x * 2, y * 2, 2, 2);
       }),
@@ -500,6 +523,12 @@ function updateRadar({ player, enemies }: FrameBuffers) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x * 2 + 1 - size / 2), Math.round(y * 2 + 1 - size / 2), size, size);
   };
+  for (const c of hud.contraptions ?? []) {
+    mark(c.x, c.y, c.ready ? 5 : 3, c.ready ? "#6bf5ff" : "#447788");
+  }
+  if (hud.roaming_pos) {
+    mark(hud.roaming_pos[0], hud.roaming_pos[1], 6, hud.roaming_pos[2] > 0.5 ? "#ffe552" : "#ff7af5");
+  }
   for (let i = 0; i < enemies.length; i += 15) {
     const rare = enemies[i + 5] & 3;
     const isBounty = (enemies[i + 5] & 2048) !== 0;
@@ -854,7 +883,7 @@ const waypointNodes = Array.from({ length: WAYPOINT_POOL }, () => {
 });
 
 function updateOverlay(data: WorldOverlay) {
-  const show = !onTitle && !panel && hud.map === 2 && hud.status === "Fighting";
+  const show = !onTitle && !panel && hud.map >= 2 && hud.status === "Fighting";
   let bi = 0;
   if (show) {
     for (const e of data.enemies) {
@@ -938,7 +967,7 @@ const view = world(
   document.querySelector("canvas")!,
   (dt) => {
     tickPopups(dt);
-    const paused = onTitle || panel !== "" || (hud.map === 2 && hud.status !== "Fighting");
+    const paused = onTitle || panel !== "" || (hud.map >= 2 && hud.status !== "Fighting");
     const [mx, my] = paused ? [0, 0] : readMoveVector();
     const dash = !paused && dashQueued;
     dashQueued = false;
@@ -990,7 +1019,7 @@ const view = world(
 
     const now = performance.now();
     if (events.length || bufs.player[14] > 0.5 || now - lastHudPush > 90) {
-      if (!paused && vfxSettings.shake > 0 && bufs.player[14] > 0.7 && hud.map === 2) {
+      if (!paused && vfxSettings.shake > 0 && bufs.player[14] > 0.7 && hud.map >= 2) {
         view?.hit();
         pal.vibrate();
       }
@@ -1001,7 +1030,7 @@ const view = world(
       const extActive = !!hud.extraction;
       const extProg = hud.extraction?.progress ?? 0;
       const extDone = !!hud.report?.extracted;
-      if (!paused && hud.map === 2) {
+      if (!paused && hud.map >= 2) {
         if (extDone && !prevExtracted) {
           sfx.playExtraction("complete");
         } else if (extActive && !prevExtActive) {
@@ -1016,10 +1045,10 @@ const view = world(
       if (!paused) observe(previous, hud, !!(mx || my));
       if (beforeStatus !== hud.status) clearControls();
       syncMusicIntensity();
-      if (hud.map === 2) updateRadar(bufs);
+      if (hud.map >= 2) updateRadar(bufs);
       // Trigger boss arrival banner
       const curBossSp = hud.boss ? hud.boss.species : -1;
-      if (hud.map === 2 && curBossSp >= 0 && curBossSp !== lastBossSp) {
+      if (hud.map >= 2 && curBossSp >= 0 && curBossSp !== lastBossSp) {
         lastBossSp = curBossSp;
         bossBannerName = t(db.species[curBossSp].name);
         clearTimeout(bossBannerTimer);
@@ -1378,14 +1407,14 @@ function SanctuaryContent() {
                     <Training h={hud} id={selSpecies} send={send} />
                     <div className="insp-actions">
                       <button
-                        disabled={hud.map === 2 || isLead}
+                        disabled={hud.map >= 2 || isLead}
                         onClick={() => send({ SetLead: selSpecies })}
                       >
                         {t(isLead ? "Lead" : "Set Lead")}
                       </button>
                       <button
                         disabled={
-                          hud.map === 2 ||
+                          hud.map >= 2 ||
                           (inSquad && meta.squad.length <= 1) ||
                           (!inSquad && meta.squad.length >= meta.max_squad)
                         }
@@ -1703,7 +1732,7 @@ function CurrentBuildView() {
 function panelContent() {
   if (panel === "Sanctuary") return <SanctuaryContent />;
   if (panel === "Menu") {
-    const inWild = hud.map === 2;
+    const inWild = hud.map >= 2;
     const lead = hud.team[hud.active] ?? hud.team[0];
     const leadSp = lead ? db.species[lead.id] : null;
     const eggsSum = totalEggs(hud.meta);
@@ -2286,7 +2315,7 @@ function WildHud() {
           <strong>{bossBannerName}</strong>
         </div>
       )}
-      <canvas className="wild-radar" width={db.maps[2].rows[0].length*2} height={db.maps[2].rows.length*2} aria-label={language==="zh-CN"?"野外地图":"Wild map"}/>
+      <canvas className="wild-radar" width={(db.maps[hud.map]?.rows[0].length ?? 108)*2} height={(db.maps[hud.map]?.rows.length ?? 72)*2} aria-label={language==="zh-CN"?"野外地图":"Wild map"}/>
       <div className="survivor-top">
         <div className="xp-wrap">
           <span className="lv-pill">Lv.{hud.run_level}</span>
@@ -2298,6 +2327,9 @@ function WildHud() {
           </span>
         </div>
         <div className="run-stats">
+          <span className="pill">
+            {language === "zh-CN" ? `第${(hud.act ?? 0) + 1}幕` : `Act ${(hud.act ?? 0) + 1}`} · {t(db.maps[hud.map]?.name ?? "Breeze Trail")}
+          </span>
           <span className="pill">{formatTime(hud.elapsed)}</span>
           <span className="pill">
             {t("Wave")} {hud.wave}
@@ -2708,6 +2740,33 @@ function WildHud() {
             </span>
             <kbd>E</kbd>
           </button>
+          {(() => {
+            const cp = hud.context_prompt ?? { kind: "pulse", ready: false, cd_ratio: 0 };
+            const lbl =
+              cp.kind === "capture"
+                ? language === "zh-CN" ? "收服" : "Capture"
+                : cp.kind === "contraption"
+                  ? language === "zh-CN" ? "引爆" : "Trigger"
+                  : cp.kind === "assist"
+                    ? language === "zh-CN" ? "援护" : "Assist"
+                    : language === "zh-CN" ? "脉冲" : "Pulse";
+            const urgent = cp.kind === "capture" || cp.kind === "contraption";
+            return (
+              <button
+                className={"ult-btn context-btn" + (cp.ready ? " ready" : "") + (urgent ? " urgent" : "")}
+                disabled={!cp.ready}
+                onClick={() => send("ContextAction" as any)}
+                title={lbl}
+              >
+                <div
+                  className="cd-overlay"
+                  style={{ height: Math.round((cp.cd_ratio ?? 0) * 100) + "%" }}
+                />
+                <span>{lbl}</span>
+                <kbd>F</kbd>
+              </button>
+            );
+          })()}
           <button
             className={"dash-btn" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
             onClick={() => (dashQueued = true)}
@@ -2761,6 +2820,32 @@ function WildHud() {
               <Sparkles />
               <span className="act-lbl">{t("Burst")}</span>
             </button>
+            {(() => {
+              const cp = hud.context_prompt ?? { kind: "pulse", ready: false, cd_ratio: 0 };
+              const lbl =
+                cp.kind === "capture"
+                  ? language === "zh-CN" ? "收服" : "Cap"
+                  : cp.kind === "contraption"
+                    ? language === "zh-CN" ? "引爆" : "Use"
+                    : cp.kind === "assist"
+                      ? language === "zh-CN" ? "援护" : "Ast"
+                      : language === "zh-CN" ? "脉冲" : "Pls";
+              const ringCol = cp.kind === "capture" ? "#ffe552" : cp.kind === "contraption" ? "#6bf5ff" : cp.ready ? "#9dffb0" : "#8098a8";
+              return (
+                <button
+                  className={"action wild-ctx" + (cp.ready ? " ready" : "")}
+                  aria-label={lbl}
+                  disabled={!cp.ready}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    send("ContextAction" as any);
+                  }}
+                >
+                  <RingSvg ratio={1 - (cp.cd_ratio ?? 0)} color={ringCol} />
+                  <span className="act-lbl">{lbl}</span>
+                </button>
+              );
+            })()}
             <button
               className={"action wild-dash" + (hud.dash_cd_ratio > 0 ? " cooling" : "")}
               aria-label={t("Dash")}
@@ -3186,6 +3271,59 @@ function WildHud() {
       )}
 
       {/* Pact Shrine Bargain Modal */}
+      {hud.status === "RouteDraft" && (
+        <div className="modal-backdrop">
+          <div className="modal ornate-panel route-draft-modal" role="dialog" aria-label={language === "zh-CN" ? "幕间整备与路线抉择" : "Camp & Route Choice"}>
+            <CornerFiligree />
+            <h3>{language === "zh-CN" ? `幕间整备 · 选择第 ${(hud.act ?? 0) + 2} 幕生态` : `Camp Prep · Choose Act ${(hud.act ?? 0) + 2} Biome`}</h3>
+            <p className="sub">
+              {language === "zh-CN" ? "全队已回复 25% 生命 · 点击伙伴可调整首发" : "Squad healed 25% HP · Tap a spirit to swap lead"}
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginBottom: 12 }}>
+              {hud.team.map((m, i) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  disabled={m.hp <= 0 || i === hud.active}
+                  className={"btn small" + (i === hud.active ? " active" : "")}
+                  onClick={() => send({ CampSwapLead: i } as any)}
+                >
+                  {i === hud.active ? "★ " : ""}{t(db.species[m.id]?.name ?? "")} ({m.hp}/{m.max})
+                </button>
+              ))}
+            </div>
+            <div className="draft-grid">
+              {(hud.route_choices ?? []).map((offer, idx) => {
+                const biomeName = db.maps[offer.map_id]?.name ?? `Biome ${offer.map_id}`;
+                const mod = ((db as any).route_modifiers ?? [])[offer.modifier_id] as { name: string; risk: string; reward: string } | undefined;
+                const bossName = db.species[offer.next_boss_species]?.name ?? "";
+                const weaks = db.types.filter((_: string, ti: number) => (offer.next_boss_weak_mask & (1 << ti)) !== 0);
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="draft-card ornate-card"
+                    onClick={() => send({ PickRoute: idx } as any)}
+                  >
+                    <small>{offer.stay_current ? (language === "zh-CN" ? "留在当前生态" : "Stay in Biome") : (language === "zh-CN" ? "传送门" : "Portal")} #{idx + 1}</small>
+                    <strong>{t(biomeName)}</strong>
+                    {mod && (
+                      <>
+                        <div style={{ color: "#ffd875", fontSize: 12, marginTop: 4 }}>{t(mod.name)}</div>
+                        <small style={{ color: "#ff9b8f" }}>⚠ {mod.risk}</small>
+                        <small style={{ color: "#9bf2b2" }}>✦ {mod.reward}</small>
+                      </>
+                    )}
+                    <small style={{ marginTop: 6, opacity: 0.9 }}>
+                      {language === "zh-CN" ? "下幕首领" : "Next Boss"}: {t(bossName)} ({weaks.map((w) => t(w)).join(" / ")})
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
       {hud.status === "ShrineDraft" && (
         <div className="shade">
           <section className="draft-modal shrine-modal ornate-panel">
@@ -3358,7 +3496,7 @@ function TitleScreen() {
 
 function App() {
   const hour = Math.floor(hud.minutes / 60);
-  const inWild = hud.map === 2;
+  const inWild = hud.map >= 2;
   const eggTotal = totalEggs(hud.meta);
   const ready = inWild ? [] : readySpirits(hud.meta);
   const claimableMs = inWild
@@ -3564,8 +3702,8 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (!onTitle && hud.map !== 2 && k === "tab") return;
-  if (!onTitle && hud.map !== 2 && (k === "enter" || k === " ") && e.target instanceof HTMLButtonElement) return;
+  if (!onTitle && hud.map < 2 && k === "tab") return;
+  if (!onTitle && hud.map < 2 && (k === "enter" || k === " ") && e.target instanceof HTMLButtonElement) return;
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab"].includes(k)) {
     e.preventDefault();
   }
@@ -3593,7 +3731,7 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (hud.map === 2 && !panel && hud.status === "Fighting") {
+  if (hud.map >= 2 && !panel && hud.status === "Fighting") {
     if (k === " " || k === "shift") {
       dashQueued = true;
       return;
@@ -3606,13 +3744,17 @@ window.addEventListener("keydown", (e) => {
       send("CycleSpirit");
       return;
     }
+    if (k === "f") {
+      send("ContextAction" as any);
+      return;
+    }
     if (["1", "2", "3", "4", "5", "6"].includes(k)) {
       const idx = Number(k) - 1;
       if (idx < hud.team.length) send({ Switch: idx });
       return;
     }
   }
-  if (!panel && hud.map !== 2 && (k === "e" || k === "enter")) {
+  if (!panel && hud.map < 2 && (k === "e" || k === "enter")) {
     send("Talk");
     return;
   }
@@ -3627,6 +3769,13 @@ window.addEventListener("blur", () => {
   heldKeys.clear();
   joyX = joyY = 0;
   joyPointer = null;
+});
+
+window.addEventListener("contextmenu", (e) => {
+  if (!onTitle && !panel && hud.map >= 2 && hud.status === "Fighting" && e.target instanceof HTMLCanvasElement) {
+    e.preventDefault();
+    send("ContextAction" as any);
+  }
 });
 
 let padBtns = "";
@@ -3664,21 +3813,23 @@ setInterval(() => {
       if (cur === "a") enterGame();
       return;
     }
-    if (!modal && hud.map !== 2 && hud.team.length) {
+    if (!modal && hud.map < 2 && hud.team.length) {
       if (cur === "x") return send("EnterWild");
       if (cur === "y") return document.querySelector<HTMLButtonElement>(".sanct-cta")?.click();
       if (cur === "q") return send({ SetThreat: (hud.meta.selected_threat + 1) % (hud.meta.threat_unlocked + 1) });
     }
     if (cur === "a") {
-      if (hud.map === 2 && !panel && hud.status === "Fighting") {
+      if (hud.map >= 2 && !panel && hud.status === "Fighting") {
         dashQueued = true;
-      } else if (!panel && hud.map !== 2) {
+      } else if (!panel && hud.map < 2) {
         send("Talk");
       }
     } else if (cur === "b") {
       back();
     } else if (cur === "q" && hud.status === "Fighting" && !panel) {
       send("CycleSpirit");
+    } else if (cur === "x" && hud.map >= 2 && hud.status === "Fighting" && !panel) {
+      send("ContextAction" as any);
     } else if (cur === "y" && hud.status === "Fighting" && !panel) {
       send("Ultimate");
     }

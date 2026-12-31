@@ -222,7 +222,8 @@ export function createTerrainMaterial(
     shader.uniforms.uMapSize = { value: new T.Vector2(meta.width, meta.height) };
     shader.uniforms.uMapPad = { value: new T.Vector2(meta.padX, meta.padZ) };
     shader.uniforms.uMapWorld = { value: new T.Vector2(meta.cols, meta.rows) };
-    shader.uniforms.uIsWild = { value: meta.mapId === 2 ? 1.0 : 0.0 };
+    shader.uniforms.uIsWild = { value: meta.mapId >= 2 ? 1.0 : 0.0 };
+    shader.uniforms.uBiome = { value: meta.mapId >= 3 ? (meta.mapId - 2) : 0.0 };
     shader.uniforms.uGrassTex = { value: uGrass };
     shader.uniforms.uRoadTex = { value: uRoad };
     shader.uniforms.uRuinTex = { value: uRuin };
@@ -265,6 +266,7 @@ export function createTerrainMaterial(
         uniform sampler2D uFloorTex;
         uniform float uTime;
         uniform float uCloudStrength;
+        uniform float uBiome;
         uniform vec3 uPhenTint;
         uniform vec3 uGroundTint;
 
@@ -472,6 +474,15 @@ export function createTerrainMaterial(
             col = mix(col, col * 0.68, puddleMask * 0.78);
             col = mix(col, skyRefl * uPhenTint, puddleMask * (0.44 + rip * 0.10));
           }
+        }
+
+        // Biome color grading (1=Ember Caldera, 2=Frostspire Tundra, 3=Stormvault Ruins)
+        if (uBiome > 0.5 && uBiome < 1.5) {
+          col = mix(col * vec3(0.72, 0.44, 0.36), vec3(0.42, 0.16, 0.10), 0.35);
+        } else if (uBiome >= 1.5 && uBiome < 2.5) {
+          col = mix(col * vec3(0.95, 1.06, 1.24), vec3(0.78, 0.90, 1.0), 0.40);
+        } else if (uBiome >= 2.5) {
+          col = mix(col * vec3(0.62, 0.58, 0.88), vec3(0.24, 0.20, 0.40), 0.32);
         }
 
         // Ground readability calibration (~15% calmer/earthier) + phenomenon harmony

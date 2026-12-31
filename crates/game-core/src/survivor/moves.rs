@@ -382,7 +382,7 @@ impl Game {
     /// dx/endX/angle, dy/endY/halfAngle, radius, age, duration, owner, flags, object.
     pub fn pack_moves(&mut self, out: &mut Vec<f32>, stats: &Stats) {
         out.clear();
-        if self.map != 2 {
+        if !is_wild_map(self.map) {
             return;
         }
         for b in &self.run.bullets {

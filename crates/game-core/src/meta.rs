@@ -15,6 +15,14 @@ pub struct SpeciesRecord {
     pub paths: [u8; 3],
     #[serde(default)]
     pub equipped: usize,
+    #[serde(default)]
+    pub shiny_unlocked: bool,
+    #[serde(default)]
+    pub shiny_equipped: bool,
+    #[serde(default)]
+    pub natures_unlocked: u8,
+    #[serde(default)]
+    pub equipped_nature: Option<u8>,
 }
 
 impl Default for SpeciesRecord {
@@ -29,6 +37,10 @@ impl Default for SpeciesRecord {
             practice: 0,
             paths: [0; 3],
             equipped: 0,
+            shiny_unlocked: false,
+            shiny_equipped: false,
+            natures_unlocked: 0,
+            equipped_nature: None,
         }
     }
 }
@@ -125,7 +137,7 @@ pub fn evo_cost(current_evo: u8) -> Option<(u32, u32)> {
 
 impl Game {
     pub fn specialize(&mut self, sp: usize, path: usize, train: bool) -> Vec<String> {
-        if self.map == 2 || sp >= PARTNERS || path >= 3 { return vec![]; }
+        if is_wild_map(self.map) || sp >= PARTNERS || path >= 3 { return vec![]; }
         let rec = &mut self.meta.roster[sp];
         if !rec.unlocked { return vec![]; }
         if train {
@@ -201,6 +213,7 @@ impl Game {
             let mut m = Mon::new(sp, lv, uid, existing.map(|x| x.origin).unwrap_or(self.map));
             m.stars = rec.stars.clamp(1, 5);
             m.evo = rec.evo.min(2);
+            m.shiny = rec.shiny_unlocked && rec.shiny_equipped;
             m.max = Mon::expected_max(sp, lv, m.stars, m.evo);
             m.hp = m.max;
             next_team.push(m);
@@ -230,7 +243,7 @@ impl Game {
             if self.meta.squad.len() < max_slots && !self.meta.squad.contains(&sp) {
                 self.meta.squad.push(sp);
             }
-            if self.map != 2 {
+            if !is_wild_map(self.map) {
                 self.sync_team_from_squad();
             }
             vec![format!("Hatched {name}! New spirit unlocked!")]
@@ -245,7 +258,7 @@ impl Game {
             }
             self.meta.shards += 5;
             self.meta.total_shards_earned += 5;
-            if self.map != 2 {
+            if !is_wild_map(self.map) {
                 self.sync_team_from_squad();
             }
             vec![format!("{name} egg hatched! +1 Core · +5 Shards")]
@@ -291,7 +304,7 @@ impl Game {
         self.meta.shards -= req_shards;
         self.meta.roster[sp].evo = evo + 1;
         let new_name = &data().species[sp].evolutions[(evo + 1) as usize];
-        if self.map != 2 {
+        if !is_wild_map(self.map) {
             self.sync_team_from_squad();
         } else if let Some(m) = self.team.iter_mut().find(|x| x.id == sp) {
             m.evo = evo + 1;
@@ -315,7 +328,7 @@ impl Game {
         }
         self.meta.shards -= cost;
         self.meta.upgrades[id] = lv + 1;
-        if id == 5 && self.map != 2 {
+        if id == 5 && !is_wild_map(self.map) {
             self.sync_team_from_squad();
         }
         vec![format!("{} Lv.{}", def.name, lv + 1)]
@@ -336,14 +349,14 @@ impl Game {
         self.meta.shards += refunded;
         let max_slots = self.max_squad_slots();
         self.meta.squad.truncate(max_slots);
-        if self.map != 2 {
+        if !is_wild_map(self.map) {
             self.sync_team_from_squad();
         }
         vec![format!("Refunded {refunded} Shards")]
     }
 
     pub fn toggle_squad(&mut self, sp: usize) -> Vec<String> {
-        if sp >= PARTNERS || !self.meta.roster[sp].unlocked || self.map == 2 {
+        if sp >= PARTNERS || !self.meta.roster[sp].unlocked || is_wild_map(self.map) {
             return vec![];
         }
         if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {
@@ -362,7 +375,7 @@ impl Game {
     }
 
     pub fn set_lead(&mut self, sp: usize) -> Vec<String> {
-        if sp >= PARTNERS || !self.meta.roster[sp].unlocked || self.map == 2 {
+        if sp >= PARTNERS || !self.meta.roster[sp].unlocked || is_wild_map(self.map) {
             return vec![];
         }
         if let Some(pos) = self.meta.squad.iter().position(|&x| x == sp) {
@@ -383,5 +396,48 @@ impl Game {
         }
         self.meta.selected_threat = tier;
         vec![data().threat_tiers[tier as usize].name.clone()]
+    }
+
+    pub fn equip_nature(&mut self, sp: usize, nature: Option<u8>) -> Vec<String> {
+        if is_wild_map(self.map) || sp >= PARTNERS {
+            return vec![];
+        }
+        let rec = &mut self.meta.roster[sp];
+        if !rec.unlocked {
+            return vec![];
+        }
+        if let Some(n) = nature {
+            if n >= 8 || (rec.natures_unlocked & (1u8 << n)) == 0 {
+                return vec![];
+            }
+            rec.equipped_nature = Some(n);
+            let n_name = data().natures.get(n as usize).map(|d| d.name.as_str()).unwrap_or("Nature");
+            let sp_name = data().species[sp].name.clone();
+            self.sync_team_from_squad();
+            vec![format!("{sp_name}: {n_name}")]
+        } else {
+            rec.equipped_nature = None;
+            let sp_name = data().species[sp].name.clone();
+            self.sync_team_from_squad();
+            vec![format!("{sp_name}: Neutral")]
+        }
+    }
+
+    pub fn toggle_shiny(&mut self, sp: usize) -> Vec<String> {
+        if is_wild_map(self.map) || sp >= PARTNERS {
+            return vec![];
+        }
+        let rec = &mut self.meta.roster[sp];
+        if !rec.unlocked || !rec.shiny_unlocked {
+            return vec![];
+        }
+        rec.shiny_equipped = !rec.shiny_equipped;
+        let on = rec.shiny_equipped;
+        let sp_name = data().species[sp].name.clone();
+        self.sync_team_from_squad();
+        vec![format!(
+            "{sp_name}: {}",
+            if on { "Shiny ON" } else { "Shiny OFF" }
+        )]
     }
 }

@@ -317,7 +317,7 @@ impl Game {
     }
 
     pub(super) fn open_point_range(&mut self, min_dist: f32, max_dist: f32) -> Option<(f32, f32)> {
-        let map = &data().maps[2];
+        let map = &data().maps[self.map];
         let w = map.width() as f32;
         let h = map.height() as f32;
         for _ in 0..64 {
@@ -1154,6 +1154,8 @@ mod tests {
         g.spawn_enemy_at(5, g.x + 2.0, g.y, false, false, true);
         g.run.enemies[0].hp = 0.0;
         g.cleanup_dead_enemies(&mut ev);
+        assert_eq!(g.run.status, RunStatus::RouteDraft);
+        g.pick_route(0);
         assert!(g.run.extraction.is_some());
         assert!((g.run.extraction_mult - 1.75).abs() < 1e-4);
         assert!(g.hud().extraction_mult > 1.7);

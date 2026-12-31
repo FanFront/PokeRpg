@@ -100,7 +100,7 @@ export interface MusicContextState {
 export function resolveMusicIntensity(s: MusicContextState): MusicIntensity {
   if (s.hasPanel) return "paused";
   if (s.onTitle) return "village";
-  if (s.map === 2) {
+  if (s.map >= 2) {
     if (s.paused || s.status !== "Fighting") return "paused";
     if (s.hasBoss) return "boss";
     if (s.elapsed % 40 >= 30 || (s.phenomenon === 2 && s.phenomenonT > 0)) {

@@ -245,7 +245,7 @@ function register(original: string[], translated: string[]) {
 register(db.types, ["火", "水", "草", "雷", "岩", "风", "冰", "光"]);
 register(
   db.maps.map((m) => m.name),
-  ["初光村", "余烬研究所", "微风小径"],
+  ["初光村", "余烬研究所", "微风小径", "炽岩熔谷", "霜晶冻原", "雷鸣星墟"],
 );
 register(db.quests, [
   "前往北边的余烬研究所",
@@ -1067,6 +1067,11 @@ register(
     "追击爆炸额外削减 2 点护盾",
     "任意换人均触发星光协击齐射",
   ],
+);
+
+register(
+  ["Ember Caldera", "Frostspire Tundra", "Stormvault Ruins", "Shiny Habitat", "Relic Vault", "Rival Trial", "Shard Vein", "Contraption Resonance", "Bounty Surge", "Brave", "Timid", "Bold", "Hasty", "Keen", "Fierce", "Calm", "Lucky"],
+  ["炽岩熔谷", "霜晶冻原", "雷鸣星墟", "异色栖息地", "圣物密室", "宿敌试炼", "晶尘富矿", "机关共振", "狂潮赏金", "勇猛", "疾风", "坚毅", "灵巧", "锐眼", "炽烈", "沉稳", "幸运"],
 );
 
 export const palette = [

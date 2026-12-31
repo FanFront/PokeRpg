@@ -12,7 +12,7 @@ impl Game {
         distance: f32,
         spread: f32,
     ) -> Option<(f32, f32)> {
-        let map = &data().maps[2];
+        let map = &data().maps[self.map];
         for attempt in 0..20 {
             let a = heading
                 + (randf(&mut self.seed) - 0.5) * spread

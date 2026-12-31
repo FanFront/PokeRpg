@@ -3751,3 +3751,46 @@ nav button,
   margin: 2px 0;
   line-height: 1.35;
 }
+
+.context-btn.urgent.ready {
+  border-color: #ffe552;
+  box-shadow: 0 0 12px rgba(255, 229, 82, 0.55);
+}
+.wild-ctx {
+  position: absolute;
+  right: 92px;
+  bottom: 92px;
+}
+.wild-ctx.ready {
+  border-color: rgba(157, 255, 176, 0.85);
+}
+.mini-btn {
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 24, 34, 0.72);
+  color: #e8edf2;
+  cursor: pointer;
+}
+.mini-btn.active {
+  border-color: #ffd875;
+  background: rgba(255, 216, 117, 0.22);
+  color: #fff3c4;
+}
+.mini-btn.shiny-btn.active {
+  border-color: #ffe552;
+  color: #ffe552;
+}
+.route-draft-modal .draft-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.route-draft-modal .draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  text-align: left;
+}

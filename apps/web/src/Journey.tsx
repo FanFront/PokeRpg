@@ -31,9 +31,9 @@ export const showTip = (id: string) => !seen.has("skip") && !seen.has(id);
 export function observe(b: HudSnapshot, h: HudSnapshot, moving = false) {
   if (!h.team.length) return;
   mark("started", "lab");
-  if (h.map === 2) mark("depart");
+  if (h.map >= 2) mark("depart");
   if (h.eggs_hatched > b.eggs_hatched) mark("egg");
-  if (b.map !== 2 || h.map !== 2) return;
+  if (b.map < 2 || h.map < 2) return;
   if (moving && showTip("move")) {
     movedAt = performance.now();
     mark("move");
@@ -57,7 +57,7 @@ export function padInput() {
 const control = (keys: string, touch: string, pad: string) =>
   device === "pad" ? pad : device === "touch" ? touch : keys;
 export function Hint({ h, refresh }: { h: HudSnapshot; refresh: () => void }) {
-  const wild = h.map === 2;
+  const wild = h.map >= 2;
   const interact = control("E", "A", "A");
   const dash = control("Space", t("Dash"), "A");
   const move = control("WASD", tr("摇杆", "Stick"), tr("左摇杆", "Left stick"));
