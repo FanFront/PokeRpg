@@ -1855,5 +1855,319 @@
         ]
       ]
     }
+  ],
+  "awakenings": [
+    {
+      "id": 0,
+      "species": 0,
+      "branch": 1,
+      "name": "Cinder Eruption",
+      "t1_desc": "Every 3rd hit blast widens and leaves burning ground",
+      "t2_desc": "Burning hits chain fire rings around struck foes"
+    },
+    {
+      "id": 1,
+      "species": 0,
+      "branch": 2,
+      "name": "Solar Pursuit",
+      "t1_desc": "Elemental reactions restore Resonance and fire homing embers",
+      "t2_desc": "After Resonance, basic attacks launch mini meteors"
+    },
+    {
+      "id": 2,
+      "species": 1,
+      "branch": 1,
+      "name": "Piercing Current",
+      "t1_desc": "Water shots pierce and trigger high-pressure splashes",
+      "t2_desc": "Hitting wet foes triggers a secondary geyser burst"
+    },
+    {
+      "id": 3,
+      "species": 1,
+      "branch": 2,
+      "name": "Tidal Ward",
+      "t1_desc": "Overheal converts to shield and pulses bullet-clearing waves",
+      "t2_desc": "While shielded, active skill cooldowns recharge faster"
+    },
+    {
+      "id": 4,
+      "species": 2,
+      "branch": 1,
+      "name": "Spore Contagion",
+      "t1_desc": "Poisoned foes burst into toxic spore clouds on defeat",
+      "t2_desc": "Poison DoTs can crit and shred enemy break shields"
+    },
+    {
+      "id": 5,
+      "species": 2,
+      "branch": 2,
+      "name": "Verdant Surge",
+      "t1_desc": "Every 4th kill heals and pulses a damaging leaf ring",
+      "t2_desc": "Healing triggers launch piercing radial thorns"
+    },
+    {
+      "id": 6,
+      "species": 3,
+      "branch": 1,
+      "name": "High-Voltage Chain",
+      "t1_desc": "Lightning bounces to +2 targets and applies Shock",
+      "t2_desc": "Crits call down lightning bolts along the chain"
+    },
+    {
+      "id": 7,
+      "species": 3,
+      "branch": 2,
+      "name": "Static Phantom",
+      "t1_desc": "Wider graze radius, double zap and shorter dash cooldown",
+      "t2_desc": "Dashing leaves a crackling shock afterimage"
+    },
+    {
+      "id": 8,
+      "species": 4,
+      "branch": 1,
+      "name": "Quake Breaker",
+      "t1_desc": "Attacks emit wider quake waves and +1 break shred",
+      "t2_desc": "Breaking a foe rains boulders across the field"
+    },
+    {
+      "id": 9,
+      "species": 4,
+      "branch": 2,
+      "name": "Living Bastion",
+      "t1_desc": "Extra damage reduction and taking hits reflects stone spikes",
+      "t2_desc": "Moving slowly steadily builds bonus shield"
+    },
+    {
+      "id": 10,
+      "species": 5,
+      "branch": 1,
+      "name": "Skyrender Crit",
+      "t1_desc": "Crits launch piercing wind blades toward foes",
+      "t2_desc": "Crits stack a move and attack speed tempest"
+    },
+    {
+      "id": 11,
+      "species": 5,
+      "branch": 2,
+      "name": "Gale Vortex",
+      "t1_desc": "Every 3rd attack pulls foes into a wind vortex",
+      "t2_desc": "Vortex swirls elemental reactions for bonus damage"
+    },
+    {
+      "id": 12,
+      "species": 6,
+      "branch": 1,
+      "name": "Glacial Shatter",
+      "t1_desc": "Hitting chilled or frozen foes triggers burst shatter",
+      "t2_desc": "Shatter launches freezing shards outward"
+    },
+    {
+      "id": 13,
+      "species": 6,
+      "branch": 2,
+      "name": "Permafrost Domain",
+      "t1_desc": "Permanent slowing frost ring and doubled freeze duration",
+      "t2_desc": "Frost ring steadily strips enemy break shields"
+    },
+    {
+      "id": 14,
+      "species": 7,
+      "branch": 1,
+      "name": "Starfall Volley",
+      "t1_desc": "Resonance refunds 20% charge and adds star beams",
+      "t2_desc": "5s rapid skill cooldowns after Resonance"
+    },
+    {
+      "id": 15,
+      "species": 7,
+      "branch": 2,
+      "name": "Radiant Beacon",
+      "t1_desc": "XP pickups charge squad Assist and Resonance",
+      "t2_desc": "Level-ups call down screen-clearing light pillars"
+    },
+    {
+      "id": 16,
+      "species": 8,
+      "branch": 1,
+      "name": "Caldera Horn",
+      "t1_desc": "Dash fire trail deals 2x damage with break knockback",
+      "t2_desc": "Dash end triggers a volcanic eruption"
+    },
+    {
+      "id": 17,
+      "species": 8,
+      "branch": 2,
+      "name": "Blazing Charge",
+      "t1_desc": "Shorter dash cooldown and gain shield on dash",
+      "t2_desc": "While shielded, emit periodic fire waves"
+    },
+    {
+      "id": 18,
+      "species": 9,
+      "branch": 1,
+      "name": "Pressure Cannon",
+      "t1_desc": "Doubled guard pressure cap and piercing mega-volley",
+      "t2_desc": "Pressure volleys guaranteed crit and clear bullets"
+    },
+    {
+      "id": 19,
+      "species": 9,
+      "branch": 2,
+      "name": "Tide Bulwark",
+      "t1_desc": "Periodic auto-guard tidal wave pushes foes back",
+      "t2_desc": "Guard waves refresh squad Assist charge"
+    },
+    {
+      "id": 20,
+      "species": 10,
+      "branch": 1,
+      "name": "Mycelium Host",
+      "t1_desc": "Doubled mushroom familiar cap and faster firing",
+      "t2_desc": "Familiars inherit crit and trigger elemental reactions"
+    },
+    {
+      "id": 21,
+      "species": 10,
+      "branch": 2,
+      "name": "Symbiotic Ring",
+      "t1_desc": "Familiars pulse healing toxic mist around themselves",
+      "t2_desc": "Resonance detonates familiars and respawns them"
+    },
+    {
+      "id": 22,
+      "species": 11,
+      "branch": 1,
+      "name": "Storm Flurry",
+      "t1_desc": "3rd slash widens, kills reset dash and boost shock",
+      "t2_desc": "Delayed afterimage slashes twice"
+    },
+    {
+      "id": 23,
+      "species": 11,
+      "branch": 2,
+      "name": "Arc Overload",
+      "t1_desc": "Close-range shock aura shreds enemy break shields",
+      "t2_desc": "Breaking a foe unleashes a free Storm Shears burst"
+    },
+    {
+      "id": 24,
+      "species": 12,
+      "branch": 1,
+      "name": "Crystal Barrage",
+      "t1_desc": "Broken shield sprays 2x piercing crystal spikes",
+      "t2_desc": "Every finisher fires mini crystal spikes"
+    },
+    {
+      "id": 25,
+      "species": 12,
+      "branch": 2,
+      "name": "Citadel Eternal",
+      "t1_desc": "2x shield cap and gain, plus ATK while shielded",
+      "t2_desc": "Swapping transfers full shield plus bonus shield"
+    },
+    {
+      "id": 26,
+      "species": 13,
+      "branch": 1,
+      "name": "Twin Boomerangs",
+      "t1_desc": "+1 returning blade and 2x return damage",
+      "t2_desc": "Catching returning blades cuts active cooldowns"
+    },
+    {
+      "id": 27,
+      "species": 13,
+      "branch": 2,
+      "name": "Slipstream Trail",
+      "t1_desc": "Steering blades leaves a haste wind trail",
+      "t2_desc": "Wind trail fires critical wind cuts"
+    },
+    {
+      "id": 28,
+      "species": 14,
+      "branch": 1,
+      "name": "Glacial Detonation",
+      "t1_desc": "Ice walls explode wider and stronger after blocking",
+      "t2_desc": "Multiple ice walls chain-detonate together"
+    },
+    {
+      "id": 29,
+      "species": 14,
+      "branch": 2,
+      "name": "Shelf Fortress",
+      "t1_desc": "2x ice wall duration and gain shield when spawned",
+      "t2_desc": "Wall shatter releases a bullet-clearing frost wave"
+    },
+    {
+      "id": 30,
+      "species": 15,
+      "branch": 1,
+      "name": "Starburst Chain",
+      "t1_desc": "Marks multiple targets; swap follow-up explodes in AoE",
+      "t2_desc": "Follow-up blasts strip +2 break shields"
+    },
+    {
+      "id": 31,
+      "species": 15,
+      "branch": 2,
+      "name": "Harmonic Relay",
+      "t1_desc": "Faster switch cooldown; bench Chimlet auto-marks foes",
+      "t2_desc": "Any swap triggers a starlight assist volley"
+    }
+  ],
+  "keystones": [
+    {
+      "id": 0,
+      "key": "lone_mastery",
+      "kind": 0,
+      "name": "Lone Mastery",
+      "bonus": "Active skills fire twice (0.28s echo) and -20% cooldown",
+      "cost": "Max active slots locked to 3 (excess trimmed, +1 Lv to lowest)",
+      "overload": "All active skills deal +45% damage when 3 slots are filled"
+    },
+    {
+      "id": 1,
+      "key": "reaction_overload",
+      "kind": 7,
+      "name": "Reaction Overload",
+      "bonus": "Every 1% crit converts to +2.2% reaction dmg & +1% chain blast",
+      "cost": "Direct hits cannot deal bonus critical damage",
+      "overload": "Chain blasts trigger a wider elemental nova & +8% Resonance"
+    },
+    {
+      "id": 2,
+      "key": "gale_relay",
+      "kind": 5,
+      "name": "Gale Relay",
+      "bonus": "Swapping cuts active CDs by 45% & leaves a 3s echo turret",
+      "cost": "Staying on one spirit >8s decays dmg up to -30%",
+      "overload": "Echoes trigger full reactions and switch cooldown halved"
+    },
+    {
+      "id": 3,
+      "key": "aegis_pact",
+      "kind": 4,
+      "name": "Aegis Pact",
+      "bonus": "2x shield cap, +4 shield/s regen, shockwaves while shielded",
+      "cost": "Max HP is halved",
+      "overload": "Shield break clears bullets & restores 50% shield (10s ICD)"
+    },
+    {
+      "id": 4,
+      "key": "domain_swarm",
+      "kind": 2,
+      "name": "Domain Swarm",
+      "bonus": "2x summon/hazard duration & cap; can crit and trigger reactions",
+      "cost": "Spirit basic attack damage -35%",
+      "overload": "Hazards/summons tick 35% faster and pull nearby foes"
+    },
+    {
+      "id": 5,
+      "key": "shatter_execution",
+      "kind": 3,
+      "name": "Shatter Execution",
+      "bonus": "+60% break speed; breaking Elite/Boss fires field storm & +35% Resonance",
+      "cost": "-18% damage vs unshielded normal foes",
+      "overload": "+65% damage vs Broken foes and breaks drop bonus buff orb"
+    }
   ]
 }

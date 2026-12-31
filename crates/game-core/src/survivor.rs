@@ -21,6 +21,10 @@ pub struct RunReport {
     pub extraction_mult: f32,
     #[serde(default)]
     pub extraction_bonus_shards: u32,
+    #[serde(default)]
+    pub awakenings: Vec<(usize, u8, u8)>,
+    #[serde(default)]
+    pub keystone: Option<(usize, bool)>,
 }
 mod roster;
 mod moves;
@@ -30,8 +34,11 @@ mod horde;
 mod director;
 mod poi;
 mod recap;
+mod awaken;
+mod keystone;
 pub use poi::*;
 pub use recap::*;
+pub use awaken::*;
 use roster::*;
 use std::f32::consts::TAU;
 
@@ -43,8 +50,24 @@ pub enum RunStatus {
     Fighting,
     LevelUp,
     RelicDraft,
+    AwakenDraft,
+    KeystoneDraft,
+    ShrineDraft,
     Victory,
     Defeat,
+}
+
+impl RunStatus {
+    pub fn is_draft(self) -> bool {
+        matches!(
+            self,
+            Self::LevelUp
+                | Self::RelicDraft
+                | Self::AwakenDraft
+                | Self::KeystoneDraft
+                | Self::ShrineDraft
+        )
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -379,6 +402,46 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub damage_recap: DamageAccumulator,
     #[serde(default)]
+    pub awakenings: [u8; PARTNERS],
+    #[serde(default)]
+    pub awaken_tiers: [u8; PARTNERS],
+    #[serde(default)]
+    pub keystone: Option<u8>,
+    #[serde(default)]
+    pub keystone_overloaded: bool,
+    #[serde(default)]
+    pub milestone_drafts_mask: u32,
+    #[serde(default)]
+    pub pending_drafts: Vec<PendingDraft>,
+    #[serde(default)]
+    pub awaken_choices: Vec<AwakenOffer>,
+    #[serde(default)]
+    pub keystone_choices: Vec<usize>,
+    #[serde(default)]
+    pub shrine_choices: Vec<ShrineOffer>,
+    #[serde(default)]
+    pub on_field_t: f32,
+    #[serde(default)]
+    pub frenzy_trial_t: f32,
+    #[serde(default)]
+    pub aegis_wave_icd: f32,
+    #[serde(default)]
+    pub aegis_overload_icd: f32,
+    #[serde(default)]
+    pub relay_echo_sp: Option<usize>,
+    #[serde(default)]
+    pub relay_echo_t: f32,
+    #[serde(default)]
+    pub relay_echo_cd: f32,
+    #[serde(default)]
+    pub relay_echo_x: f32,
+    #[serde(default)]
+    pub relay_echo_y: f32,
+    #[serde(default)]
+    pub echo_casts: Vec<(usize, u8, f32, f32)>,
+    #[serde(default)]
+    pub awaken_tick_cd: f32,
+    #[serde(default)]
     pub enemies: Vec<Enemy>,
     #[serde(default)]
     pub bullets: Vec<Bullet>,
@@ -465,6 +528,26 @@ impl Default for SurvivorRun {
             banished_actives: 0,
             banished_passives: 0,
             damage_recap: DamageAccumulator::default(),
+            awakenings: [0; PARTNERS],
+            awaken_tiers: [0; PARTNERS],
+            keystone: None,
+            keystone_overloaded: false,
+            milestone_drafts_mask: 0,
+            pending_drafts: vec![],
+            awaken_choices: vec![],
+            keystone_choices: vec![],
+            shrine_choices: vec![],
+            on_field_t: 0.0,
+            frenzy_trial_t: 0.0,
+            aegis_wave_icd: 0.0,
+            aegis_overload_icd: 0.0,
+            relay_echo_sp: None,
+            relay_echo_t: 0.0,
+            relay_echo_cd: 0.0,
+            relay_echo_x: 0.0,
+            relay_echo_y: 0.0,
+            echo_casts: vec![],
+            awaken_tick_cd: 0.0,
             relics: vec![],
             relic_choices: vec![],
             ult_cdr_t: 0.0,
@@ -635,6 +718,22 @@ pub struct HudSnapshot {
     pub terrain_buff: TerrainBuffView,
     #[serde(default)]
     pub banishes_left: u8,
+    #[serde(default)]
+    pub awakenings: [u8; PARTNERS],
+    #[serde(default)]
+    pub awaken_tiers: [u8; PARTNERS],
+    #[serde(default)]
+    pub keystone: Option<u8>,
+    #[serde(default)]
+    pub keystone_overloaded: bool,
+    #[serde(default)]
+    pub awaken_choices: Vec<AwakenOffer>,
+    #[serde(default)]
+    pub keystone_choices: Vec<usize>,
+    #[serde(default)]
+    pub shrine_choices: Vec<ShrineOffer>,
+    #[serde(default)]
+    pub frenzy_trial_t: f32,
     pub boss: Option<BossView>,
     pub meta: MetaSnapshot,
 }
@@ -771,7 +870,10 @@ impl Game {
     }
 
     pub fn max_shield_cap(&self) -> f32 {
-        if self.relic_tag_counts()[2] >= 2 { 105.0 } else { 80.0 }
+        let base = if self.relic_tag_counts()[2] >= 2 { 105.0 } else { 80.0 };
+        let mult = (if self.has_keystone(3) { 2.0 } else { 1.0 })
+            * (if self.has_awaken(12, 2) > 0 { 1.5 } else { 1.0 });
+        base * mult
     }
 
     pub(crate) fn add_shield(&mut self, amt: f32) {
@@ -909,6 +1011,30 @@ impl Game {
     }
 
     pub fn skip_relic(&mut self) -> Vec<String> {
+        if self.run.status == RunStatus::KeystoneDraft {
+            let heal_mult = self.stats().heal_mult;
+            for m in &mut self.team {
+                if m.hp > 0 {
+                    let h = ((m.max as f32) * 0.25 * heal_mult).round().max(1.0) as i32;
+                    m.hp = (m.hp + h).min(m.max);
+                }
+            }
+            self.run.earned_shards += 15;
+            self.meta.shards += 15;
+            self.meta.total_shards_earned += 15;
+            self.run.keystone_choices.clear();
+            self.run.status = RunStatus::Fighting;
+            self.run.invuln = self.run.invuln.max(0.75);
+            self.flush_pending_draft();
+            return vec!["Declined Keystone · +25% HP · +15 Shards".into()];
+        }
+        if self.run.status == RunStatus::ShrineDraft {
+            self.run.shrine_choices.clear();
+            self.run.status = RunStatus::Fighting;
+            self.run.invuln = self.run.invuln.max(0.6);
+            self.flush_pending_draft();
+            return vec!["Walked away from Pact Shrine.".into()];
+        }
         if self.run.status != RunStatus::RelicDraft {
             return vec![];
         }
@@ -925,6 +1051,7 @@ impl Game {
         self.run.relic_choices.clear();
         self.run.status = RunStatus::Fighting;
         self.run.invuln = self.run.invuln.max(0.75);
+        self.flush_pending_draft();
         vec!["Skipped Relic · +15% HP · +10 Shards".into()]
     }
 
@@ -932,7 +1059,7 @@ impl Game {
         if ei >= self.run.enemies.len() || amount == 0 {
             return;
         }
-        let (x, y, elem, already_broken, shield_max) = {
+        let (x, y, elem, already_broken, shield_max, is_major) = {
             let e = &mut self.run.enemies[ei];
             if e.hp <= 0.0 || e.shield_max == 0 || e.break_t > 0.0 {
                 return;
@@ -952,13 +1079,16 @@ impl Game {
                 e.burst_left = 0;
                 e.vx = 0.0;
                 e.vy = 0.0;
-                (e.x, e.y, creature_kind(e.species), true, e.shield_max)
+                (e.x, e.y, creature_kind(e.species), true, e.shield_max, e.boss || e.mini_boss || e.elite)
             } else {
-                (e.x, e.y, creature_kind(e.species), false, e.shield_max)
+                (e.x, e.y, creature_kind(e.species), false, e.shield_max, false)
             }
         };
         if already_broken {
             self.run.damage_recap.breaks = self.run.damage_recap.breaks.saturating_add(1);
+            let st = self.stats();
+            self.trigger_shatter_storm(x, y, elem, is_major, &st);
+            self.on_awaken_break(x, y, &st);
             // Shatter Oath 4pc: Breaking a foe cuts active skill CDs by 35% and heals 10% team HP
             if self.relic_tag_counts()[1] >= 4 {
                 for s in &mut self.run.active_skills {
@@ -1251,19 +1381,57 @@ impl Game {
         let tier_idx = (self.run.threat_tier as usize).min(data().threat_tiers.len() - 1);
         let tier = &data().threat_tiers[tier_idx];
 
-        let break_dmg_mult = 1.0
+        let mut break_dmg_mult = 1.0
             + 0.16 * break_lv
             + (if has_rel(15) { 0.25 } else { 0.0 })
             + (if has_rel(26) { 0.50 } else { 0.0 })
             + (if has_rel(30) { 0.65 } else { 0.0 })
             + (if tags[1] >= 2 { 0.30 } else { 0.0 });
-        let extra_break_shred = (if has_rel(26) { 1 } else { 0 }) + (if break_lv >= 3.0 { 1 } else { 0 });
+        let mut extra_break_shred = (if has_rel(26) { 1 } else { 0 }) + (if break_lv >= 3.0 { 1 } else { 0 });
+
+        // Keystone & Awakening stat modifiers
+        let ks_lone_cdr = if self.has_keystone(0) { 0.80 } else { 1.0 };
+        let ks_lone_dmg = if self.has_keystone(0) && self.keystone_overloaded() && self.run.active_skills.len() >= 3 { 1.45 } else { 1.0 };
+        let ks_gale_decay = if self.has_keystone(2) && self.run.on_field_t > 8.0 {
+            (1.0 - (self.run.on_field_t - 8.0) * 0.03).max(0.70)
+        } else {
+            1.0
+        };
+        let ks_aegis_hp = if self.has_keystone(3) { 0.50 } else { 1.0 };
+        let ks_domain_dur = if self.has_keystone(4) { 2.0 } else { 1.0 };
+        let ks_domain_rate = if self.has_keystone(4) && self.keystone_overloaded() { 1.35 } else { 1.0 };
+        if self.has_keystone(5) {
+            extra_break_shred += 1;
+            if self.keystone_overloaded() {
+                break_dmg_mult += 0.65;
+            }
+        }
+        // Awakening passive stat bonuses
+        let awk_dew_cdr = if self.has_awaken(1, 2) >= 2 && self.run.shield_hp > 0.0 { 0.80 } else { 1.0 };
+        if self.has_awaken(4, 2) > 0 && sp_id == 4 {
+            dmg_taken_mult = (dmg_taken_mult * 0.85).max(0.30);
+        }
+        if self.has_awaken(4, 1) > 0 && sp_id == 4 {
+            extra_break_shred += 1;
+        }
+        let awk_peb_atk = if self.has_awaken(12, 2) > 0 && self.run.shield_hp > 0.0 { 1.20 } else { 1.0 };
+        let mut dash_cd_awk = 1.0;
+        if self.has_awaken(3, 2) > 0 && sp_id == 3 {
+            dash_cd_awk *= 0.82;
+        }
+        if self.has_awaken(8, 2) > 0 && sp_id == 8 {
+            dash_cd_awk *= 0.82;
+        }
+        let graze_awk = if self.has_awaken(3, 2) > 0 && sp_id == 3 { 1.45 } else { 1.0 };
+        if self.has_keystone(1) {
+            reaction_mult += crit_chance.min(0.95) * 2.2;
+        }
 
         Stats {
-            dmg_mult: star_mult * evo_atk * (1.0 + 0.16 * atk_lv + 0.12 * m_atk + self.run.bonus_dmg) * extra_atk_mult * harm,
+            dmg_mult: star_mult * evo_atk * (1.0 + 0.16 * atk_lv + 0.12 * m_atk + self.run.bonus_dmg) * extra_atk_mult * harm * ks_lone_dmg * ks_gale_decay * awk_peb_atk,
             move_speed,
-            cdr: ((1.0 - 0.09 * cdr_lv).max(0.45)) * haste_cdr * ult_cdr * syn_cdr * astrolabe_cdr * frenzy_cdr * ramp_cdr * phen_cdr,
-            max_hp_mult: (1.0 + 0.20 * hp_lv) * (1.0 + 0.12 * m_hp) * syn_hp * curse_hp * harm,
+            cdr: ((1.0 - 0.09 * cdr_lv).max(0.45)) * haste_cdr * ult_cdr * syn_cdr * astrolabe_cdr * frenzy_cdr * ramp_cdr * phen_cdr * ks_lone_cdr * awk_dew_cdr,
+            max_hp_mult: (1.0 + 0.20 * hp_lv) * (1.0 + 0.12 * m_hp) * syn_hp * curse_hp * harm * ks_aegis_hp,
             hp_regen: hp_regen * heal_mult * harm,
             pickup_radius: 2.35 * (1.0 + 0.38 * mag_lv + 0.18 * m_mag),
             xp_mult: xp_mult * harm,
@@ -1275,7 +1443,7 @@ impl Game {
             shard_mult: (1.0 + 0.18 * m_greed) * tier.shard_mult * chalice_mult,
             dmg_taken_mult,
             bench_heal_rate: (1.6 + 1.0 * luck_lv) * syn_bench * lantern_bench * heal_mult,
-            dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv - 0.10 * dash_lv - 0.06 * m_spd) * dash_cd_rel).max(0.85),
+            dash_cd_max: (2.4 * (1.0 - 0.07 * spd_lv - 0.10 * dash_lv - 0.06 * m_spd) * dash_cd_rel * dash_cd_awk).max(0.75),
             reaction_mult,
             reaction_aoe_mult,
             shatter_mult,
@@ -1283,11 +1451,11 @@ impl Game {
             trait_scale,
             break_dmg_mult,
             dash_pulse_lv: dash_lv,
-            graze_radius_mult: if has_rel(17) { 1.25 } else { 1.0 },
+            graze_radius_mult: (if has_rel(17) { 1.25 } else { 1.0 }) * graze_awk,
             graze_res_mult: 1.0 + 0.18 * dash_lv,
             heal_mult,
-            hazard_dur_mult,
-            hazard_rate_mult,
+            hazard_dur_mult: hazard_dur_mult * ks_domain_dur,
+            hazard_rate_mult: hazard_rate_mult * ks_domain_rate,
             enemy_bullet_spd_mult: if has_rel(33) { 1.15 } else { 1.0 },
             extra_break_shred,
             knockback_mult: if has_rel(15) { 1.15 } else { 1.0 },
@@ -1370,8 +1538,33 @@ impl Game {
                 self.run.assist_charge[i] = 0.0;
             }
             if self.team[self.active].id == 15 { self.relay(); }
+            let prev_sp = self.team[self.active].id;
             self.active = i;
-            self.run.switch_cd = 0.6;
+            self.run.on_field_t = 0.0;
+            let mut sw_cd = 0.6f32;
+            if self.has_keystone(2) {
+                for s in &mut self.run.active_skills {
+                    s.cd *= 0.55;
+                }
+                self.run.relay_echo_sp = Some(prev_sp);
+                self.run.relay_echo_t = 3.0;
+                self.run.relay_echo_cd = 0.15;
+                self.run.relay_echo_x = self.x;
+                self.run.relay_echo_y = self.y;
+                if self.keystone_overloaded() {
+                    sw_cd *= 0.5;
+                }
+            }
+            if self.has_awaken(15, 2) > 0 {
+                sw_cd *= 0.7;
+                if self.has_awaken(15, 2) >= 2 {
+                    self.relay();
+                }
+            }
+            if self.has_awaken(12, 2) >= 2 {
+                self.add_shield(15.0);
+            }
+            self.run.switch_cd = sw_cd;
             self.run.invuln = self.run.invuln.max(if assist_ready { 0.85 } else { 0.45 });
             self.run.dmg_acc = 0.0;
             if self.run.tag_cd <= 0.0 {
@@ -1478,6 +1671,15 @@ impl Game {
     }
 
     pub fn pick_upgrade(&mut self, idx: usize) -> Vec<String> {
+        if self.run.status == RunStatus::AwakenDraft {
+            return self.pick_awaken_choice(idx);
+        }
+        if self.run.status == RunStatus::KeystoneDraft {
+            return self.pick_keystone_choice(idx);
+        }
+        if self.run.status == RunStatus::ShrineDraft {
+            return self.pick_shrine_choice(idx);
+        }
         if self.run.status == RunStatus::RelicDraft {
             let Some(&rid) = self.run.relic_choices.get(idx) else {
                 return vec![];
@@ -1489,6 +1691,7 @@ impl Game {
             self.run.relic_choices.clear();
             self.run.status = RunStatus::Fighting;
             self.run.invuln = self.run.invuln.max(0.9);
+            self.flush_pending_draft();
             let name = data().relics[rid].name.clone();
             return vec![format!("✦ {name}")];
         }
@@ -1499,6 +1702,7 @@ impl Game {
             return vec![];
         };
         let db = data();
+        let max_act = self.max_active_slots();
         let msg = match choice.kind {
             UpgradeKind::EvolveActive => {
                 if let Some(slot) = self.run.active_skills.iter_mut().find(|s| s.id == choice.id) {
@@ -1510,7 +1714,7 @@ impl Game {
             UpgradeKind::Active => {
                 if let Some(slot) = self.run.active_skills.iter_mut().find(|s| s.id == choice.id) {
                     slot.level = (slot.level + 1).min(5);
-                } else if self.run.active_skills.len() < 6 {
+                } else if self.run.active_skills.len() < max_act {
                     self.run.active_skills.push(SkillSlot {
                         id: choice.id,
                         level: 1,
@@ -1545,12 +1749,18 @@ impl Game {
         self.run.level_choices.clear();
         self.run.status = RunStatus::Fighting;
         self.run.invuln = self.run.invuln.max(0.75);
+        self.flush_pending_draft();
         vec![msg]
     }
 
     pub fn reroll_upgrade(&mut self) -> Vec<String> {
         if self.run.rerolls_left == 0 {
             return vec![];
+        }
+        if self.run.status == RunStatus::KeystoneDraft {
+            self.run.rerolls_left -= 1;
+            self.open_keystone_draft();
+            return vec!["Choices rerolled!".into()];
         }
         if self.run.status == RunStatus::RelicDraft {
             self.run.rerolls_left -= 1;
@@ -1585,6 +1795,7 @@ impl Game {
         if self.relic_count(5) > 0 {
             self.run.ult_cdr_t = 4.0;
         }
+        self.on_awaken_ult(&stats);
         let (px, py) = (self.x, self.y);
         let source = MoveSource::spirit(sp, mon.evo, 2);
         // Clear enemy bullets in wide radius
@@ -1870,7 +2081,8 @@ curve: 0.0,
         };
         let dmg_base = (6.0 + w * 1.45 + late_dmg_quad) * tier_dmg * endless_dmg;
         let spd_mult =
-            tier_spd * (1.0 + (w - 6.0).max(0.0) * 0.022 + over_w * 0.032 + endless_bosses * 0.04).min(1.85);
+            tier_spd * (1.0 + (w - 6.0).max(0.0) * 0.022 + over_w * 0.032 + endless_bosses * 0.04).min(1.85)
+                * (if self.run.frenzy_trial_t > 0.0 { 1.25 } else { 1.0 });
         let bullet_spd =
             tier_spd * (1.0 + over_w * 0.03 + endless_bosses * 0.04).min(1.55);
         let cd_rate = (1.0
@@ -2124,6 +2336,7 @@ curve: 0.0,
             }
             self.run.dash_t = 0.19;
             self.run.invuln = self.run.invuln.max(0.26);
+            self.on_awaken_dash(&stats);
             if mag > 0.15 {
                 self.run.dash_dx = in_x;
                 self.run.dash_dy = in_y;
@@ -2265,6 +2478,20 @@ curve: 0.0,
         }
         let prev_wave = self.run.wave;
         self.run.wave = 1 + (self.run.elapsed / 40.0) as u32;
+        if !self.run.endless {
+            if prev_wave < 3 && self.run.wave == 3 && (self.run.milestone_drafts_mask & 1) == 0 {
+                self.run.milestone_drafts_mask |= 1;
+                self.run.pending_drafts.push(PendingDraft::AwakenInitial);
+            } else if prev_wave < 6 && self.run.wave == 6 && (self.run.milestone_drafts_mask & 2) == 0 {
+                self.run.milestone_drafts_mask |= 2;
+                self.run.pending_drafts.push(PendingDraft::Keystone);
+            } else if prev_wave < 10 && self.run.wave == 10 && (self.run.milestone_drafts_mask & 4) == 0 {
+                self.run.milestone_drafts_mask |= 4;
+                self.run.pending_drafts.push(PendingDraft::Ascendancy);
+            }
+        } else if self.run.wave > prev_wave && self.run.wave >= 14 && (self.run.wave - 14) % 4 == 0 {
+            self.run.pending_drafts.push(PendingDraft::EndlessMutate);
+        }
         // Award each deployed spirit once for a completed wave in the main eight minutes.
         if self.run.wave > prev_wave && self.run.wave <= 13 {
             for m in &self.team {
@@ -2463,6 +2690,8 @@ curve: 0.0,
         self.tick_bullets(dt, &stats);
         self.tick_hazards(dt, &stats);
         self.tick_poi(dt, &stats, &mut events);
+        self.tick_keystone_and_awaken_timers(dt, &stats, &mut events);
+        self.flush_pending_draft();
         if self.run.status == RunStatus::Fighting {
             self.tick_extraction(dt, &mut events);
         }
@@ -3115,6 +3344,10 @@ curve: 0.0,
             cd -= dt;
             if cd <= 0.0 {
                 let fired = self.cast_active_skill(id, lv, skill_dmg, stats);
+                if fired {
+                    self.keystone_echo_cast(id, lv, skill_dmg * 0.9);
+                    self.trigger_aegis_shockwave(self.x, self.y, data().active_skills[id].kind, skill_dmg * 0.45);
+                }
                 if fired {
                     self.run.skill_cast_count += 1;
                     if self.relic_count(11) > 0 && self.run.skill_cast_count % 4 == 0 {
@@ -5530,9 +5763,17 @@ curve: 0.0,
             1.0
         };
         let crit_chance = stats.crit_chance + (if is_broken && has_rel3 { 0.40 } else { 0.0 });
-        let crit_mult = stats.crit_mult + (if is_broken && has_rel3 { 0.45 } else { 0.0 });
-        let crit = !is_dot && randf(&mut self.seed) < crit_chance.min(0.98);
-        let dmg = (raw * mult * break_mult * hunter_mult * exec_mult * burn_mult * if crit { crit_mult } else { 1.0 }).max(1.0);
+        let ks_react_over = self.has_keystone(1);
+        let crit_mult = if ks_react_over {
+            1.0
+        } else {
+            stats.crit_mult + (if is_broken && has_rel3 { 0.45 } else { 0.0 })
+        };
+        let allow_crit = !is_dot || (self.has_awaken(2, 1) >= 2 && elem == 2) || self.has_keystone(4);
+        let crit = allow_crit && randf(&mut self.seed) < crit_chance.min(0.98);
+        let ks_domain_basic = if self.has_keystone(4) && matches!(source, DamageSource::Spirit(_)) { 0.65 } else { 1.0 };
+        let ks_shatter_pen = if self.has_keystone(5) && !is_boss_or_elite && victim.shield_max == 0 { 0.82 } else { 1.0 };
+        let dmg = (raw * mult * break_mult * hunter_mult * exec_mult * burn_mult * ks_domain_basic * ks_shatter_pen * if crit { crit_mult } else { 1.0 }).max(1.0);
         let (ex, ey, dealt, react_id, partner) = {
             let e = &mut self.run.enemies[ei];
             let prev_hp = e.hp;
@@ -5632,7 +5873,41 @@ curve: 0.0,
             });
         }
 
+        if crit && !is_dot {
+            self.on_awaken_crit(ex, ey, elem, dmg);
+        }
+
         if react_id > 0 {
+            self.on_awaken_reaction(ex, ey, elem, dmg, &stats);
+            if self.has_keystone(1) && randf(&mut self.seed) < stats.crit_chance.min(0.95) {
+                let nova_r = if self.keystone_overloaded() { 3.6 } else { 2.4 };
+                let nova_d = dmg * (if self.keystone_overloaded() { 0.85 } else { 0.55 });
+                if self.keystone_overloaded() {
+                    self.run.resonance = (self.run.resonance + 8.0 * stats.res_mult).min(100.0);
+                }
+                self.run.fx.push(FxEvent {
+                    kind: 4,
+                    element: elem,
+                    x: ex,
+                    y: ey,
+                    radius: nova_r,
+                    ..Default::default()
+                });
+                let chain_hits: Vec<usize> = self
+                    .run
+                    .enemies
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, e)| *j != ei && e.hp > 0.0 && (e.x - ex).hypot(e.y - ey) <= nova_r)
+                    .map(|(j, _)| j)
+                    .take(5)
+                    .collect();
+                for j in chain_hits {
+                    let dealt_c = nova_d.min(self.run.enemies[j].hp);
+                    self.run.enemies[j].hp = (self.run.enemies[j].hp - nova_d).max(0.0);
+                    self.run.damage_recap.record(DamageSource::Keystone(1), dealt_c);
+                }
+            }
             self.run.damage_recap.reactions = self.run.damage_recap.reactions.saturating_add(1);
             let flux4_res = if tags[0] >= 4 { 8.0 } else { 0.0 };
             self.run.resonance = (self.run.resonance + 5.0 * stats.res_mult + flux4_res).min(100.0);
@@ -5830,6 +6105,21 @@ curve: 0.0,
                 if self.team[self.active].id == 12 {
                     self.shatter_armor(&stats);
                 }
+                if self.has_keystone(3) && self.keystone_overloaded() && self.run.aegis_overload_icd <= 0.0 {
+                    self.run.aegis_overload_icd = 10.0;
+                    let (px, py) = (self.x, self.y);
+                    self.run.bullets.retain(|b| !b.enemy || (b.x - px).hypot(b.y - py) > 4.5);
+                    self.add_shield(self.max_shield_cap() * 0.5);
+                    self.run.fx.push(FxEvent {
+                        kind: 13,
+                        element: 4,
+                        x: px,
+                        y: py,
+                        radius: 4.5,
+                        value: 1.0,
+                        ..Default::default()
+                    });
+                }
                 // Iron Bastion 4pc: losing shield unleashes a bullet-clearing stone shockwave
                 if self.relic_tag_counts()[2] >= 4 {
                     let (px, py) = (self.x, self.y);
@@ -5969,6 +6259,7 @@ curve: 0.0,
             self.run.kills += 1;
             self.total_kills += 1;
             self.seen[e.species] = self.seen[e.species].max(1);
+            self.on_awaken_kill(e.x, e.y, e.poison_t > 0.0, &stats);
             self.run.resonance = (self.run.resonance + (if e.swarm { 0.65 } else { 2.0 }) * stats.res_mult).min(100.0);
 
             // Track spirit kills & award Evolution Core every 1200 kills
@@ -6280,6 +6571,8 @@ curve: 0.0,
                 m.level_up_to(target);
             }
         }
+        let st = self.stats();
+        self.on_awaken_level_up(&st);
         self.roll_level_choices();
         self.run.status = RunStatus::LevelUp;
         self.run.fx.push(FxEvent {
@@ -6313,6 +6606,7 @@ curve: 0.0,
             squad_elem_mask |= 1u8 << db.species[m.id].kind.min(7);
         }
 
+        let max_act = self.max_active_slots();
         let mut actives: Vec<(UpgradeChoice, u32)> = vec![];
         for id in 0..db.active_skills.len() {
             if self.is_active_banished(id) {
@@ -6331,7 +6625,7 @@ curve: 0.0,
                         w,
                     ));
                 }
-            } else if self.run.active_skills.len() < 6 {
+            } else if self.run.active_skills.len() < max_act {
                 let kind_bit = 1u8 << db.active_skills[id].kind.min(7);
                 let w = if squad_elem_mask & kind_bit != 0 { 2 } else { 1 };
                 actives.push((
@@ -6517,6 +6811,13 @@ curve: 0.0,
                         1.0
                     },
                     extraction_bonus_shards: self.run.extraction_bonus_shards,
+                    awakenings: (0..PARTNERS)
+                        .filter_map(|sp| {
+                            (self.run.awakenings[sp] > 0)
+                                .then_some((sp, self.run.awakenings[sp], self.run.awaken_tiers[sp]))
+                        })
+                        .collect(),
+                    keystone: self.run.keystone.map(|k| (k as usize, self.run.keystone_overloaded)),
                 }),
             milestones: [MINI_TIMES[0], MINI_TIMES[1], REGION_TIME],
             next_target: if self.map != 2 || boss.as_ref().is_some_and(|b| !b.mini_boss) {
@@ -6590,6 +6891,14 @@ curve: 0.0,
             },
             terrain_buff: self.terrain_buff_view(),
             banishes_left: self.run.banishes_left,
+            awakenings: self.run.awakenings,
+            awaken_tiers: self.run.awaken_tiers,
+            keystone: self.run.keystone,
+            keystone_overloaded: self.run.keystone_overloaded,
+            awaken_choices: self.run.awaken_choices.clone(),
+            keystone_choices: self.run.keystone_choices.clone(),
+            shrine_choices: self.run.shrine_choices.clone(),
+            frenzy_trial_t: self.run.frenzy_trial_t,
             boss,
             meta: self.meta_snapshot(),
         }

@@ -415,3 +415,27 @@ section.expedition.extracted {
     gap: 5px;
   }
 }
+
+.run-build-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+.build-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 150, 0.35);
+  background: rgba(34, 24, 48, 0.85);
+  color: #f6e7c4;
+}
+.build-chip.ks.overloaded {
+  border-color: #ffcf66;
+  box-shadow: 0 0 8px rgba(255, 207, 102, 0.35);
+  color: #ffe8a6;
+}
+.build-chip.aw {
+  border-color: rgba(130, 230, 255, 0.45);
+  color: #d6f4ff;
+}

@@ -31,6 +31,7 @@ pub enum PoiKind {
     ShardCluster,
     CursedObelisk,
     BountyTarget,
+    PactShrine,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -357,7 +358,7 @@ impl Game {
             self.trigger_phenomenon(events);
             return;
         }
-        let ev_roll = roll(&mut self.seed, 6u32.saturating_add(phenomenon_weight));
+        let ev_roll = roll(&mut self.seed, 7u32.saturating_add(phenomenon_weight));
         match ev_roll {
             0 => {
                 let (sx, sy) = self.open_point(0.0, 11.5, TAU).unwrap_or((self.x, self.y));
@@ -391,10 +392,38 @@ impl Game {
                     self.spawn_shard_cluster(events);
                 }
             }
+            5 => {
+                self.spawn_pact_shrine(events);
+            }
             _ => {
                 self.trigger_phenomenon(events);
             }
         }
+    }
+
+    pub fn spawn_pact_shrine(&mut self, events: &mut Vec<String>) {
+        let (sx, sy) = self.open_point_range(11.0, 15.0).unwrap_or((self.x, self.y));
+        self.run.poi = Some(ActivePoi {
+            kind: PoiKind::PactShrine,
+            x: sx,
+            y: sy,
+            hp: 0.0,
+            max_hp: 0.0,
+            progress: 0.0,
+            timer: 55.0,
+            max_timer: 55.0,
+            species: None,
+            target_uid: None,
+        });
+        self.run.fx.push(FxEvent {
+            kind: 4,
+            element: 7,
+            x: sx,
+            y: sy,
+            radius: 2.8,
+            ..Default::default()
+        });
+        events.push("Pact Shrine!".into());
     }
 
     pub fn spawn_shard_cluster(&mut self, events: &mut Vec<String>) {
@@ -782,6 +811,25 @@ impl Game {
                     self.run.poi = None;
                 }
             }
+            PoiKind::PactShrine => {
+                let inside = (self.x - poi.x).hypot(self.y - poi.y) <= 2.4;
+                if inside {
+                    poi.progress = (poi.progress + dt / 2.5).min(1.0);
+                    if poi.progress >= 1.0 {
+                        self.run.poi = None;
+                        self.open_shrine_draft();
+                        events.push("Pact Shrine awakened!".into());
+                        return;
+                    }
+                }
+                poi.timer -= dt;
+                if poi.timer <= 0.0 {
+                    self.run.poi = None;
+                    events.push("Pact Shrine faded.".into());
+                } else {
+                    self.run.poi = Some(poi);
+                }
+            }
         }
     }
 
@@ -809,6 +857,17 @@ impl Game {
                     species: None,
                     timer: poi.timer,
                     elem: 0,
+                }),
+                PoiKind::PactShrine => Some(PoiView {
+                    kind: "pact_shrine".into(),
+                    x: poi.x,
+                    y: poi.y,
+                    progress: poi.progress,
+                    hp: 0.0,
+                    max_hp: 0.0,
+                    species: None,
+                    timer: poi.timer,
+                    elem: 7,
                 }),
                 PoiKind::BountyTarget => {
                     let (x, y, hp, max_hp, sp) = poi
@@ -1176,5 +1235,46 @@ mod tests {
         let report = g.hud().report.expect("Defeat report expected");
         assert!(!report.extracted);
         assert_eq!(report.extraction_bonus_shards, 0);
+    }
+
+    #[test]
+    fn pact_shrine_charges_opens_draft_and_supports_trade_and_walk_away() {
+        let mut g = Game::default();
+        g.act(Command::Choose(0));
+        g.enter_wild();
+        g.run.enemies.clear();
+
+        let mut events = vec![];
+        g.spawn_pact_shrine(&mut events);
+        assert!(events.iter().any(|e| e.contains("Pact Shrine")));
+        let poi = g.run.poi.clone().expect("PactShrine POI active");
+        assert_eq!(poi.kind, PoiKind::PactShrine);
+        assert_eq!(g.poi_view().unwrap().kind, "pact_shrine");
+
+        g.x = poi.x;
+        g.y = poi.y;
+        let st = g.stats();
+        for _ in 0..55 {
+            g.tick_poi(0.05, &st, &mut events);
+            if g.run.status == RunStatus::ShrineDraft {
+                break;
+            }
+        }
+        assert_eq!(g.run.status, RunStatus::ShrineDraft);
+        assert!(g.run.poi.is_none());
+        assert_eq!(g.run.shrine_choices.len(), 3);
+
+        // Walk away safely
+        let walk_msg = g.act(Command::SkipRelic);
+        assert!(walk_msg[0].contains("Walked away"));
+        assert_eq!(g.run.status, RunStatus::Fighting);
+
+        // Re-open and pick Blood Pact trade
+        g.open_shrine_draft();
+        let hp_before = g.team[0].hp;
+        g.act(Command::PickUpgrade(0));
+        assert_eq!(g.run.status, RunStatus::Fighting);
+        assert!(g.team[0].hp < hp_before);
+        assert_eq!(g.meta.shrine_pacts_completed, 1);
     }
 }

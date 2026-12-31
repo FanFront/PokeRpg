@@ -7,6 +7,8 @@ pub const ACTIVE_SKILLS: usize = 18;
 pub enum DamageSource {
     Spirit(usize),
     ActiveSkill(usize),
+    Awakening(usize),
+    Keystone(usize),
     Reaction,
     Other,
 }
@@ -17,6 +19,12 @@ pub struct DamageAccumulator {
     pub spirits: [u64; PARTNERS],
     #[serde(default)]
     pub skills: [u64; ACTIVE_SKILLS],
+    #[serde(default)]
+    pub awakening: u64,
+    #[serde(default)]
+    pub keystone: u64,
+    #[serde(default)]
+    pub keystone_id: usize,
     #[serde(default)]
     pub reaction: u64,
     #[serde(default)]
@@ -32,6 +40,9 @@ impl Default for DamageAccumulator {
         Self {
             spirits: [0; PARTNERS],
             skills: [0; ACTIVE_SKILLS],
+            awakening: 0,
+            keystone: 0,
+            keystone_id: 0,
             reaction: 0,
             other: 0,
             breaks: 0,
@@ -72,6 +83,13 @@ impl DamageAccumulator {
             DamageSource::ActiveSkill(id) if id < ACTIVE_SKILLS => {
                 self.skills[id] = self.skills[id].saturating_add(amt);
             }
+            DamageSource::Awakening(_) => {
+                self.awakening = self.awakening.saturating_add(amt);
+            }
+            DamageSource::Keystone(kid) => {
+                self.keystone_id = kid;
+                self.keystone = self.keystone.saturating_add(amt);
+            }
             DamageSource::Reaction => {
                 self.reaction = self.reaction.saturating_add(amt);
             }
@@ -107,6 +125,25 @@ impl DamageAccumulator {
                     damage: dmg,
                 });
             }
+        }
+        if self.awakening > 0 {
+            total = total.saturating_add(self.awakening);
+            entries.push(DamageEntry {
+                kind: "awakening".into(),
+                id: 0,
+                elem: 7,
+                damage: self.awakening,
+            });
+        }
+        if self.keystone > 0 {
+            total = total.saturating_add(self.keystone);
+            let elem = db.keystones.get(self.keystone_id).map(|k| k.kind).unwrap_or(0);
+            entries.push(DamageEntry {
+                kind: "keystone".into(),
+                id: self.keystone_id,
+                elem,
+                damage: self.keystone,
+            });
         }
         if self.reaction > 0 {
             total = total.saturating_add(self.reaction);

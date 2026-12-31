@@ -3668,3 +3668,86 @@ nav button,
   }
 }
 
+
+/* Spirit Awakenings, Build Keystones, Pact Shrine & Codex */
+.pill.build-pill {
+  border-color: rgba(255, 214, 120, 0.55);
+  background: rgba(36, 22, 48, 0.86);
+  color: #ffe7b3;
+}
+.pill.build-pill.overloaded {
+  border-color: #ffd35c;
+  box-shadow: 0 0 10px rgba(255, 211, 92, 0.45);
+}
+.pill.build-pill.awaken {
+  border-color: rgba(120, 228, 255, 0.55);
+  color: #d6f5ff;
+}
+.pill.build-pill.frenzy {
+  border-color: rgba(255, 96, 84, 0.8);
+  background: rgba(68, 18, 28, 0.9);
+  color: #ffd0ca;
+}
+.skill-slot.locked {
+  opacity: 0.45;
+  border-style: dashed;
+  border-color: rgba(255, 118, 102, 0.55);
+}
+.keystone-bonus {
+  color: #9bf0b8;
+  margin: 4px 0;
+}
+.keystone-overload {
+  color: #ffd97d;
+  margin: 3px 0 0;
+}
+.guide-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.guide-tabs button {
+  flex: 1;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.guide-tabs button.active {
+  border-color: #ffd97d;
+  color: #ffe9b0;
+  background: rgba(62, 44, 72, 0.92);
+}
+.codex-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.codex-section h3 {
+  font-size: 13px;
+  margin: 6px 0 2px;
+  color: #ffe4a3;
+}
+.codex-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 224, 150, 0.25);
+  background: rgba(20, 16, 32, 0.82);
+  font-size: 12px;
+}
+.codex-card.locked {
+  opacity: 0.55;
+}
+.codex-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.codex-head img {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+.codex-card p {
+  margin: 2px 0;
+  line-height: 1.35;
+}

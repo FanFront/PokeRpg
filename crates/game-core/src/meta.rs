@@ -57,6 +57,12 @@ pub struct MetaState {
     pub best_extraction_mult: f32,
     #[serde(default)]
     pub tier_clears: u8,
+    #[serde(default)]
+    pub discovered_awakenings: u32,
+    #[serde(default)]
+    pub discovered_keystones: u8,
+    #[serde(default)]
+    pub shrine_pacts_completed: u32,
 }
 
 impl Default for MetaState {
@@ -78,6 +84,9 @@ impl Default for MetaState {
             extractions_completed: 0,
             best_extraction_mult: 0.0,
             tier_clears: 0,
+            discovered_awakenings: 0,
+            discovered_keystones: 0,
+            shrine_pacts_completed: 0,
         }
     }
 }
@@ -97,6 +106,9 @@ pub struct MetaSnapshot {
     pub best_wave: u32,
     pub extractions_completed: u32,
     pub best_extraction_mult: f32,
+    pub discovered_awakenings: u32,
+    pub discovered_keystones: u8,
+    pub shrine_pacts_completed: u32,
     pub milestones: Vec<MilestoneView>,
 }
 
@@ -154,6 +166,9 @@ impl Game {
             best_wave: self.meta.best_wave,
             extractions_completed: self.meta.extractions_completed,
             best_extraction_mult: self.meta.best_extraction_mult,
+            discovered_awakenings: self.meta.discovered_awakenings,
+            discovered_keystones: self.meta.discovered_keystones,
+            shrine_pacts_completed: self.meta.shrine_pacts_completed,
             milestones: milestone_views(&self.meta),
         }
     }

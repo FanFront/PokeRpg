@@ -357,7 +357,8 @@ export function texture(id: string) {
     id === "lamp" ||
     id === "shrine" ||
     id === "shard_cluster" ||
-    id === "obelisk";
+    id === "obelisk" ||
+    id === "pact_shrine";
   const w = tree || tall ? 80 : roof ? 96 : 48,
     h = tree || tall ? 80 : 48;
   const variantMatch = /^(grass|road)([0-3])$/.exec(id);
@@ -510,6 +511,27 @@ export function texture(id: string) {
     r("#d46bff", 33, 34, 14, 4);
     r("#ff3d71", 35, 48, 10, 4);
     r("#ff93b8", 38, 30, 4, 10);
+    return canvas;
+  }
+  if (id === "pact_shrine") {
+    // Stepped gilded altar base
+    r("#241422", 10, 62, 60, 16);
+    r("#4c2a3f", 14, 64, 52, 11);
+    r("#d9a441", 18, 63, 44, 4);
+    // Twin golden-stone pillars
+    r("#241422", 18, 30, 10, 34);
+    r("#6b4a5e", 20, 32, 6, 30);
+    r("#f2ca68", 18, 28, 10, 4);
+    r("#241422", 52, 30, 10, 34);
+    r("#6b4a5e", 54, 32, 6, 30);
+    r("#f2ca68", 52, 28, 10, 4);
+    // Floating crimson-gold pact diamond
+    for (let i = 0; i < 14; i++) {
+      const hw = i < 7 ? i * 2 + 2 : (13 - i) * 2 + 2;
+      r("#241422", 40 - hw - 2, 14 + i * 2, hw * 2 + 4, 2);
+      r(i < 7 ? "#ffbe55" : "#e84a76", 40 - hw, 14 + i * 2, hw * 2, 2);
+    }
+    r("#fff4c4", 36, 22, 8, 10);
     return canvas;
   }
   if (id === "bounty_crest") {

@@ -19,7 +19,7 @@ for (let run = 1; run <= 4; run++) {
     if (!events.length && i % 4) continue;
     let h = hud();
     peak = Math.max(peak, h.mob_count);
-    if (["LevelUp", "RelicDraft"].includes(h.status))
+    if (["LevelUp", "RelicDraft", "AwakenDraft", "KeystoneDraft", "ShrineDraft"].includes(h.status))
       core.send({ PickUpgrade: 0 });
     if (h.resonance >= 100) core.send("Ultimate");
     if (["Victory", "Defeat"].includes(h.status)) break;

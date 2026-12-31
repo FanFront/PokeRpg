@@ -121,6 +121,27 @@ pub struct SynergyDef {
 }
 
 #[derive(Deserialize)]
+pub struct AwakeningDef {
+    pub id: usize,
+    pub species: usize,
+    pub branch: u8,
+    pub name: String,
+    pub t1_desc: String,
+    pub t2_desc: String,
+}
+
+#[derive(Deserialize)]
+pub struct KeystoneDef {
+    pub id: usize,
+    pub key: String,
+    pub kind: usize,
+    pub name: String,
+    pub bonus: String,
+    pub cost: String,
+    pub overload: String,
+}
+
+#[derive(Deserialize)]
 pub struct Map {
     pub name: String,
     pub rows: Vec<String>,
@@ -168,6 +189,8 @@ pub struct Registry {
     pub relic_sets: Vec<RelicSetDef>,
     pub relics: Vec<RelicDef>,
     pub synergies: Vec<SynergyDef>,
+    pub awakenings: Vec<AwakeningDef>,
+    pub keystones: Vec<KeystoneDef>,
     pub maps: Vec<Map>,
     pub chart: Vec<Vec<f32>>,
     pub types: Vec<String>,
@@ -1029,6 +1052,9 @@ mod tests {
         for wave in 1..=12 {
             g.run.elapsed = wave as f32 * 40.0 - 0.02;
             g.tick(0.05, 0.0, 0.0, false);
+            if g.run.status.is_draft() {
+                g.act(PickUpgrade(0));
+            }
             assert_eq!(g.run.earned_practice.unwrap()[0], wave);
         }
         for (tier, unlock, first) in [(0, Some(1), true), (0, None, false),
@@ -1053,6 +1079,9 @@ mod tests {
                 assert_eq!(g.hud().next_target, Some(("endless", g.run.next_boss_time)));
                 g.run.elapsed = 520.0;
                 g.tick(0.05, 0.0, 0.0, false);
+                if g.run.status.is_draft() {
+                    g.act(PickUpgrade(0));
+                }
                 g.run.invuln = 0.0;
                 g.damage_player(99999.0);
                 assert_eq!(g.run.status, RunStatus::Defeat);

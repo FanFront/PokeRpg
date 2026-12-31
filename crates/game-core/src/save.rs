@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 8,
+            schema_version: 9,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,7 +81,7 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 | 5 | 6 | 7 | 8 => (),
+            4 | 5 | 6 | 7 | 8 | 9 => (),
             _ => return None,
         }
         if env.schema_version < 5 {
@@ -111,6 +111,13 @@ impl Game {
             || g.meta.best_extraction_mult < 0.0
             || !g.run.extraction_mult.is_finite()
             || g.run.extraction_mult < 0.0
+            || !g.run.frenzy_trial_t.is_finite()
+        {
+            return None;
+        }
+        if g.run.awakenings.iter().any(|&b| b > 2)
+            || g.run.awaken_tiers.iter().any(|&t| t > 2)
+            || g.run.keystone.is_some_and(|k| k as usize >= KEYSTONE_COUNT)
         {
             return None;
         }
@@ -437,7 +444,7 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     village.meta.selected_threat = 1;
     village.meta.shards = 640;
     let mut env: Envelope = serde_json::from_str(&village.save()).unwrap();
-    assert_eq!(env.schema_version, 8);
+    assert_eq!(env.schema_version, 9);
     let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
     let meta_obj = v["meta"].as_object_mut().unwrap();
     for key in [
@@ -461,10 +468,10 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     assert_eq!(loaded_village.meta.extractions_completed, 0);
     assert_eq!(loaded_village.meta.best_extraction_mult, 0.0);
     assert_eq!(loaded_village.meta.tier_clears, (1 << 0) | (1 << 1));
-    // Re-save as v8 and round-trip cleanly
+    // Re-save as v9 and round-trip cleanly
     let resaved = loaded_village.save();
     let resaved_env: Envelope = serde_json::from_str(&resaved).unwrap();
-    assert_eq!(resaved_env.schema_version, 8);
+    assert_eq!(resaved_env.schema_version, 9);
     assert_eq!(Game::load(&resaved).unwrap(), loaded_village);
 
     // 2. Active in-flight v7 endless run initializes extraction state cleanly
@@ -509,3 +516,49 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     assert!(Game::load(&serde_json::to_string(&bad_env).unwrap()).is_none());
 }
 
+
+#[test]
+fn migrate_v8_to_v9_and_roundtrip_codex() {
+    let mut g = Game::default();
+    g.act(Command::Choose(0));
+    g.enter_wild();
+    let v9 = g.save();
+    let mut env: Envelope = serde_json::from_str(&v9).unwrap();
+    assert_eq!(env.schema_version, 9);
+
+    // Downgrade envelope to schema 8 and strip new fields
+    env.schema_version = 8;
+    let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
+    if let Some(m) = v.get_mut("meta").and_then(|x| x.as_object_mut()) {
+        m.remove("discovered_awakenings");
+        m.remove("discovered_keystones");
+        m.remove("shrine_pacts_completed");
+    }
+    if let Some(r) = v.get_mut("run").and_then(|x| x.as_object_mut()) {
+        r.remove("awakenings");
+        r.remove("awaken_tiers");
+        r.remove("keystone");
+    }
+    env.payload = v.to_string();
+    env.checksum = checksum(&env.payload);
+    let loaded = Game::load(&serde_json::to_string(&env).unwrap()).expect("v8 load failed");
+    assert_eq!(loaded.meta.discovered_awakenings, 0);
+    assert_eq!(loaded.meta.discovered_keystones, 0);
+    assert_eq!(loaded.run.keystone, None);
+
+    // Round-trip v9 with codex + awakening + keystone
+    let mut g2 = loaded;
+    g2.record_awakening(0, 2, 2);
+    g2.apply_keystone(3);
+    g2.run.keystone_overloaded = true;
+    g2.meta.shrine_pacts_completed = 2;
+    let saved = g2.save();
+    let reloaded = Game::load(&saved).expect("v9 reload failed");
+    assert_eq!(reloaded.run.awakenings[0], 2);
+    assert_eq!(reloaded.run.awaken_tiers[0], 2);
+    assert_eq!(reloaded.run.keystone, Some(3));
+    assert!(reloaded.run.keystone_overloaded);
+    assert_eq!(reloaded.meta.discovered_awakenings, 2);
+    assert_eq!(reloaded.meta.discovered_keystones, 1 << 3);
+    assert_eq!(reloaded.meta.shrine_pacts_completed, 2);
+}

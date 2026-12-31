@@ -1,6 +1,6 @@
 use super::*;
 
-pub const MILESTONE_COUNT: usize = 12;
+pub const MILESTONE_COUNT: usize = 16;
 
 #[derive(Clone, Copy, Debug)]
 pub struct MilestoneDef {
@@ -122,6 +122,42 @@ pub const MILESTONES: [MilestoneDef; MILESTONE_COUNT] = [
         target: 1,
         reward_shards: 100,
     },
+    MilestoneDef {
+        id: 12,
+        key: "first_awaken",
+        category: "combat",
+        title: "Spirit Awakened",
+        desc: "Awaken any spirit during a run",
+        target: 1,
+        reward_shards: 40,
+    },
+    MilestoneDef {
+        id: 13,
+        key: "awaken_6",
+        category: "collection",
+        title: "Pathfinder",
+        desc: "Discover 6 distinct Spirit Awakenings",
+        target: 6,
+        reward_shards: 70,
+    },
+    MilestoneDef {
+        id: 14,
+        key: "keystone_3",
+        category: "combat",
+        title: "Keystone Architect",
+        desc: "Forge 3 distinct Build Keystones",
+        target: 3,
+        reward_shards: 60,
+    },
+    MilestoneDef {
+        id: 15,
+        key: "shrine_pact",
+        category: "combat",
+        title: "Pact Bearer",
+        desc: "Complete a Pact Shrine bargain or trial",
+        target: 1,
+        reward_shards: 60,
+    },
 ];
 
 #[derive(Clone, Serialize, Debug, PartialEq, Eq)]
@@ -167,6 +203,10 @@ pub fn milestone_progress(meta: &MetaState, id: usize) -> u32 {
         9 => (meta.extractions_completed > 0) as u32,
         10 => ((meta.tier_clears & (1 << 1)) != 0) as u32,
         11 => ((meta.tier_clears & (1 << 2)) != 0) as u32,
+        12 => (meta.discovered_awakenings > 0) as u32,
+        13 => meta.discovered_awakenings.count_ones(),
+        14 => meta.discovered_keystones.count_ones(),
+        15 => (meta.shrine_pacts_completed > 0) as u32,
         _ => 0,
     }
 }
@@ -246,10 +286,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_twelve_milestones_track_claim_and_prevent_duplicates() {
-        assert_eq!(MILESTONES.len(), 12);
+    fn all_sixteen_milestones_track_claim_and_prevent_duplicates() {
+        assert_eq!(MILESTONES.len(), 16);
         let total: u32 = MILESTONES.iter().map(|m| m.reward_shards).sum();
-        assert_eq!(total, 780);
+        assert_eq!(total, 1010);
 
         let mut g = Game::default();
         g.act(Command::Choose(0));
@@ -304,24 +344,27 @@ mod tests {
         g.act(Command::PickUpgrade(0));
         assert!(g.meta.ever_activated_relic_set);
 
-        // Extraction + Threat clears (1 & 2)
+        // Extraction + Threat clears (1 & 2) + new codex milestones
         g.meta.extractions_completed = 1;
         g.meta.tier_clears = (1 << 1) | (1 << 2);
+        g.meta.discovered_awakenings = 0b11_1111;
+        g.meta.discovered_keystones = 0b111;
+        g.meta.shrine_pacts_completed = 1;
 
         let all_views = g.meta_snapshot().milestones;
         assert!(all_views.iter().all(|v| v.done));
         assert!(all_views[0].claimed);
         assert!(all_views[1..].iter().all(|v| !v.claimed));
 
-        // Batch claim remaining 11 milestones -> +750 Shards
+        // Batch claim remaining 15 milestones -> +980 Shards
         let s_before = g.meta.shards;
         let msg_all = g.act(Command::ClaimAllMilestones);
-        assert_eq!(msg_all, vec!["Claimed 11 milestones (+750 Shards)".to_string()]);
-        assert_eq!(g.meta.shards, s_before + 750);
+        assert_eq!(msg_all, vec!["Claimed 15 milestones (+980 Shards)".to_string()]);
+        assert_eq!(g.meta.shards, s_before + 980);
         assert!(g.meta_snapshot().milestones.iter().all(|v| v.claimed));
 
         // Duplicate batch claim does nothing
         assert!(g.act(Command::ClaimAllMilestones).is_empty());
-        assert_eq!(g.meta.shards, s_before + 750);
+        assert_eq!(g.meta.shards, s_before + 980);
     }
 }

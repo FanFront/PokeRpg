@@ -88,7 +88,26 @@ export interface MetaSnapshot {
   best_wave: number;
   extractions_completed: number;
   best_extraction_mult: number;
+  discovered_awakenings: number;
+  discovered_keystones: number;
+  shrine_pacts_completed: number;
   milestones: MilestoneView[];
+}
+
+interface AwakenOffer {
+  kind: "awaken_t1" | "awaken_t2" | "keystone_overload" | "bonus_stats";
+  species: number;
+  branch: number;
+  tier: number;
+  keystone_id: number;
+}
+
+interface ShrineOffer {
+  kind: "blood_awaken" | "transmute_relic" | "frenzy_trial";
+  species: number;
+  branch: number;
+  tier: number;
+  sacrifice_relic: number | null;
 }
 
 interface ActiveSkillView {
@@ -121,7 +140,7 @@ interface BossView {
 }
 
 export interface DamageEntry {
-  kind: "spirit" | "skill" | "reaction" | "other";
+  kind: "spirit" | "skill" | "awakening" | "keystone" | "reaction" | "other";
   id: number;
   elem: number;
   damage: number;
@@ -141,7 +160,7 @@ export interface TerrainBuffView {
 }
 
 export interface PoiView {
-  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target";
+  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target" | "pact_shrine";
   x: number;
   y: number;
   progress: number;
@@ -172,6 +191,8 @@ export interface HudSnapshot {
     extracted: boolean;
     extraction_mult: number;
     extraction_bonus_shards: number;
+    awakenings?: [number, number, number][];
+    keystone?: [number, boolean] | null;
   };
   milestones: number[];
   next_target: ["mini" | "region" | "endless", number] | null;
@@ -187,7 +208,7 @@ export interface HudSnapshot {
   total_kills: number;
   eggs_hatched: number;
   near_npc: string | null;
-  status: "Exploring" | "Fighting" | "LevelUp" | "RelicDraft" | "Victory" | "Defeat";
+  status: "Exploring" | "Fighting" | "LevelUp" | "RelicDraft" | "AwakenDraft" | "KeystoneDraft" | "ShrineDraft" | "Victory" | "Defeat";
   mob_count: number;
   elapsed: number;
   wave: number;
@@ -229,9 +250,24 @@ export interface HudSnapshot {
   extraction_mult: number;
   extraction_next_cd: number;
   terrain_buff: TerrainBuffView;
+  awakenings: number[];
+  awaken_tiers: number[];
+  keystone: number | null;
+  keystone_overloaded: boolean;
+  awaken_choices: AwakenOffer[];
+  keystone_choices: number[];
+  shrine_choices: ShrineOffer[];
+  frenzy_trial_t: number;
   boss: BossView | null;
   meta: MetaSnapshot;
 }
+
+const isDraftStatus = (s: HudSnapshot["status"]) =>
+  s === "LevelUp" ||
+  s === "RelicDraft" ||
+  s === "AwakenDraft" ||
+  s === "KeystoneDraft" ||
+  s === "ShrineDraft";
 
 const wasm = await init();
 await Promise.all([preloadSprites(), preloadTiles()]);
@@ -241,6 +277,7 @@ const readHud = (): HudSnapshot => JSON.parse(core.hud());
 let hud = readHud();
 let panel = "";
 let sanctTab: "incubator" | "squad" | "upgrades" | "milestones" = "incubator";
+let guideTab: "spirits" | "codex" = "spirits";
 let prevExtActive = false;
 let prevExtProgress = 0;
 let prevExtracted = false;
@@ -506,6 +543,17 @@ function updateRadar({ player, enemies }: FrameBuffers) {
       ctx.stroke();
       ctx.fillStyle = "#ffe27a";
       ctx.fillRect(px - 1, py - 1, 2, 2);
+    } else if (hud.poi.kind === "pact_shrine") {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#241422";
+      ctx.fillRect(-5.5, -5.5, 11, 11);
+      ctx.fillStyle = "#ffbe55";
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.fillStyle = "#e84a76";
+      ctx.fillRect(-2, -2, 4, 4);
+      ctx.restore();
     }
   }
   if (hud.extraction) {
@@ -661,7 +709,7 @@ function openSanctuary(tab: "incubator" | "squad" | "upgrades" | "milestones" = 
 }
 
 function back() {
-  if (hud.status === "LevelUp" || hud.status === "RelicDraft") return;
+  if (isDraftStatus(hud.status)) return;
   if (panel) {
     open(panel === "Move guide" ? "Field guide" : "");
   } else {
@@ -859,6 +907,10 @@ function updateOverlay(data: WorldOverlay) {
         const pct = Math.round(w.progress * 100);
         el.style.setProperty("--element", "#e05cff");
         label = pct > 0 ? `▲ ${t("Cursed Obelisk")} ${pct}%` : `▲ ${t("Cursed Obelisk")}`;
+      } else if (w.kind === "pact_shrine") {
+        const pct = Math.round(w.progress * 100);
+        el.style.setProperty("--element", "#ffbe55");
+        label = pct > 0 ? `✦ ${t("Pact Shrine")} ${pct}%` : `✦ ${t("Pact Shrine")}`;
       } else if (w.kind === "bounty_target") {
         el.style.setProperty("--element", "#ff6b4a");
         const spName =
@@ -1990,12 +2042,111 @@ function panelContent() {
       </div>
     </button>
   ));
-  return choose ? entries : (
+  if (choose) return entries;
+  const popcnt = (n: number) => {
+    let x = n >>> 0;
+    let c = 0;
+    while (x) {
+      c += x & 1;
+      x >>>= 1;
+    }
+    return c;
+  };
+  const discAwk = popcnt(hud.meta.discovered_awakenings ?? 0);
+  const discKs = popcnt(hud.meta.discovered_keystones ?? 0);
+  return (
     <>
-      <button className="btn-gold move-guide-entry" onClick={() => open("Move guide")}>
-        <PixelUiIcon name="sword" size={16} /> {t("Move guide")}
-      </button>
-      {entries}
+      <div className="guide-tabs">
+        <button
+          className={guideTab === "spirits" ? "active" : ""}
+          onClick={() => {
+            guideTab = "spirits";
+            render();
+          }}
+        >
+          {t("Spirits")}
+        </button>
+        <button
+          className={guideTab === "codex" ? "active" : ""}
+          onClick={() => {
+            guideTab = "codex";
+            render();
+          }}
+        >
+          {t("Awakenings & Keystones")} ({discAwk}/32 · {discKs}/6)
+        </button>
+      </div>
+      {guideTab === "spirits" ? (
+        <>
+          <button className="btn-gold move-guide-entry" onClick={() => open("Move guide")}>
+            <PixelUiIcon name="sword" size={16} /> {t("Move guide")}
+          </button>
+          {entries}
+        </>
+      ) : (
+        <div className="codex-section">
+          <h3>
+            {t("Build Keystones")} ({discKs}/{db.keystones.length})
+          </h3>
+          {db.keystones.map((ks) => {
+            const seen = ((hud.meta.discovered_keystones ?? 0) & (1 << ks.id)) !== 0;
+            return (
+              <div
+                key={"cks" + ks.id}
+                className={"codex-card" + (seen ? "" : " locked")}
+                style={{ "--element": palette[ks.kind] || "#ffda86" } as React.CSSProperties}
+              >
+                <div className="codex-head">
+                  {elemIcon(ks.kind, 16)}
+                  <strong>{seen ? t(ks.name) : "???"}</strong>
+                </div>
+                {seen ? (
+                  <>
+                    <p className="keystone-bonus">+ {t(ks.bonus)}</p>
+                    <p className="curse-line">⚠ {t(ks.cost)}</p>
+                    <p className="keystone-overload">★ {t("Overload")}: {t(ks.overload)}</p>
+                  </>
+                ) : (
+                  <p>{t("Forge in Wild at Wave 5+")}</p>
+                )}
+              </div>
+            );
+          })}
+          <h3>
+            {t("Spirit Awakenings")} ({discAwk}/{db.awakenings.length})
+          </h3>
+          {db.awakenings.map((aw) => {
+            const seen = ((hud.meta.discovered_awakenings ?? 0) & (1 << aw.id)) !== 0;
+            const sp = db.species[aw.species];
+            return (
+              <div
+                key={"caw" + aw.id}
+                className={"codex-card" + (seen ? "" : " locked")}
+                style={{ "--element": sp?.color || "#ffda86" } as React.CSSProperties}
+              >
+                <div className="codex-head">
+                  <img
+                    className={seen ? "" : "silhouette"}
+                    src={portrait(aw.species, 0)}
+                    alt=""
+                  />
+                  <strong>
+                    {sp ? t(sp.name) : `#${aw.species}`} · {seen ? t(aw.name) : "???"}
+                  </strong>
+                </div>
+                {seen ? (
+                  <>
+                    <p><b>T1:</b> {t(aw.t1_desc)}</p>
+                    <p className="keystone-overload"><b>T2:</b> {t(aw.t2_desc)}</p>
+                  </>
+                ) : (
+                  <p>{t("Awaken in Wild at Wave 2+")}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
@@ -2217,6 +2368,40 @@ function WildHud() {
           {hud.terrain_buff?.lantern && (
             <span className="pill terrain-pill t-lantern">
               <PixelElementIcon kind={7} size={11} /> {t("Lantern Ward")}
+            </span>
+          )}
+          {hud.keystone !== null && hud.keystone !== undefined && db.keystones[hud.keystone] && (() => {
+            const ks = db.keystones[hud.keystone];
+            return (
+              <span
+                className={"pill build-pill" + (hud.keystone_overloaded ? " overloaded" : "")}
+                title={`${t(ks.name)}: ${t(ks.bonus)} / ${t(ks.cost)}`}
+              >
+                {hud.keystone_overloaded ? "★ " : "◆ "}
+                {t(ks.name)}
+              </span>
+            );
+          })()}
+          {(() => {
+            const act = hud.team[hud.active];
+            if (!act) return null;
+            const br = hud.awakenings?.[act.id] ?? 0;
+            const tr = hud.awaken_tiers?.[act.id] ?? 0;
+            if (!br || !tr) return null;
+            const aw = db.awakenings[act.id * 2 + (br - 1)];
+            if (!aw) return null;
+            return (
+              <span
+                className="pill build-pill awaken"
+                title={t(tr >= 2 ? aw.t2_desc : aw.t1_desc)}
+              >
+                ✦ {t(aw.name)} T{tr}
+              </span>
+            );
+          })()}
+          {hud.frenzy_trial_t > 0 && (
+            <span className="pill build-pill frenzy">
+              ⚠ {t("Frenzy Trial")} {Math.ceil(hud.frenzy_trial_t)}s
             </span>
           )}
         </div>
@@ -2449,7 +2634,15 @@ function WildHud() {
           {Array.from({ length: 6 }, (_, i) => {
             const slot = hud.active_skills[i];
             if (!slot)
-              return (
+              return hud.keystone === 0 && i >= 3 ? (
+                <div
+                  className="skill-slot empty locked"
+                  key={"a" + i}
+                  title={t("Locked by Lone Mastery")}
+                >
+                  <span style={{ fontSize: 14 }}>🔒</span>
+                </div>
+              ) : (
                 <div className="skill-slot empty" key={"a" + i}>
                   <Shield />
                 </div>
@@ -2833,6 +3026,282 @@ function WildHud() {
         </div>
       )}
 
+      {/* Spirit Awakening / Ascendancy Draft Modal */}
+      {hud.status === "AwakenDraft" && (() => {
+        const isAscend = hud.awaken_choices.some(
+          (c) => c.kind === "awaken_t2" || c.kind === "keystone_overload",
+        );
+        return (
+          <div className="shade">
+            <section className="draft-modal awaken-modal ornate-panel">
+              <CornerFiligree />
+              <h2>
+                <span>
+                  <PixelUiIcon name="crown" size={16} />{" "}
+                  {t(isAscend ? "Ascendancy" : "Spirit Awakening")}
+                </span>
+              </h2>
+              <div className="draft-grid">
+                {hud.awaken_choices.map((ch, idx) => {
+                  if (ch.kind === "keystone_overload") {
+                    const ks = db.keystones[ch.keystone_id];
+                    if (!ks) return null;
+                    return (
+                      <button
+                        key={"aw" + idx}
+                        className="draft-card relic tarot rarity-legendary"
+                        style={{ "--element": palette[ks.kind] || "#ffda86" } as React.CSSProperties}
+                        onClick={() => send({ PickUpgrade: idx })}
+                      >
+                        <div className="draft-emblem">
+                          <PixelUiIcon name="crown" size={26} />
+                        </div>
+                        <div className="draft-body">
+                          <div className="draft-top">
+                            <span className="rarity-pill r-legendary">★ {t("Overload")}</span>
+                          </div>
+                          <strong>{t(ks.name)}</strong>
+                          <p className="keystone-overload">{t(ks.overload)}</p>
+                        </div>
+                        <kbd>{idx + 1}</kbd>
+                      </button>
+                    );
+                  }
+                  if (ch.kind === "bonus_stats") {
+                    return (
+                      <button
+                        key={"aw" + idx}
+                        className="draft-card relic tarot rarity-rare"
+                        style={{ "--element": "#ffda86" } as React.CSSProperties}
+                        onClick={() => send({ PickUpgrade: idx })}
+                      >
+                        <div className="draft-emblem">
+                          <Sparkles />
+                        </div>
+                        <div className="draft-body">
+                          <div className="draft-top">
+                            <span className="rarity-pill r-rare">{t("Pact Power")}</span>
+                          </div>
+                          <strong>{t("Empower Squad")}</strong>
+                          <p className="keystone-bonus">{t("+25% DMG · +20 Shield")}</p>
+                        </div>
+                        <kbd>{idx + 1}</kbd>
+                      </button>
+                    );
+                  }
+                  const sp = db.species[ch.species];
+                  const aw = db.awakenings[ch.species * 2 + Math.max(0, ch.branch - 1)];
+                  if (!sp || !aw) return null;
+                  const desc = ch.tier >= 2 ? aw.t2_desc : aw.t1_desc;
+                  return (
+                    <button
+                      key={"aw" + idx}
+                      className={`draft-card relic tarot ${ch.tier >= 2 ? "rarity-legendary" : "rarity-rare"}`}
+                      style={{ "--element": sp.color || "#ffda86" } as React.CSSProperties}
+                      onClick={() => send({ PickUpgrade: idx })}
+                    >
+                      <div className="draft-emblem">
+                        <img
+                          src={portrait(ch.species, hud.meta.roster[ch.species]?.evo || 0)}
+                          alt={t(sp.name)}
+                          style={{ width: 34, height: 34, imageRendering: "pixelated" }}
+                        />
+                      </div>
+                      <div className="draft-body">
+                        <div className="draft-top">
+                          <span className={`rarity-pill ${ch.tier >= 2 ? "r-legendary" : "r-rare"}`}>
+                            {ch.tier >= 2 ? "T2 ★" : "T1"}
+                          </span>
+                          <span className="set-mini">{t(sp.name)}</span>
+                        </div>
+                        <strong>{t(aw.name)}</strong>
+                        <p>{t(desc)}</p>
+                      </div>
+                      <kbd>{idx + 1}</kbd>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        );
+      })()}
+
+      {/* Build Keystone Draft Modal */}
+      {hud.status === "KeystoneDraft" && (
+        <div className="shade">
+          <section className="draft-modal keystone-modal ornate-panel">
+            <CornerFiligree />
+            <h2>
+              <span>
+                <PixelUiIcon name="crown" size={16} /> {t("Build Keystone")}
+              </span>
+              <span className="draft-hdr-btns">
+                {hud.rerolls_left > 0 && (
+                  <button
+                    className="reroll-btn"
+                    onClick={() => send("RerollUpgrade")}
+                  >
+                    <PixelUiIcon name="refresh" size={13} /> {t("Reroll")} ({hud.rerolls_left})
+                  </button>
+                )}
+                <button
+                  className="skip-btn"
+                  onClick={() => send("SkipRelic")}
+                >
+                  <PixelUiIcon name="skip" size={13} /> {t("Decline (+25% HP · +15 Shards)")}
+                </button>
+              </span>
+            </h2>
+            <div className="draft-grid">
+              {hud.keystone_choices.map((kid, idx) => {
+                const ks = db.keystones[kid];
+                if (!ks) return null;
+                return (
+                  <button
+                    key={"ks" + kid + "_" + idx}
+                    className="draft-card relic tarot rarity-cursed"
+                    style={{ "--element": palette[ks.kind] || "#ffda86" } as React.CSSProperties}
+                    onClick={() => send({ PickUpgrade: idx })}
+                  >
+                    <div className="draft-emblem">{elemIcon(ks.kind, 26)}</div>
+                    <div className="draft-body">
+                      <div className="draft-top">
+                        <span className="rarity-pill r-legendary">{t("Keystone")}</span>
+                      </div>
+                      <strong>{t(ks.name)}</strong>
+                      <p className="keystone-bonus">+ {t(ks.bonus)}</p>
+                      <small className="curse-line">⚠ {t(ks.cost)}</small>
+                      <small className="keystone-overload">
+                        ★ {t("Overload")}: {t(ks.overload)}
+                      </small>
+                    </div>
+                    <kbd>{idx + 1}</kbd>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Pact Shrine Bargain Modal */}
+      {hud.status === "ShrineDraft" && (
+        <div className="shade">
+          <section className="draft-modal shrine-modal ornate-panel">
+            <CornerFiligree />
+            <h2>
+              <span>
+                <PixelUiIcon name="curse" size={16} /> {t("Pact Shrine")}
+              </span>
+              <span className="draft-hdr-btns">
+                <button
+                  className="skip-btn"
+                  onClick={() => send("SkipRelic")}
+                >
+                  <PixelUiIcon name="skip" size={13} /> {t("Walk Away")}
+                </button>
+              </span>
+            </h2>
+            <div className="draft-grid">
+              {hud.shrine_choices.map((ch, idx) => {
+                if (ch.kind === "blood_awaken") {
+                  const sp = db.species[ch.species];
+                  const aw = db.awakenings[ch.species * 2 + Math.max(0, ch.branch - 1)];
+                  return (
+                    <button
+                      key={"sh" + idx}
+                      className="draft-card relic tarot rarity-cursed"
+                      style={{ "--element": "#e84a76" } as React.CSSProperties}
+                      onClick={() => send({ PickUpgrade: idx })}
+                    >
+                      <div className="draft-emblem">
+                        <PixelUiIcon name="curse" size={26} />
+                      </div>
+                      <div className="draft-body">
+                        <div className="draft-top">
+                          <span className="rarity-pill r-cursed">{t("Blood Pact")}</span>
+                        </div>
+                        <strong>
+                          {sp && aw ? `${t(sp.name)} · ${t(aw.name)}` : t("Awaken Spirit")}
+                        </strong>
+                        <p className="keystone-bonus">
+                          + {t("Awaken or upgrade to")} T{ch.tier}
+                        </p>
+                        <small className="curse-line">⚠ {t("Sacrifice 25% current HP")}</small>
+                      </div>
+                      <kbd>{idx + 1}</kbd>
+                    </button>
+                  );
+                }
+                if (ch.kind === "transmute_relic") {
+                  const sac =
+                    ch.sacrifice_relic !== null ? db.relics[ch.sacrifice_relic] : null;
+                  return (
+                    <button
+                      key={"sh" + idx}
+                      className="draft-card relic tarot rarity-rare"
+                      style={{ "--element": "#ffbe55" } as React.CSSProperties}
+                      onClick={() => send({ PickUpgrade: idx })}
+                    >
+                      <div className="draft-emblem">
+                        <PixelUiIcon name="crown" size={26} />
+                      </div>
+                      <div className="draft-body">
+                        <div className="draft-top">
+                          <span className="rarity-pill r-rare">{t("Transmute")}</span>
+                        </div>
+                        <strong>
+                          {hud.keystone !== null && !hud.keystone_overloaded
+                            ? t("Overload Keystone")
+                            : t("Forge Legendary Relic")}
+                        </strong>
+                        <p className="keystone-bonus">
+                          +{" "}
+                          {hud.keystone !== null && !hud.keystone_overloaded
+                            ? t("Unlock your Keystone Overload immediately")
+                            : t("+20% DMG & Legendary Relic draft")}
+                        </p>
+                        <small className="curse-line">
+                          ⚠{" "}
+                          {sac
+                            ? `${t("Sacrifice relic")}: ${t(sac.name)}`
+                            : t("Spend 30 Shards")}
+                        </small>
+                      </div>
+                      <kbd>{idx + 1}</kbd>
+                    </button>
+                  );
+                }
+                return (
+                  <button
+                    key={"sh" + idx}
+                    className="draft-card relic tarot rarity-legendary"
+                    style={{ "--element": "#ff6b4a" } as React.CSSProperties}
+                    onClick={() => send({ PickUpgrade: idx })}
+                  >
+                    <div className="draft-emblem">
+                      <Sparkles />
+                    </div>
+                    <div className="draft-body">
+                      <div className="draft-top">
+                        <span className="rarity-pill r-legendary">{t("Trial")}</span>
+                      </div>
+                      <strong>{t("Frenzy Trial (25s)")}</strong>
+                      <p className="keystone-bonus">
+                        + {t("Survive for Awakening + 25 Shards + Legendary Relic")}
+                      </p>
+                      <small className="curse-line">⚠ {t("Enemies move 25% faster")}</small>
+                    </div>
+                    <kbd>{idx + 1}</kbd>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
     </>
   );
 }
@@ -3108,7 +3577,7 @@ window.addEventListener("keydown", (e) => {
     if (k === "enter" || k === " ") enterGame();
     return;
   }
-  if (hud.status === "LevelUp" || hud.status === "RelicDraft") {
+  if (isDraftStatus(hud.status)) {
     if (
       hud.status === "LevelUp" &&
       e.shiftKey &&
@@ -3165,7 +3634,7 @@ setInterval(() => {
   if (document.hidden) return;
   const pad = navigator.getGamepads?.()[0];
   if (!pad) return;
-  const modal = !!panel || !!hud.report || ["LevelUp", "RelicDraft"].includes(hud.status);
+  const modal = !!panel || !!hud.report || isDraftStatus(hud.status);
   const cur = modal && (pad.buttons[12]?.pressed || pad.buttons[14]?.pressed) ? "prev"
     : modal && (pad.buttons[13]?.pressed || pad.buttons[15]?.pressed) ? "next"
     : pad.buttons[2]?.pressed ? "x" : pad.buttons[0]?.pressed

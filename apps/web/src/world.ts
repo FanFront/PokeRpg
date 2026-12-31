@@ -28,7 +28,7 @@ import { palette } from "./i18n";
 import db from "../../../content/data/vale.json";
 
 export interface PoiFrame {
-  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target";
+  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target" | "pact_shrine";
   x: number;
   y: number;
   progress: number;
@@ -104,7 +104,7 @@ export interface OverlayEnemy {
 }
 
 export interface OverlayWaypoint {
-  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target" | "extraction";
+  kind: "shrine" | "treasure" | "shard_cluster" | "cursed_obelisk" | "bounty_target" | "pact_shrine" | "extraction";
   x: number;
   y: number;
   onScreen: boolean;
@@ -586,6 +586,57 @@ export function world(
   );
   obeliskGroup.visible = false;
   scene.add(obeliskGroup);
+
+  // Pact Shrine POI (synced with bufs.poi kind === "pact_shrine")
+  const pactShrineGroup = new T.Group();
+  const pactSprite = new T.Mesh(plane, mat("pact_shrine"));
+  pactSprite.scale.set(2.0, 2.4, 1);
+  pactSprite.position.set(0, 1.18, 0);
+  pactSprite.rotation.x = -0.28;
+  pactSprite.castShadow = true;
+  pactSprite.renderOrder = 5;
+  const pactShadow = new T.Mesh(plane, contactShadowMat);
+  pactShadow.rotation.x = -Math.PI / 2;
+  pactShadow.scale.set(2.2, 1.2, 1);
+  pactShadow.position.set(0, 0.025, 0.08);
+  pactShadow.renderOrder = 1;
+  const pactHaloMat = new T.SpriteMaterial({
+    map: glowTex,
+    color: 0xffc85a,
+    transparent: true,
+    opacity: 0.72,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const pactHalo = new T.Sprite(pactHaloMat);
+  pactHalo.position.set(0, 1.45, 0.14);
+  pactHalo.scale.set(2.6, 2.6, 1);
+  pactHalo.renderOrder = 6;
+  const pactRingMat = new T.MeshBasicMaterial({
+    color: 0xffbe55,
+    transparent: true,
+    opacity: 0.8,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const pactRing = new T.Mesh(new T.RingGeometry(2.15, 2.45, 40), pactRingMat);
+  pactRing.rotation.x = -Math.PI / 2;
+  pactRing.position.set(0, 0.042, 0);
+  pactRing.renderOrder = 2;
+  const pactFillMat = new T.MeshBasicMaterial({
+    color: 0xe84a76,
+    transparent: true,
+    opacity: 0.25,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const pactFill = new T.Mesh(new T.CircleGeometry(2.15, 40), pactFillMat);
+  pactFill.rotation.x = -Math.PI / 2;
+  pactFill.position.set(0, 0.036, 0);
+  pactFill.renderOrder = 2;
+  pactShrineGroup.add(pactShadow, pactFill, pactRing, pactSprite, pactHalo);
+  pactShrineGroup.visible = false;
+  scene.add(pactShrineGroup);
 
   // Bounty Target overhead crest + pulsing ring (tracks live enemy flag 2048 at 60fps)
   const bountyMarkerGroup = new T.Group();
@@ -1953,6 +2004,10 @@ export function world(
           overlayWaypoints.push(
             makeWaypoint("cursed_obelisk", poi.x, 2.0, poi.y, poi.progress, poi.elem, poi.timer),
           );
+        } else if (poi.kind === "pact_shrine") {
+          overlayWaypoints.push(
+            makeWaypoint("pact_shrine", poi.x, 2.2, poi.y, poi.progress, poi.elem, poi.timer),
+          );
         } else if (poi.kind === "bounty_target" && !hasBountyEnemy) {
           overlayWaypoints.push(
             makeWaypoint(
@@ -2107,6 +2162,20 @@ export function world(
       obeliskFillMat.opacity = 0.18 + prog * 0.34;
     } else {
       obeliskGroup.visible = false;
+    }
+
+    if (wild && activePoi?.kind === "pact_shrine") {
+      const prog = Math.min(1, Math.max(0, activePoi.progress));
+      pactShrineGroup.visible = true;
+      pactShrineGroup.position.set(activePoi.x, 0, activePoi.y);
+      pactHaloMat.opacity = 0.5 + prog * 0.42 + 0.16 * Math.sin(vt * 0.008);
+      const hs = 2.3 + prog * 0.85 + Math.sin(vt * 0.006) * 0.14;
+      pactHalo.scale.set(hs, hs, 1);
+      pactRingMat.opacity = 0.65 + 0.25 * Math.sin(vt * 0.009);
+      pactFill.scale.setScalar(Math.max(0.08, prog));
+      pactFillMat.opacity = 0.2 + prog * 0.35;
+    } else {
+      pactShrineGroup.visible = false;
     }
 
     if (wild && hasBountyEnemy) {

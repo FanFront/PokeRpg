@@ -873,11 +873,201 @@ export function t(s: string) {
   if (boss) return `首领${zh[boss[1]] || boss[1]}出现了！`;
   const egg = s.match(/^Collected (.+) Egg! Stored in Incubator$/);
   if (egg) return `拾取了${zh[egg[1]] || egg[1]}的蛋！已存入孵育箱`;
+  const awk = s.match(/^Awakened: (.+) \(T(\d)\)$/);
+  if (awk) return `精灵觉醒：${zh[awk[1]] || awk[1]} (T${awk[2]})`;
+  const ksf = s.match(/^Keystone Forged: (.+)!$/);
+  if (ksf) return `构筑基石已铸就：${zh[ksf[1]] || ksf[1]}！`;
+  const kso = s.match(/^Keystone Overloaded: (.+)!$/);
+  if (kso) return `基石超载：${zh[kso[1]] || kso[1]}！`;
+  const bp = s.match(/^Blood Pact · (.+) \(T(\d)\)$/);
+  if (bp) return `血之契约 · ${zh[bp[1]] || bp[1]} (T${bp[2]})`;
   return s
     .replace(/^Slot (\d) saved$/, "已保存到存档位 $1")
     .replace("draws", "次绘制")
     .replace("textures", "张贴图");
 }
+
+Object.assign(zh, {
+  "Spirit Awakening": "精灵觉醒",
+  "Ascendancy": "终极升华",
+  "Build Keystone": "构筑基石",
+  "Keystone": "基石",
+  "Overload": "超载",
+  "Overload Keystone": "超载当前基石",
+  "Unlock your Keystone Overload immediately": "立刻解锁当前构筑基石的超载效果",
+  "Pact Power": "契约之力",
+  "Empower Squad": "小队增幅",
+  "+25% DMG · +20 Shield": "+25% 伤害 · +20 护盾",
+  "Decline (+25% HP · +15 Shards)": "拒签 (+25% 生命 · +15 晶尘)",
+  "Pact Shrine": "契约圣坛",
+  "Walk Away": "转身离开",
+  "Blood Pact": "血之契约",
+  "Transmute": "圣物熔炼",
+  "Trial": "狂暴试炼",
+  "Frenzy Trial": "狂暴试炼",
+  "Frenzy Trial (25s)": "狂暴试炼 (25秒)",
+  "Awaken Spirit": "觉醒精灵",
+  "Awaken or upgrade to": "觉醒或升阶至",
+  "Sacrifice 25% current HP": "献祭 25% 当前生命",
+  "Forge Legendary Relic": "锻造传说圣物",
+  "+20% DMG & Legendary Relic draft": "+20% 伤害并开启传说圣物选择",
+  "Sacrifice relic": "献祭圣物",
+  "Spend 30 Shards": "消耗 30 晶尘",
+  "Survive for Awakening + 25 Shards + Legendary Relic": "存活即获觉醒升级 + 25 晶尘 + 传说圣物",
+  "Enemies move 25% faster": "敌人移速提高 25%",
+  "Locked by Lone Mastery": "已被「孤狼精研」锁定",
+  "Spirits": "精灵",
+  "Awakenings & Keystones": "觉醒与基石",
+  "Build Keystones": "构筑基石",
+  "Spirit Awakenings": "精灵觉醒",
+  "Forge in Wild at Wave 5+": "野外第 5 波末可铸就",
+  "Awaken in Wild at Wave 2+": "野外第 2 波末可觉醒",
+  "Pact Shrine!": "契约圣坛出现了！",
+  "Pact Shrine awakened!": "契约圣坛已激活！",
+  "Pact Shrine faded.": "契约圣坛消散了。",
+  "Walked away from Pact Shrine.": "转身离开了契约圣坛。",
+  "Frenzy Trial begun · Survive 25s!": "狂暴试炼开始 · 坚持 25 秒！",
+  "Frenzy Trial Complete! +25 Shards & Legendary Relic!": "狂暴试炼完成！+25 晶尘与传说圣物！",
+  "Declined Keystone · +25% HP · +15 Shards": "已拒签基石 · 回复 25% 生命 · +15 晶尘",
+  "Relic Transmuted · Keystone Overloaded!": "熔炼完成 · 构筑基石已超载！",
+  "Relic Transmuted · +20% DMG & Legendary Draft!": "熔炼完成 · +20% 伤害并开启传说圣物！",
+  "Blood Pact · +25% DMG": "血之契约 · +25% 伤害",
+  "Pact Power · +25% DMG · +20 Shield": "契约之力 · +25% 伤害 · +20 护盾",
+  "Spirit Awakened": "初醒之灵",
+  "Awaken any spirit during a run": "在单局内觉醒任意一只精灵",
+  "Pathfinder": "歧路行者",
+  "Discover 6 distinct Spirit Awakenings": "图鉴收录 6 种不同的精灵觉醒",
+  "Keystone Architect": "基石构筑师",
+  "Forge 3 distinct Build Keystones": "铸就 3 种不同的构筑基石",
+  "Pact Bearer": "契约背负者",
+  "Complete a Pact Shrine bargain or trial": "完成一次契约圣坛交易或试炼",
+});
+
+register(
+  db.keystones.map((k) => k.name),
+  ["孤狼精研", "过载反应", "疾风接力", "以盾代命", "领域洪流", "破盾处决"],
+);
+register(
+  db.keystones.map((k) => k.bonus),
+  [
+    "主动技能双倍施放（0.28秒回响）且冷却 -20%",
+    "每 1% 暴击率转化为 +2.2% 反应伤害与 +1% 连锁爆裂率",
+    "换人立即缩减主动冷却 45% 并留下 3 秒残影协战",
+    "护盾上限翻倍、每秒回复 4 护盾，有盾时技能附带震荡波",
+    "召唤物与领域上限及持续翻倍，可暴击并触发元素反应",
+    "破盾速度 +60%，击破精英/首领引爆全场风暴并回 35% 共鸣",
+  ],
+);
+register(
+  db.keystones.map((k) => k.cost),
+  [
+    "主动槽锁死最多 3 个（超出自动保留最高级并强化最低级 +1）",
+    "直接攻击不再触发暴击伤害倍率",
+    "同一精灵连续站场超过 8 秒伤害衰减最多 -30%",
+    "最大生命上限减半",
+    "精灵普攻伤害 -35%",
+    "对无护盾普通怪伤害 -18%",
+  ],
+);
+register(
+  db.keystones.map((k) => k.overload),
+  [
+    "集满 3 槽后全主动技能伤害 +45%",
+    "连锁爆裂引发更大范围元素新星并恢复 8% 共鸣",
+    "残影触发完整元素反应且换人冷却减半",
+    "破盾瞬间清弹并恢复 50% 护盾（10秒冷却）",
+    "领域/召唤物跳伤速度 +35% 并牵引附近敌人",
+    "对破盾目标伤害 +65% 且击破掉落增益球",
+  ],
+);
+
+register(
+  db.awakenings.map((a) => a.name),
+  [
+    "爆燃余烬", "日冕追猎", "激流穿刺", "潮汐庇护",
+    "剧毒蔓生", "生命洪流", "高压链电", "极速擦弹",
+    "崩山震击", "不动堡垒", "断空暴风", "聚风旋涡",
+    "碎冰处决", "极寒领域", "星瀑齐射", "辉光领航",
+    "熔岩撞角", "炙热冲锋", "蓄压反击", "铁钳潮壁",
+    "菌群扩编", "共鸣菇阵", "雷斩连突", "磁暴过载",
+    "晶刺狂潮", "永恒壁垒", "双旋回刃", "风影穿梭",
+    "冰墙爆破", "冰川堡垒", "星标连爆", "协奏接力",
+  ],
+);
+register(
+  db.awakenings.map((a) => a.t1_desc),
+  [
+    "第三击火爆扩大并留下灼烧地火",
+    "元素反应恢复共鸣并发射追踪火星",
+    "水弹穿透并引发高压溅射",
+    "溢出治疗转为护盾并周期性清弹",
+    "中毒敌人死亡炸出毒孢云",
+    "每 4 杀回复生命并释放叶环",
+    "闪电额外弹跳 2 个目标并感电",
+    "擦弹半径扩大、双倍电击并缩短闪避冷却",
+    "攻击附带更宽震波与 +1 破盾",
+    "额外减伤并反弹岩刺",
+    "暴击额外发射穿透风刃",
+    "每 3 击卷起旋风聚怪",
+    "命中冻结/寒冷目标触发碎冰爆发",
+    "常驻减速霜环且冻结时间翻倍",
+    "共鸣返还 20% 充能并追加星光射线",
+    "拾取经验为全队充能 Assist 与共鸣",
+    "闪避火径伤害翻倍并击飞破盾",
+    "缩短闪避冷却并获得护盾",
+    "蓄能上限翻倍并发射穿透水炮",
+    "周期性自动释放击退潮浪",
+    "菌兽上限翻倍且射速提升",
+    "菌兽周期性脉冲治疗毒雾",
+    "第三斩扩大、击杀刷新闪避并叠电伤",
+    "贴身电弧持续削减敌方护盾",
+    "碎盾喷射双倍穿透晶刺",
+    "护盾上限与获取翻倍，有盾增伤",
+    "回旋刃数量 +1 且返程伤害翻倍",
+    "牵引回旋刃留下加速风轨",
+    "冰墙挡弹后自爆范围与伤害提升",
+    "冰墙持续翻倍并生成时获得护盾",
+    "光弹标记多目标，切人追击引发范围爆炸",
+    "缩短切人冷却，后台自动标记敌人",
+  ],
+);
+register(
+  db.awakenings.map((a) => a.t2_desc),
+  [
+    "灼烧命中引爆连锁火环",
+    "释放共鸣后普攻齐射微型流星",
+    "命中潮湿目标触发二次水柱爆裂",
+    "有盾时主动技能冷却加速",
+    "毒伤可暴击并削减护盾",
+    "治疗瞬间向四周发射穿透荆棘",
+    "暴击沿着闪电链召唤落雷",
+    "闪避留下电弧残影",
+    "破盾触发全场落石",
+    "缓步或静止时自动叠高额护盾",
+    "暴击叠加移速与攻速风暴",
+    "旋风扩散元素反应并增伤",
+    "碎冰向外飞溅寒冰碎片",
+    "霜环持续削减敌方破盾值",
+    "释放共鸣后 5 秒技能冷却大幅缩短",
+    "升级瞬间降下清屏圣光柱",
+    "闪避结束触发火山喷发",
+    "护盾存在时周身脉冲火浪",
+    "蓄压齐射必暴并清除弹幕",
+    "潮壁触发时刷新全队 Assist 充能",
+    "菌兽继承暴击与元素反应",
+    "释放共鸣引爆菌兽并立刻重生",
+    "延迟残影追加双倍斩击",
+    "破盾后免费释放雷霆剪爆发",
+    "每次普攻收尾自动喷射微型晶刺",
+    "换人时共享全额护盾并追加护盾",
+    "接住返程刃立即缩短技能冷却",
+    "风轨沿途触发暴击风切",
+    "多面冰墙会共鸣连锁爆破",
+    "碎墙释放清弹寒潮",
+    "追击爆炸额外削减 2 点护盾",
+    "任意换人均触发星光协击齐射",
+  ],
+);
 
 export const palette = [
   "#ff7845",

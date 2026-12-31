@@ -242,6 +242,9 @@ mod tests {
         for wave in 1..=14 {
             g.run.elapsed = wave as f32 * 40. - 0.02;
             g.tick(0.05, 0., 0., false);
+            if g.run.status.is_draft() {
+                g.act(Command::PickUpgrade(0));
+            }
         }
         assert_eq!(g.meta.roster[0].practice, 12);
         g.meta.shards = 50;

@@ -20,6 +20,19 @@ fn main() {
     assert_eq!(db.relic_sets.len(), 6);
     assert_eq!(db.relics.len(), 34);
     assert_eq!(db.synergies.len(), 6);
+    assert_eq!(db.awakenings.len(), PARTNERS * 2);
+    for (i, a) in db.awakenings.iter().enumerate() {
+        assert_eq!(a.id, i);
+        assert_eq!(a.species, i / 2);
+        assert_eq!(a.branch, (i % 2) as u8 + 1);
+        assert!(!a.name.is_empty() && !a.t1_desc.is_empty() && !a.t2_desc.is_empty());
+    }
+    assert_eq!(db.keystones.len(), 6);
+    for (i, k) in db.keystones.iter().enumerate() {
+        assert_eq!(k.id, i);
+        assert!(k.kind < db.types.len());
+        assert!(!k.name.is_empty() && !k.bonus.is_empty() && !k.cost.is_empty() && !k.overload.is_empty());
+    }
     assert_eq!(db.quests.len(), 9);
     assert_eq!(db.chart.len(), db.types.len());
     for row in &db.chart {
@@ -69,9 +82,11 @@ fn main() {
         }
     }
     println!(
-        "Verified {} maps, {} spirits (48 forms, 6 hostile species), {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
+        "Verified {} maps, {} spirits (48 forms, 6 hostile species), {} awakenings, {} keystones, {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
         db.maps.len(),
         db.species.len(),
+        db.awakenings.len(),
+        db.keystones.len(),
         db.active_skills.len(),
         db.passive_skills.len(),
         db.relics.len(),
@@ -98,7 +113,7 @@ fn main() {
             for step in 0..9600 {
                 let a = step as f32 * 0.05;
                 g.tick(0.05, a.cos(), a.sin(), step % 47 == 0);
-                if matches!(g.run.status, RunStatus::LevelUp | RunStatus::RelicDraft) {
+                if g.run.status.is_draft() {
                     g.act(Command::PickUpgrade(0));
                 }
                 if g.run.resonance >= 100.0 {
@@ -144,7 +159,7 @@ fn main() {
                 for step in 0..400 {
                     let a = step as f32 * 0.085;
                     g.tick(0.05, a.cos(), a.sin(), step % 47 == 0);
-                    if matches!(g.run.status, RunStatus::LevelUp | RunStatus::RelicDraft) {
+                    if g.run.status.is_draft() {
                         g.act(Command::PickUpgrade(0));
                     }
                     if g.run.resonance >= 100.0 { g.act(Command::Ultimate); }
@@ -183,7 +198,7 @@ fn main() {
             for step in 0..160 {
                 let ang = step as f32 * 0.14;
                 g.tick(0.05, ang.cos(), ang.sin(), step % 55 == 0);
-                if g.run.status == RunStatus::LevelUp || g.run.status == RunStatus::RelicDraft {
+                if g.run.status.is_draft() {
                     g.act(Command::PickUpgrade(step % 3));
                 }
                 if g.run.resonance >= 100.0 {

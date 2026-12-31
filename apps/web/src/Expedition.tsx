@@ -188,6 +188,26 @@ export function Expedition({
                   )}
                 </div>
               )}
+              {((r.keystone !== null && r.keystone !== undefined) || (r.awakenings && r.awakenings.length > 0)) && (
+                <div className="run-build-summary">
+                  {r.keystone && db.keystones[r.keystone[0]] && (
+                    <span className={"build-chip ks" + (r.keystone[1] ? " overloaded" : "")}>
+                      {r.keystone[1] ? "★ " : "◆ "}
+                      {t(db.keystones[r.keystone[0]].name)}
+                    </span>
+                  )}
+                  {(r.awakenings ?? []).map(([sp, br, tr]) => {
+                    const spDef = db.species[sp];
+                    const aw = db.awakenings[sp * 2 + Math.max(0, br - 1)];
+                    if (!spDef || !aw) return null;
+                    return (
+                      <span key={`rbs_${sp}`} className="build-chip aw">
+                        ✦ {t(spDef.name)} · {t(aw.name)} T{tr}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
               {r.recap &&
                 (r.recap.entries.length > 0 ||
                   r.recap.breaks > 0 ||
@@ -220,6 +240,11 @@ export function Expedition({
                       return owned && owned.level >= 6
                         ? t(sk.evolved_name)
                         : t(sk.name);
+                    }
+                    if (e.kind === "awakening") return t("Spirit Awakening");
+                    if (e.kind === "keystone") {
+                      const ks = db.keystones[e.id];
+                      return ks ? t(ks.name) : t("Build Keystone");
                     }
                     if (e.kind === "reaction") return t("Elemental reaction");
                     return t("Relics & DoT");

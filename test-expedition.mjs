@@ -93,4 +93,48 @@ assert.equal(hud().threat_tier, 1);
 assert.equal(hud().earned_shards, 0);
 assert.equal(hud().endless, false);
 assert.deepEqual(hud().next_target, ["mini", 150]);
-console.log("WASM expedition, training and lab delivery passed");
+
+// Verify Wave 3 Awakening Draft, Wave 6 Keystone decline, Lone Mastery 3-slot trim & v9 round-trip
+stage((g) => {
+  g.run.elapsed = 79.98;
+  g.run.wave = 2;
+  g.run.milestone_drafts_mask = 0;
+});
+core.tick(0.05, 0, 0, false);
+assert.equal(hud().status, "AwakenDraft");
+core.send({ PickUpgrade: 0 });
+assert.equal(hud().awakenings[0], 1);
+assert.equal(hud().awaken_tiers[0], 1);
+assert.equal((hud().meta.discovered_awakenings & 1) !== 0, true);
+
+stage((g) => {
+  g.run.elapsed = 199.98;
+  g.run.wave = 5;
+});
+core.tick(0.05, 0, 0, false);
+assert.equal(hud().status, "KeystoneDraft");
+const shBefore = hud().meta.shards;
+core.send("SkipRelic");
+assert.equal(hud().status, "Fighting");
+assert.equal(hud().meta.shards, shBefore + 15);
+assert.equal(hud().keystone, null);
+
+stage((g) => {
+  g.run.status = "KeystoneDraft";
+  g.run.keystone_choices = [0, 1, 2];
+  g.run.active_skills = [
+    { id: 0, level: 2, cd: 0, phase: 0 },
+    { id: 1, level: 4, cd: 0, phase: 0 },
+    { id: 2, level: 1, cd: 0, phase: 0 },
+    { id: 3, level: 3, cd: 0, phase: 0 },
+  ];
+});
+core.send({ PickUpgrade: 0 });
+assert.equal(hud().keystone, 0);
+assert.equal(hud().active_skills.length, 3);
+assert.equal((hud().meta.discovered_keystones & 1) !== 0, true);
+assert(core.load(core.save()));
+assert.equal(hud().keystone, 0);
+assert.equal(hud().awakenings[0], 1);
+
+console.log("WASM expedition, training, awakenings, keystones and lab delivery passed");
