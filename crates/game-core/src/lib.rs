@@ -5,6 +5,10 @@ use std::sync::OnceLock;
 pub const PARTNERS: usize = 18;
 pub const CREATURES: usize = PARTNERS + 6;
 pub const META_UPGRADES: usize = 10;
+pub const BIOME_COUNT: usize = 4;
+pub const FACILITY_COUNT: usize = 4;
+pub const BOUNTY_SLOTS: usize = 3;
+pub const MAX_DISPATCH_SLOTS: usize = 3;
 
 #[derive(Deserialize)]
 pub struct Foe {
@@ -204,6 +208,42 @@ pub struct RouteModifierDef {
     pub reward: String,
 }
 
+#[derive(Deserialize, Clone, Debug)]
+pub struct ApexLordDef {
+    pub id: u8,
+    pub biome_map: usize,
+    pub species: usize,
+    pub name: String,
+    pub title: String,
+    pub sigil_name: String,
+    pub crest_name: String,
+    pub crest_tiers: [String; 3],
+    pub p2_hint: String,
+    pub counter_hint: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct VillageFacilityDef {
+    pub id: usize,
+    pub name: String,
+    pub sigil_biome: usize,
+    pub max_lv: u8,
+    pub shard_costs: [u32; 3],
+    pub sigil_costs: [u32; 3],
+    pub descs: [String; 3],
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct BountyTemplateDef {
+    pub id: usize,
+    pub kind: String,
+    pub title: String,
+    pub desc: String,
+    pub target: u32,
+    pub reward_shards: u32,
+    pub reward_egg_biome: Option<u8>,
+}
+
 pub const fn is_wild_map(map: usize) -> bool {
     map >= 2
 }
@@ -225,6 +265,9 @@ pub struct Registry {
     pub keystones: Vec<KeystoneDef>,
     pub natures: Vec<NatureDef>,
     pub route_modifiers: Vec<RouteModifierDef>,
+    pub apex_lords: Vec<ApexLordDef>,
+    pub village_facilities: Vec<VillageFacilityDef>,
+    pub bounty_templates: Vec<BountyTemplateDef>,
     pub maps: Vec<Map>,
     pub chart: Vec<Vec<f32>>,
     pub types: Vec<String>,
@@ -426,11 +469,20 @@ pub enum Command {
     CampSwapLead(usize),
     EquipNature { sp: usize, nature: Option<u8> },
     ToggleShiny(usize),
+    SetStartBiome(usize),
+    CampBuy(usize),
+    UpgradeFacility(usize),
+    ForgeCrest(usize),
+    EquipCrest(Option<usize>),
+    ClaimBounty(usize),
+    RerollBounties,
+    AssignDispatch { slot: usize, sp: usize, biome: usize },
+    RecallDispatch(usize),
 }
 
 impl Default for Game {
     fn default() -> Self {
-        Self {
+        let mut g = Self {
             map: 0,
             x: 9.0,
             y: 8.0,
@@ -449,7 +501,9 @@ impl Default for Game {
             meta: MetaState::default(),
             run: SurvivorRun::default(),
             auto_cast: false,
-        }
+        };
+        g.ensure_bounties();
+        g
     }
 }
 
@@ -580,6 +634,15 @@ impl Game {
             CampSwapLead(i) => return self.camp_swap_lead(i),
             EquipNature { sp, nature } => return self.equip_nature(sp, nature),
             ToggleShiny(sp) => return self.toggle_shiny(sp),
+            SetStartBiome(map_id) => return self.set_start_biome(map_id),
+            CampBuy(i) => return self.camp_buy(i),
+            UpgradeFacility(id) => return self.upgrade_facility(id),
+            ForgeCrest(id) => return self.forge_crest(id),
+            EquipCrest(opt) => return self.equip_crest(opt),
+            ClaimBounty(idx) => return self.claim_bounty(idx),
+            RerollBounties => return self.reroll_bounties(),
+            AssignDispatch { slot, sp, biome } => return self.assign_dispatch(slot, sp, biome),
+            RecallDispatch(slot) => return self.recall_dispatch(slot),
             SetAutoCast(on) => {
                 self.auto_cast = on;
                 return vec![if on {
@@ -593,7 +656,7 @@ impl Game {
                     return vec!["Choose".into()];
                 }
                 self.enter_wild();
-                return vec![db.maps[2].name.clone()];
+                return vec![db.maps[self.map].name.clone()];
             }
             ReturnVillage => {
                 self.return_village();
@@ -605,7 +668,7 @@ impl Game {
                 }
                 self.rest();
                 self.enter_wild();
-                return vec![db.maps[2].name.clone()];
+                return vec![db.maps[self.map].name.clone()];
             }
             ContinueEndless => {
                 if is_wild_map(self.map) && self.run.status == RunStatus::Victory && !self.run.extracted {
@@ -648,6 +711,8 @@ impl Game {
 }
 
 mod meta;
+mod village;
+pub use village::*;
 mod milestones;
 mod save;
 mod survivor;

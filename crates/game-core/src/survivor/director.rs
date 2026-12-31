@@ -104,7 +104,7 @@ impl Game {
         let sp = if let Some(idx) = slot {
             draw[idx]
         } else {
-            region_species(draw, self.run.boss_kills as usize)
+            apex::apex_lord_species(self.map)
         };
         let (x, y) = self.find_spawn_pos().unwrap_or((
             (self.x + 7.5).clamp(2.5, data().maps[self.map].width() as f32 - 2.5),
@@ -114,6 +114,11 @@ impl Game {
         if mini {
             self.run.mini_boss_count += 1;
             self.run.mini_boss_spawned = true;
+        } else if let Some(e) = self.run.enemies.last_mut() {
+            let lord_id = apex::biome_lord_id(self.map);
+            e.apex_lord = Some(lord_id);
+            e.shield_max = e.shield_max.saturating_add(2);
+            e.shield = e.shield_max;
         }
         self.run.fx.push(FxEvent {
             kind: 13,
@@ -123,7 +128,13 @@ impl Game {
             radius: slot.map_or(4.5, |idx| 3.5 + idx as f32 * 0.3),
             ..Default::default()
         });
-        let mut announcement = format!("Boss {} appeared!", data().species[sp].name);
+        let mut announcement = if mini {
+            format!("Boss {} appeared!", data().species[sp].name)
+        } else {
+            let lid = apex::biome_lord_id(self.map) as usize;
+            let l_name = data().apex_lords.get(lid).map(|l| l.name.as_str()).unwrap_or(&data().species[sp].name);
+            format!("Apex Lord {l_name} appeared!")
+        };
         if mini {
             announcement.push_str(" · ");
             announcement.push_str(&self.run.enemies.last().unwrap().affix_label());
@@ -371,11 +382,17 @@ mod tests {
                     g.run.elapsed = time;
                     g.spawn_scheduled_boss(&mut vec![]);
                     let e = &g.run.enemies[i];
-                    assert_eq!(e.species, draw[i]);
+                    if i < 2 {
+                        assert_eq!(e.species, draw[i]);
+                        let kind = creature_kind(e.species);
+                        assert!(!draw[..i].iter().any(|&sp| creature_kind(sp) == kind));
+                    } else {
+                        assert_eq!(e.species, apex::apex_lord_species(g.map));
+                        assert_eq!(e.apex_lord, Some(apex::biome_lord_id(g.map)));
+                    }
                     assert_eq!(e.boss, i == 2);
                     let kind = creature_kind(e.species);
-                    assert!(!draw[..i].iter().any(|&sp| creature_kind(sp) == kind));
-                    seen[e.species] = true;
+                    seen[draw[i]] = true;
                     assert!(e.weak_mask.count_ones() >= 3);
                     for atk in 0..8 {
                         let weak = e.weak_mask & (1 << atk) != 0;

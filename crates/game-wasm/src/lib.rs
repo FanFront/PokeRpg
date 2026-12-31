@@ -93,7 +93,12 @@ impl Engine {
                 | (if e.bounty { 2048 } else { 0 })
                 | (if e.roaming { 4096 } else { 0 })
                 | (if e.shiny { 8192 } else { 0 })
-                | (if capturable { 16384 } else { 0 });
+                | (if capturable { 16384 } else { 0 })
+                | (if e.apex_lord.is_some() { 32768 } else { 0 })
+                | (if e.apex_p2 { 65536 } else { 0 })
+                | (if e.molten_armor { 131072 } else { 0 })
+                | (if e.channel_t > 0.0 { 262144 } else { 0 })
+                | (if e.vuln_t > 0.0 { 524288 } else { 0 });
             let state = match e.state {
                 EnemyState::Chase => 0.0,
                 EnemyState::Windup => 1.0,

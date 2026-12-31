@@ -1763,7 +1763,12 @@ export function world(
       const roaming = (flags & 4096) !== 0;
       const shiny = (flags & 8192) !== 0;
       const capturable = (flags & 16384) !== 0;
-      const sc = swarm ? 0.92 : (flags & 512) ? 0.68 : boss ? 2.2 : elite ? 1.55 : treasure || roaming ? 1.32 : 1.15;
+      const apexLord = (flags & 32768) !== 0;
+      const apexP2 = (flags & 65536) !== 0;
+      const moltenArmor = (flags & 131072) !== 0;
+      const channeling = (flags & 262144) !== 0;
+      const vulnerable = (flags & 524288) !== 0;
+      const sc = swarm ? 0.92 : (flags & 512) ? 0.68 : apexLord ? 2.65 : boss ? 2.2 : elite ? 1.55 : treasure || roaming ? 1.32 : 1.15;
 
       const slot = enemyPool[ei++];
       slot.sprite.castShadow = !swarm;
@@ -1822,11 +1827,23 @@ export function world(
       );
       slot.uniforms.uLift.value = boss || elite || treasure ? 0.12 : 0.08;
       slot.uniforms.uFlashAmount.value = eFlash > 0.05 ? Math.min(1.0, eFlash) : 0;
-      if (windup) {
+      if (channeling) {
+        slot.uniforms.uOutlineColor.value.setHex(Math.sin(vt * 0.04) > 0 ? 0x6ef7ff : 0xff3b5c);
+        slot.uniforms.uOutlineAlpha.value = 0.98;
+      } else if (moltenArmor) {
+        slot.uniforms.uOutlineColor.value.setHex(0xff7a18);
+        slot.uniforms.uOutlineAlpha.value = 0.9 + 0.1 * Math.sin(vt * 0.025);
+      } else if (vulnerable) {
+        slot.uniforms.uOutlineColor.value.setHex(0xffe96a);
+        slot.uniforms.uOutlineAlpha.value = 0.85 + 0.15 * Math.sin(vt * 0.03);
+      } else if (windup) {
         slot.uniforms.uOutlineColor.value
           .copy(WINDUP_COL_A)
           .lerp(WINDUP_COL_B, 0.5 + 0.5 * Math.sin(vt * 0.028));
         slot.uniforms.uOutlineAlpha.value = 0.95;
+      } else if (apexLord) {
+        slot.uniforms.uOutlineColor.value.setHex(apexP2 ? 0xff3b6b : 0xffcf5c);
+        slot.uniforms.uOutlineAlpha.value = apexP2 ? 0.92 + 0.08 * Math.sin(vt * 0.024) : 0.95;
       } else if (boss) {
         slot.uniforms.uOutlineColor.value.setHex(enraged ? 0xff3878 : 0xe85cff);
         slot.uniforms.uOutlineAlpha.value = enraged
@@ -2398,6 +2415,55 @@ export function world(
     }
   }
 
+  const villageProps = new T.Group();
+  scene.add(villageProps);
+  let lastFacKey = "";
+  const setVillageFacilities = (levels: number[], activeMap: number) => {
+    villageProps.visible = activeMap === 0;
+    const key = levels.join(",");
+    if (key === lastFacKey) return;
+    lastFacKey = key;
+    while (villageProps.children.length > 0) {
+      const ch = villageProps.children.pop()!;
+      villageProps.remove(ch);
+    }
+    const addBeacon = (x: number, y: number, z: number, color: number, sx: number, sy: number, sz: number) => {
+      const m = new T.Mesh(
+        new T.BoxGeometry(sx, sy, sz),
+        new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.75, roughness: 0.35 }),
+      );
+      m.position.set(x, y, z);
+      villageProps.add(m);
+    };
+    // 0: Camp Waystation (eastern trail gate lanterns & banner)
+    if ((levels[0] ?? 0) >= 1) {
+      addBeacon(16.5, 1.35, 7.2, 0xffc663, 0.32, 0.55, 0.32);
+      addBeacon(16.5, 1.35, 8.8, 0xffc663, 0.32, 0.55, 0.32);
+    }
+    if ((levels[0] ?? 0) >= 2) {
+      addBeacon(17.5, 1.8, 6.8, 0xffe082, 0.45, 0.9, 0.12);
+    }
+    // 1: Bounty Tavern (glowing notice board next to Rowan at (7,6))
+    if ((levels[1] ?? 0) >= 1) {
+      addBeacon(6.1, 1.1, 5.7, 0xff8a5b, 0.85, 0.95, 0.18);
+    }
+    if ((levels[1] ?? 0) >= 2) {
+      addBeacon(6.1, 1.75, 5.7, 0xffd166, 0.28, 0.28, 0.28);
+    }
+    // 2: Spirit Pasture (crystal totem beside Mira at (12,6))
+    if ((levels[2] ?? 0) >= 1) {
+      addBeacon(13.2, 0.95, 5.4, 0x7cf7ff, 0.36, 1.2, 0.36);
+    }
+    if ((levels[2] ?? 0) >= 2) {
+      addBeacon(14.0, 0.85, 5.9, 0x95f5b8, 0.28, 0.95, 0.28);
+    }
+    // 3: Apex Monument (radiant pedestal in central plaza)
+    if ((levels[3] ?? 0) >= 1) {
+      addBeacon(10.6, 0.65, 8.8, 0xd8b4ff, 0.9, 1.1, 0.9);
+      addBeacon(10.6, 1.55, 8.8, 0xffe670, 0.36, 0.46, 0.36);
+    }
+  };
+
   requestAnimationFrame(tick);
   return {
     initial: q,
@@ -2406,6 +2472,7 @@ export function world(
     setTitleCamera: (v: boolean) => {
       titleCam = v;
     },
+    setVillageFacilities,
     stats: () => stats,
   };
 }

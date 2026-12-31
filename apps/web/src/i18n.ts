@@ -1093,6 +1093,31 @@ register(
   ["炽岩熔谷", "霜晶冻原", "雷鸣星墟", "异色栖息地", "圣物密室", "宿敌试炼", "晶尘富矿", "机关共振", "狂潮赏金", "勇猛", "疾风", "坚毅", "灵巧", "锐眼", "炽烈", "沉稳", "幸运"],
 );
 
+register(
+  [
+    "Sky Sovereign", "Magma Behemoth", "Permafrost Leviathan", "Thunder Blademaster",
+    "Breeze Sigil", "Ember Sigil", "Frost Sigil", "Storm Sigil",
+    "Gale Crest", "Caldera Crest", "Glacier Crest", "Stormvault Crest",
+    "Camp Waystation", "Bounty Tavern", "Spirit Pasture", "Apex Monument",
+    "Bounties", "Dispatch", "Village",
+    "Field Engineer", "Razor Reflex", "Bond Keeper", "Shieldbreaker",
+    "Apex Hunter", "Trailblazer", "Tide Sweeper", "Tactical Rupture",
+    "Full Camp Rest", "Spirit Temper",
+    "Molten Armor", "Vulnerable", "Claim", "Recall", "Reroll", "Equipped", "Equip", "Forge", "Upgrade", "MAX"
+  ],
+  [
+    "苍穹风王", "熔核巨犀", "永冻巨鲸", "雷霆剑圣",
+    "微风印记", "炽岩印记", "霜晶印记", "雷鸣印记",
+    "微风徽记", "炽岩徽记", "霜晶徽记", "雷鸣徽记",
+    "营地驿站", "悬赏酒馆", "精灵牧场", "领主纪念坛",
+    "悬赏", "派遣", "村镇",
+    "机关技师", "极影反制", "羁绊捕手", "破盾先锋",
+    "领主猎手", "破雾行者", "怪潮清道夫", "战术破甲",
+    "营地深度休整", "锻炉淬灵",
+    "熔岩减伤甲", "易伤", "领取", "召回", "刷新", "已装备", "装备", "锻造", "升级", "已满级"
+  ],
+);
+
 export const palette = [
   "#ff7845",
   "#47cfff",
