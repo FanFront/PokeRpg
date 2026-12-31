@@ -99,7 +99,7 @@ impl Game {
         let draw = self
             .run
             .boss_lineup
-            .filter(|ids| ids.iter().all(|&sp| sp < PARTNERS))
+            .filter(|ids| ids.iter().all(|&sp| sp < WILD_PARTNERS))
             .unwrap_or(CLASSIC);
         let sp = if let Some(idx) = slot {
             draw[idx]
@@ -315,10 +315,10 @@ pub(super) fn lineup(mut seed: u32, tier: u8, clears: u32) -> [usize; 3] {
 }
 
 pub(super) fn region_species(draw: [usize; 3], kills: usize) -> usize {
-    (0..PARTNERS)
-        .map(|i| (draw[2] + i * 5) % PARTNERS)
+    (0..WILD_PARTNERS)
+        .map(|i| (draw[2] + i * 5) % WILD_PARTNERS)
         .filter(|sp| !draw[..2].contains(sp))
-        .nth(kills % (PARTNERS - 2))
+        .nth(kills % (WILD_PARTNERS - 2))
         .unwrap()
 }
 
@@ -371,7 +371,7 @@ mod tests {
         assert_eq!(lineup(27, 0, 0), CLASSIC);
         for tier in 0..3 {
             let mut g = arena(tier);
-            let mut seen = [false; PARTNERS];
+            let mut seen = [false; WILD_PARTNERS];
             for seed in 0..128 {
                 let draw = lineup(seed, tier, 1);
                 assert_eq!(draw, lineup(seed, tier, 1));
@@ -401,7 +401,7 @@ mod tests {
                     }
                 }
                 let mut used = draw[..2].to_vec();
-                for n in 0..PARTNERS - 2 {
+                for n in 0..WILD_PARTNERS - 2 {
                     let sp = region_species(draw, n);
                     assert!(!used.contains(&sp));
                     used.push(sp);
@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn regional_phases_keep_hostile_sources() {
-        for sp in 0..PARTNERS {
+        for sp in 0..WILD_PARTNERS {
             for phase in 0..4 {
                 let mut g = arena(2);
                 g.spawn_enemy_at(sp, g.x + 5., g.y, true, false, true);

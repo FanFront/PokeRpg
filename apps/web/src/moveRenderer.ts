@@ -8,6 +8,8 @@ export const atlasPath = "/moves.webp";
 function artId(id: number) {
   if (id >= 97 && id <= 99) return 54 + id - 97;
   if (id >= 100 && id <= 102) return 45 + id - 100;
+  if (id >= 103 && id <= 105) return 27 + id - 103;
+  if (id >= 106 && id <= 108) return 39 + id - 106;
   return id;
 }
 
@@ -94,7 +96,7 @@ for (const entry of hdManifest.entries as HdMoveEntry[]) {
 }
 
 export function hdMoveEntry(id: number, level: number): HdMoveEntry | null {
-  return hdLookup.get(`${artId(id)}:${level}`) ?? null;
+  return hdLookup.get(`${artId(id)}:${id >= 103 ? 1 : level}`) ?? null;
 }
 
 const TILT_X = -0.28;
@@ -1461,7 +1463,10 @@ export function moveRenderer(worldScene?: T.Scene) {
   }
 
   function draw(b: Float32Array, i: number) {
-    const id = artId(b[i]);
+    const move = b[i];
+    const id = move >= 106 && move <= 108
+      ? [18, 45, 48, 27, 54, 57, 36, 39][b[i + 3]] + move - 106
+      : artId(move);
     const level = b[i + 1];
     const enemy = b[i + 2] > 0.5;
     const shape = b[i + 4];

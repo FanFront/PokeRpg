@@ -4,15 +4,15 @@
 
 An original single-player **HD-2D roguelike survivor RPG** built with a deterministic **Rust/WASM** simulation core, **Three.js** pixel-art rendering, **React 19**, and **Tauri v2** (Web, Desktop, and ARM64 Android).
 
-Explore Firstlight Village and Breeze Trail, bond with 18 elemental spirits, bend run rules with Spirit Awakenings and Build Keystones, break regional bosses with elemental weaknesses, and push into Endless Mode with risk-reward Extraction Beacons.
+Explore Firstlight Village and Breeze Trail, bond with 20 elemental spirits, bend run rules with Spirit Awakenings and Build Keystones, break regional bosses with elemental weaknesses, and push into Endless Mode with risk-reward Extraction Beacons.
 
 ---
 
 ## Highlights & Current Content
 
-- **18 Playable Spirits (54 Evolution Forms) & 6 Hostile Species** across **8 Elemental Types** (`Flame`, `Tide`, `Leaf`, `Volt`, `Stone`, `Wind`, `Frost`, `Light`).
+- **20 Playable Spirits (18 evolution lines and 2 buddies) & 6 Hostile Species** across **8 Elemental Types** (`Flame`, `Tide`, `Leaf`, `Volt`, `Stone`, `Wind`, `Frost`, `Light`).
 - **Dual-Layer Roguelike Build Transformation**:
-  - **36 Spirit Awakenings**: Every spirit has 2 mutually exclusive Awakening branches (Tier 1 & Tier 2) that reshape its combat loop.
+  - **40 Spirit Awakenings**: Every spirit has 2 mutually exclusive Awakening branches (Tier 1 & Tier 2) that reshape its combat loop.
   - **6 Build Keystones**: Rule-bending pacts (`Lone Mastery`, `Reaction Overload`, `Gale Relay`, `Aegis Pact`, `Domain Swarm`, `Shatter Execution`) with high-impact bonuses, explicit trade-offs, and unlockable Overload effects.
 - **Deep Combat & Buildcraft**:
   - **18 Active Skills** and **12 Passive Skills** (with Super Evolutions), **34 Relics** (Common, Rare, Legendary, and Cursed) across **6 Relic Sets** (2-piece & 4-piece bonuses), and **6 Team Synergies**.
@@ -26,7 +26,7 @@ Explore Firstlight Village and Breeze Trail, bond with 18 elemental spirits, ben
   - Evolve spirits across 3 stages, raise star ranks, and train across **3 Mastery Paths** (`Echo`, `Guard`, `Relay`) with free switching once learned.
   - **10 Permanent Meta Upgrades**, **9 Guided Quests**, and **16 Long-Term Milestones**.
 - **HD-2D Visuals, Audio & Offline Support**:
-  - Three.js 0.180 renderer with custom shaders, 29 pre-rendered HD-2D tiles, 60 pixel-art creature sprites, packed HD combat VFX sprite sheets, day/night lighting, bloom, and tilt-shift.
+  - Three.js 0.180 renderer with custom shaders, 29 pre-rendered HD-2D tiles, 78 pixel-art creature sprites, packed HD combat VFX sprite sheets, day/night lighting, bloom, and tilt-shift.
   - Built-in **Combat Effects** preview studio for inspecting and benchmarking skill VFX.
   - Procedural Web Audio SFX, original instrumental soundtrack, and PWA Service Worker offline caching.
 

@@ -11,7 +11,7 @@ export function growth(meta: MetaSnapshot, id: number) {
       shards = Math.max(0, cost[1] - meta.shards);
     return { cost, missing, shards, ready: r.unlocked && !missing && !shards };
   };
-  const evolution = check(db.progression.evolution[r.evo], r.cores);
+  const evolution = id === 18 || id === 19 ? null : check(db.progression.evolution[r.evo], r.cores);
   const paths = r.paths.map((rank) =>
     check(db.progression.training[rank], r.practice),
   );

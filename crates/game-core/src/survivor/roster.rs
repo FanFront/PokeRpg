@@ -249,6 +249,67 @@ impl Game {
                 self.fan(source, 7, a, n + 2 * finisher as usize, 0.42, power * 0.7);
                 0.6
             }
+            PIKACHU | EEVEE => {
+                let form = self.buddy_form(sp);
+                let rank = self.meta.buddies.rank(sp, form);
+                let power = power * (1. + 0.15 * self.has_awaken(sp, 1) as f32);
+                let (elem, extra, spread, scale, cd) = match (sp, form) {
+                    (PIKACHU, 1) => (3, 0, 0.16, 1.05, 0.45),
+                    (PIKACHU, 2) => (3, 0, 0.2, 1.12, 0.62),
+                    (PIKACHU, 3) => (3, 2, 0.36, 0.61, 0.68),
+                    (PIKACHU, 4) => (3, 1, 0.22, 0.79, 0.65),
+                    (PIKACHU, 5) => (3, 0, 0.22, 1.32, 0.76),
+                    (PIKACHU, 6) => (3, 0, 0.18, 0.88, 0.57),
+                    (PIKACHU, 7) => (3, 0, 0.16, 1.12, 0.61),
+                    (PIKACHU, 8) => (3, 0, 0.22, 1.18, 0.56),
+                    (PIKACHU, _) => (3, 0, 0.2, 1.0, 0.52),
+                    (EEVEE, 1) => (0, 0, 0.2, 1.48, 0.66),
+                    (EEVEE, 2) => (1, 2, 0.26, 0.75, 0.61),
+                    (EEVEE, 3) => (2, 1, 0.5, 0.84, 0.54),
+                    (EEVEE, 4) => (3, 0, 0.18, 0.84, 0.29),
+                    (EEVEE, 5) => (4, 0, 0.15, 1.85, 0.78),
+                    (EEVEE, 6) => (5, 1, 0.29, 0.84, 0.72),
+                    (EEVEE, 7) => (6, 0, 0.22, 1.26, 0.53),
+                    (EEVEE, 8) => (7, 2, 0.38, 0.63, 0.66),
+                    _ => (7, 0, 0.2, 1.0, 0.59),
+                };
+                let count = n + extra + usize::from(finisher);
+                for i in 0..count {
+                    let angle = a + (i as f32 - (count - 1) as f32 * 0.5) * spread;
+                    let mut b = shot(x, y, angle, elem, power * scale * if rank == 2 { 1.2 } else { 1. });
+                    b.source = source;
+                    match (sp, form) {
+                        (PIKACHU, 1) => b.burn = true,
+                        (PIKACHU, 2) => b.knockback = 1.1,
+                        (PIKACHU, 3) => b.homing = true,
+                        (PIKACHU, 4) => b.poison = true,
+                        (PIKACHU, 5) => b.splash = 1.5 * stats.area_mult,
+                        (PIKACHU, 6) | (EEVEE, 6) => {
+                            b.boomerang = true;
+                            b.style = RETURN_BLADE;
+                            b.max_age = 1.65;
+                            b.pierce = 12;
+                        }
+                        (PIKACHU, 7) => b.chill = true,
+                        (PIKACHU, 8) => { b.homing = true; b.style = STAR; }
+                        (PIKACHU, _) => b.pierce = 2,
+                        (EEVEE, 1) => { b.burn = true; b.splash = 1.65 * stats.area_mult; }
+                        (EEVEE, 2) => { b.pierce = 4; b.knockback = 0.8; }
+                        (EEVEE, 3) => { b.homing = true; b.poison = true; }
+                        (EEVEE, 4) => { b.vx *= 1.6; b.vy *= 1.6; b.pierce = 2; }
+                        (EEVEE, 5) => { b.knockback = 1.8; b.pierce = 5; b.radius = 0.46; }
+                        (EEVEE, 7) => { b.chill = true; b.splash = 1.35 * stats.area_mult; }
+                        (EEVEE, 8) => { b.style = STAR; b.homing = true; }
+                        _ => b.homing = true,
+                    }
+                    self.push_bullet(b);
+                }
+                if sp == PIKACHU && form == 2 && finisher { self.add_shield(3.); }
+                if finisher && form == 8 {
+                    self.run.resonance = (self.run.resonance + 3.).min(100.);
+                }
+                cd * (1. - 0.1 * self.has_awaken(sp, 2) as f32)
+            }
             16 | 17 => {
                 let force = self.has_awaken(sp, 1) as f32;
                 let haste = self.has_awaken(sp, 2) as f32;
@@ -371,6 +432,11 @@ impl Game {
                         self.apply_enemy_damage_from(i, dmg, 7, false, source.damage_source(15));
                     }
                 }
+            }
+            PIKACHU | EEVEE => {
+                self.fan(source, self.buddy_element(sp), a, 12, TAU / 12., dmg);
+                if sp == PIKACHU { self.add_shield(10.); }
+                else { self.run.shift.cooldown = self.run.shift.remaining; }
             }
             16 => {
                 self.fan(source, 4, a, 12, TAU / 12., dmg);
@@ -641,7 +707,7 @@ mod tests {
 
     #[test]
     fn all_partners_hatch_evolve_and_cast() {
-        for id in 8..PARTNERS {
+        for id in 8..WILD_PARTNERS {
             let mut g = arena(id);
             assert_eq!(g.team[0].id, id);
             g.meta.roster[id].cores = 12;
@@ -775,17 +841,17 @@ mod tests {
     #[test]
     fn wave_pool_and_egg_pickups_keep_new_ids() {
         let mut g = arena(8);
-        let mut seen = [false; PARTNERS];
+        let mut seen = [false; WILD_PARTNERS];
         for _ in 0..1024 {
             seen[g.pick_wave_species(4)] = true;
         }
         assert!(seen.iter().all(|found| *found));
-        for id in 8..PARTNERS {
+        for id in 8..WILD_PARTNERS {
             g.spawn_drop(1, id as u32, g.x, g.y, 0);
         }
         g.tick_drops(0.01, &g.stats(), &mut vec![]);
-        assert_eq!(g.meta.eggs[8..], [1; PARTNERS - 8]);
-        assert_eq!(g.run.collected_eggs[8..], [1; PARTNERS - 8]);
+        assert_eq!(g.meta.eggs[8..WILD_PARTNERS], [1; WILD_PARTNERS - 8]);
+        assert_eq!(g.run.collected_eggs[8..WILD_PARTNERS], [1; WILD_PARTNERS - 8]);
     }
 
     #[test]

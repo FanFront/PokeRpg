@@ -47,6 +47,8 @@ impl Default for SpeciesRecord {
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct MetaState {
+    #[serde(default)]
+    pub buddies: Buddies,
     pub shards: u32,
     pub total_shards_earned: u32,
     pub eggs: [u32; PARTNERS],
@@ -104,6 +106,7 @@ fn default_start_biome() -> usize {
 impl Default for MetaState {
     fn default() -> Self {
         Self {
+            buddies: Buddies::default(),
             shards: 0,
             total_shards_earned: 0,
             eggs: [0; PARTNERS],
@@ -139,6 +142,7 @@ impl Default for MetaState {
 
 #[derive(Serialize, Debug)]
 pub struct MetaSnapshot {
+    pub buddies: Buddies,
     pub shards: u32,
     pub total_shards_earned: u32,
     pub eggs: [u32; PARTNERS],
@@ -212,6 +216,7 @@ impl Game {
 
     pub fn meta_snapshot(&self) -> MetaSnapshot {
         MetaSnapshot {
+            buddies: self.meta.buddies,
             shards: self.meta.shards,
             total_shards_earned: self.meta.total_shards_earned,
             eggs: self.meta.eggs,
@@ -287,7 +292,7 @@ impl Game {
     }
 
     pub fn hatch_egg(&mut self, sp: usize) -> Vec<String> {
-        if sp >= PARTNERS || self.meta.eggs[sp] == 0 {
+        if sp >= WILD_PARTNERS || self.meta.eggs[sp] == 0 {
             return vec![];
         }
         self.meta.eggs[sp] -= 1;
@@ -349,7 +354,7 @@ impl Game {
     }
 
     pub fn evolve_spirit(&mut self, sp: usize) -> Vec<String> {
-        if sp >= PARTNERS || !self.meta.roster[sp].unlocked {
+        if sp >= WILD_PARTNERS || !self.meta.roster[sp].unlocked {
             return vec![];
         }
         let evo = self.meta.roster[sp].evo;

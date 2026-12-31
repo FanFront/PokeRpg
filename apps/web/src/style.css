@@ -3795,6 +3795,35 @@ nav button,
   text-align: left;
 }
 
+.buddy-panel {
+  padding: 8px;
+  background: #171c35;
+  border: 1px solid #47527c;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.buddy-panel > strong { color: #ffde8a; margin-right: 10px; }
+.buddy-panel p, .buddy-look small { color: #c0cce4; line-height: 1.4; }
+.buddy-panel p { margin: 5px 0; }
+.buddy-look, .shift-dock, .shift-dock button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.buddy-look { min-height: 44px; padding: 2px; border-top: 1px solid #ffffff12; }
+.buddy-look.worn { background: #f4c54914; color: #ffdb76; }
+.buddy-look img, .shift-dock img { width: 38px; height: 38px; image-rendering: pixelated; }
+.buddy-look span { flex: 1; }
+.buddy-look small { display: block; font-size: 10px; }
+.buddy-look button, .shift-dock button { font-size: 11px; padding: 4px; min-height: 32px; }
+.shift-dock { pointer-events: auto; }
+.shift-dock img { width: 24px; height: 24px; }
+.shift-dock span { background: #171c35eb; color: #ffe491; padding: 5px 9px; border: 1px solid #625f86; border-radius: 5px; font-size: 12px; }
+.buddy-list { max-height: 205px; overflow-y: auto; overscroll-behavior: contain; }
+.shift-dock { flex-wrap: wrap; max-width: min(278px, 55vw); }
+.shift-dock button { padding: 2px; min-width: 46px; }
+.buddy-panel { min-width: 0; }
+.buddy-look img { flex-shrink: 0; }
 /* Apex Lords, Camp Shop & Firstlight Village Expansion */
 .tabs.jrpg-tabs.four-tabs {
   flex-wrap: wrap;

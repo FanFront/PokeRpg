@@ -26,7 +26,7 @@ pub struct MoveSource {
 pub(super) fn spirit_offset(id: usize) -> Option<usize> {
     match id {
         18..=65 => Some(id - 18),
-        97..=102 => Some(48 + id - 97),
+        97..=108 => Some(48 + id - 97),
         _ => None,
     }
 }
@@ -360,7 +360,7 @@ impl Game {
         for h in &mut self.run.hazards {
             if h.source.level == 0
                 || h.source.level > 6
-                || h.source.id > 102
+                || h.source.id > 108
                 || h.source.hostile() != matches!(h.kind, 2 | 3 | 6 | 8)
             {
                 let id = match h.kind {
@@ -387,7 +387,7 @@ impl Game {
         for b in &mut self.run.bullets {
             if b.source.level == 0
                 || b.source.level > 6
-                || b.source.id > 102
+                || b.source.id > 108
                 || b.source.hostile() != b.enemy
             {
                 b.source = MoveSource::skill(if b.enemy { 87 } else { 96 }, 1);
@@ -511,7 +511,7 @@ mod tests {
             .chunks_exact(16)
             .map(|r| {
                 assert!(r.iter().all(|x| x.is_finite()));
-                assert!((0.0..=102.0).contains(&r[0]));
+                assert!((0.0..=108.0).contains(&r[0]));
                 assert!((1.0..=6.0).contains(&r[1]));
                 assert_eq!(r[2] == 1., (66.0..=94.0).contains(&r[0]));
                 r.try_into().unwrap()

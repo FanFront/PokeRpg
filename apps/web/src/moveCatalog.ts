@@ -1,4 +1,5 @@
 import db from "../../../content/data/vale.json";
+import { looks } from "./buddy";
 import { t } from "./i18n";
 
 export type PreviewMove = {
@@ -90,7 +91,8 @@ export function moveName({ id, level }: PreviewMove) {
   if (id < 66 || id >= 97) {
     const spirit = db.species[Math.floor(spiritOffset(id) / 3)];
     const attack = [id >= 97 ? spirit.trait : "Basic attack", "Third strike", spirit.ult_name][spiritOffset(id) % 3];
-    return t(spirit.evolutions[level - 1]) + " · " + t(attack);
+    if (id >= 103) return t(spirit.name) + " · " + looks(id < 106 ? 18 : 19)[level - 1] + " · " + t(attack);
+    return t(spirit.evolutions[Math.min(2, level - 1)]) + " · " + t(attack);
   }
   const prefix = id >= 81 && id <= 86 ? t(db.foes[id - 81].name) + " · " : "";
   return prefix + t(attackNames[id - 66]);

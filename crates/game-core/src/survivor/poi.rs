@@ -478,23 +478,23 @@ impl Game {
     }
 
     pub(super) fn pick_bounty_species(&mut self) -> usize {
-        let locked_no_egg: Vec<usize> = (0..PARTNERS)
+        let locked_no_egg: Vec<usize> = (0..WILD_PARTNERS)
             .filter(|&sp| !self.meta.roster[sp].unlocked && self.meta.eggs[sp] == 0)
             .collect();
         if !locked_no_egg.is_empty() {
             return locked_no_egg[roll(&mut self.seed, locked_no_egg.len() as u32) as usize];
         }
-        let locked: Vec<usize> = (0..PARTNERS)
+        let locked: Vec<usize> = (0..WILD_PARTNERS)
             .filter(|&sp| !self.meta.roster[sp].unlocked)
             .collect();
         if !locked.is_empty() {
             return locked[roll(&mut self.seed, locked.len() as u32) as usize];
         }
-        let min_stars = (0..PARTNERS)
+        let min_stars = (0..WILD_PARTNERS)
             .map(|sp| self.meta.roster[sp].stars)
             .min()
             .unwrap_or(1);
-        let low_stars: Vec<usize> = (0..PARTNERS)
+        let low_stars: Vec<usize> = (0..WILD_PARTNERS)
             .filter(|&sp| self.meta.roster[sp].stars == min_stars)
             .collect();
         low_stars[roll(&mut self.seed, low_stars.len() as u32) as usize]
@@ -1090,7 +1090,7 @@ mod tests {
             .any(|d| d.kind == 1 && d.value as usize == target_sp));
 
         // When all species are unlocked, bounty picks the lowest-star species
-        for sp in 0..PARTNERS {
+        for sp in 0..WILD_PARTNERS {
             g3.meta.roster[sp].unlocked = true;
             g3.meta.roster[sp].stars = 4;
         }

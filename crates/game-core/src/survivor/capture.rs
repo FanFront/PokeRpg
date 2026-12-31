@@ -52,7 +52,7 @@ impl Game {
         let Some((x, y)) = self.open_point_range(9.0, 14.0) else {
             return;
         };
-        let sp = roll(&mut self.seed, PARTNERS as u32) as usize;
+        let sp = roll(&mut self.seed, WILD_PARTNERS as u32) as usize;
         let nature = roll(&mut self.seed, 8) as u8;
         let shiny_odds = if self.run.route_modifier == Some(0) { 8 } else { 16 };
         let shiny = roll(&mut self.seed, shiny_odds) == 0;
@@ -241,7 +241,7 @@ impl Game {
             .map(|(i, _)| i);
         if let Some(ei) = cap_idx {
             let e = self.run.enemies.remove(ei);
-            let sp = e.species.min(PARTNERS - 1);
+            let sp = e.species.min(WILD_PARTNERS - 1);
             let nature = e.nature.min(7);
             let shiny = e.shiny;
             self.seen[sp] = 2;

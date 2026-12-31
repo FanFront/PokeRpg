@@ -47,7 +47,7 @@ pub const MILESTONES: [MilestoneDef; MILESTONE_COUNT] = [
         category: "collection",
         title: "Complete Bestiary",
         desc: "Unlock all 18 spirits in the Sanctuary",
-        target: PARTNERS as u32,
+        target: WILD_PARTNERS as u32,
         reward_shards: 120,
     },
     MilestoneDef {
@@ -176,7 +176,7 @@ pub struct MilestoneView {
 
 pub fn milestone_progress(meta: &MetaState, id: usize) -> u32 {
     match id {
-        0..=3 => meta.roster.iter().filter(|r| r.unlocked).count() as u32,
+        0..=3 => meta.roster[..WILD_PARTNERS].iter().filter(|r| r.unlocked).count() as u32,
         4 => meta
             .roster
             .iter()

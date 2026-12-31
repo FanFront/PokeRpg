@@ -83,9 +83,9 @@ try {
   const all = new Set(moves.map((m) => m.id));
   assert.deepEqual(
     [...all].sort((a, b) => a - b),
-    Array.from({ length: 103 }, (_, i) => i),
+    Array.from({ length: 109 }, (_, i) => i),
   );
-  assert.equal(movesFor("Spirits").length, 54);
+  assert.equal(movesFor("Spirits").length, 60);
   assert.ok(movesFor("MINI-BOSS").some((m) => m.id === 87 && m.flags === 5));
   assert.equal(crossfire[0].id, crossfire[1].id);
   assert.notEqual(crossfire[0].enemy, crossfire[1].enemy);
@@ -123,8 +123,8 @@ try {
       assert.equal(atlasRow(id, 3), expected);
     }
   }
-  for (let id = 0; id <= 102; id++) {
-    const maxLv = id < 18 ? 6 : id < 66 || id >= 97 ? 3 : 1;
+  for (let id = 0; id <= 108; id++) {
+    const maxLv = id < 18 ? 6 : id >= 103 ? 9 : id < 66 || id >= 97 ? 3 : 1;
     for (let lv = 1; lv <= maxLv; lv++) {
       assert.ok(hdMoveEntry(id, lv), `missing HD VFX entry for id=${id} lv=${lv}`);
     }

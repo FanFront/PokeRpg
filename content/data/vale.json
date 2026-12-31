@@ -649,6 +649,68 @@
       "trait_desc": "Homing drops slow foes in a splash for 1.2s. Every third volley adds two drops.",
       "ult_name": "Lagoon Burst",
       "ult_desc": "Launch eight large slowing splashes in a ring."
+    },
+    {
+      "name": "Pikachu",
+      "kind": 3,
+      "stats": [
+        31,
+        11,
+        9,
+        14,
+        11,
+        15
+      ],
+      "moves": [
+        9,
+        18,
+        10,
+        11
+      ],
+      "rate": 55,
+      "color": "#ffcd43",
+      "home": "Starting buddy",
+      "note": "It keeps a little wardrobe in the Sanctuary.",
+      "evolutions": [
+        "Pikachu",
+        "Pikachu",
+        "Pikachu"
+      ],
+      "trait": "Spark Volley",
+      "trait_desc": "Piercing sparks change with your outfit. Every third volley adds a bolt.",
+      "ult_name": "Thunder Parade",
+      "ult_desc": "Release twelve bolts and gain 10 shield."
+    },
+    {
+      "name": "Eevee",
+      "kind": 7,
+      "stats": [
+        35,
+        12,
+        11,
+        13,
+        12,
+        12
+      ],
+      "moves": [
+        18,
+        16,
+        19,
+        19
+      ],
+      "rate": 40,
+      "color": "#efb67a",
+      "home": "Starting buddy",
+      "note": "The three stones shine when it leaps into battle.",
+      "evolutions": [
+        "Eevee",
+        "Eevee",
+        "Eevee"
+      ],
+      "trait": "Prism Star",
+      "trait_desc": "Choose one of eight elements in battle for 10s of altered attacks. Recharges in 22s.",
+      "ult_name": "Prism Echo",
+      "ult_desc": "Fire a ring of your current element. Your next transformation is ready when this one ends."
     }
   ],
   "foes": [
@@ -2378,6 +2440,38 @@
       "species": 17,
       "branch": 2,
       "name": "Rain Dance",
+      "t1_desc": "Basic attack cooldown -10%",
+      "t2_desc": "Basic attack cooldown -20%"
+    },
+    {
+      "id": 36,
+      "species": 18,
+      "branch": 1,
+      "name": "Live Wire",
+      "t1_desc": "Basic attack damage +15%",
+      "t2_desc": "Basic attack damage +30%"
+    },
+    {
+      "id": 37,
+      "species": 18,
+      "branch": 2,
+      "name": "Quick Charge",
+      "t1_desc": "Basic attack cooldown -10%",
+      "t2_desc": "Basic attack cooldown -20%"
+    },
+    {
+      "id": 38,
+      "species": 19,
+      "branch": 1,
+      "name": "Bright Prism",
+      "t1_desc": "Basic attack damage +15%",
+      "t2_desc": "Basic attack damage +30%"
+    },
+    {
+      "id": 39,
+      "species": 19,
+      "branch": 2,
+      "name": "Fleet Paws",
       "t1_desc": "Basic attack cooldown -10%",
       "t2_desc": "Basic attack cooldown -20%"
     }

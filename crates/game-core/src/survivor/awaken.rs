@@ -1,4 +1,4 @@
-//! Spirit Awakenings (18 x 2 mutually exclusive branches, Tier 1 & Tier 2),
+//! Spirit Awakenings (20 x 2 mutually exclusive branches, Tier 1 & Tier 2),
 //! Build Keystones (6 rule-bending keystones + Overload), and Pact Shrine draft logic.
 use super::*;
 

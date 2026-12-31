@@ -26,6 +26,7 @@ import {
   movesFor,
   type PreviewMove,
 } from "./moveCatalog";
+import { looks } from "./buddy";
 import { createPreview } from "./vfxPreview";
 
 const sliders = {
@@ -237,7 +238,7 @@ export function MoveGuide() {
             value={selected.id}
             onChange={(e) => {
               const next = options[e.currentTarget.selectedIndex];
-              patch({ id: next.id });
+              patch({ id: next.id, level: next.id < 103 && category === "Spirits" ? Math.min(selected.level, 3) : selected.level });
             }}
           >
             {options.map((move) => (
@@ -269,7 +270,7 @@ export function MoveGuide() {
         )}
         {spirit && (
           <div className="vfx-row" role="group" aria-label={t("Evolve")}>
-            {spirit.evolutions.map((name, i) => (
+            {(selected.id >= 103 ? looks(selected.id < 106 ? 18 : 19) : spirit.evolutions).map((name, i) => (
               <button
                 key={name}
                 aria-pressed={selected.level === i + 1}
