@@ -1,6 +1,6 @@
 # 微光谷 · 初遇（Lumen Vale · First Light）
 
-[English](https://www.google.com/search?q=.%2FREADME.md) | [简体中文](https://www.google.com/search?q=.%2FREADME-zh.md)
+[English](https://www.google.com/search?q=.%2FREADME.md) | [简体中文](https://www.google.com/search?q=.%2Freadme_zh.md)
 
 一款原创单人 **HD-2D 像素风类幸存者肉鸽 RPG**，采用确定性 **Rust/WASM** 模拟核心、**Three.js** HD-2D 渲染、**React 19** 界面与 **Tauri v2** 跨端封装（支持 Web、桌面端与 ARM64 安卓）。
 
