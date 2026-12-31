@@ -2,7 +2,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-pub const PARTNERS: usize = 18;
+pub const WILD_PARTNERS: usize = 18;
+pub const PIKACHU: usize = WILD_PARTNERS;
+pub const EEVEE: usize = PIKACHU + 1;
+pub const PARTNERS: usize = EEVEE + 1;
+pub fn is_buddy(id: usize) -> bool { matches!(id, PIKACHU | EEVEE) }
 pub const CREATURES: usize = PARTNERS + 6;
 pub const META_UPGRADES: usize = 10;
 
@@ -417,6 +421,9 @@ pub enum Command {
     RefundMeta,
     ToggleSquad(usize),
     SetLead(usize),
+    Wear(u8),
+    Bond { sp: usize, form: u8 },
+    Transform(u8),
     SetThreat(u8),
     SetAutoCast(bool),
     ClaimMilestone(usize),
@@ -548,6 +555,7 @@ impl Game {
                 self.meta.shards += 20;
                 self.meta.total_shards_earned += 20;
                 self.seen[i] = 2;
+                self.unlock_buddies();
                 self.sync_team_from_squad();
                 format!(
                     "{} joined you! Head east into Breeze Trail.",
@@ -571,6 +579,9 @@ impl Game {
             BuyMeta(id) => return self.buy_meta(id),
             RefundMeta => return self.refund_meta(),
             ToggleSquad(sp) => return self.toggle_squad(sp),
+            Wear(form) => return self.wear(form),
+            Bond { sp, form } => return self.bond(sp, form),
+            Transform(form) => return self.transform(form),
             SetLead(sp) => return self.set_lead(sp),
             SetThreat(tier) => return self.set_threat(tier),
             ClaimMilestone(id) => return self.claim_milestone(id),
@@ -648,6 +659,8 @@ impl Game {
 }
 
 mod meta;
+mod buddy;
+pub use buddy::*;
 mod milestones;
 mod save;
 mod survivor;

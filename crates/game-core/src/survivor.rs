@@ -283,6 +283,8 @@ pub struct SurvivorRun {
     #[serde(default)]
     pub basic_count: u32,
     #[serde(default)]
+    pub shift: Shift,
+    #[serde(default)]
     pub pressure: f32,
     #[serde(default)]
     pub cast_pulse: f32,
@@ -506,6 +508,7 @@ impl Default for SurvivorRun {
             level_choices: vec![],
             basic_cd: 0.2,
             basic_count: 0,
+            shift: Shift::default(),
             pressure: 0.0,
             cast_pulse: 0.0,
             dash_cd: 0.0,
@@ -697,6 +700,7 @@ pub struct BossView {
 
 #[derive(Serialize, Debug)]
 pub struct HudSnapshot {
+    pub shift: Shift,
     pub report: Option<RunReport>,
     pub milestones: [f32; 3],
     pub next_target: Option<(&'static str, f32)>,
@@ -1873,7 +1877,7 @@ impl Game {
         };
         let stats = self.stats();
         let sp = mon.id;
-        let elem = data().species[sp].kind;
+        let elem = self.buddy_element(sp);
         let ult_dmg = 42.0 * stats.dmg_mult;
         self.run.resonance = 0.0;
         self.run.invuln = self.run.invuln.max(1.3);
@@ -1906,7 +1910,7 @@ impl Game {
         });
 
         match sp {
-            8..=17 => self.roster_ultimate(sp, mon.evo, ult_dmg),
+            8..=19 => self.roster_ultimate(sp, mon.evo, ult_dmg),
             0 => {
                 // Solar Rain: 12 radial exploding fireballs + 5 meteors
                 for k in 0..12 {
@@ -2197,7 +2201,7 @@ curve: 0.0,
         mini_boss: bool,
         boss: bool,
     ) {
-        if self.run.enemies.len() >= horde::ENTITY_LIMIT || species >= CREATURES || ((boss || mini_boss) && species >= PARTNERS) { return; }
+        if self.run.enemies.len() >= horde::ENTITY_LIMIT || species >= CREATURES || is_buddy(species) || ((boss || mini_boss) && species >= PARTNERS) { return; }
         self.serial += 1;
         let scaling = self.enemy_scaling();
         let base_hp = match species {
@@ -2562,6 +2566,7 @@ curve: 0.0,
         // === Wild Survivor Simulation ===
         let prev_elapsed = self.run.elapsed;
         self.run.elapsed += dt;
+        self.run.shift.tick(dt);
         if self.run.elapsed > self.best_time {
             self.best_time = self.run.elapsed;
         }
@@ -2887,7 +2892,7 @@ curve: 0.0,
         };
         let sp = mon.id;
         let evo = mon.evo;
-        let sp_kind = data().species[sp].kind;
+        let sp_kind = self.buddy_element(sp);
         let base_atk = data().species[sp].stats[1].max(data().species[sp].stats[3]) as f32;
         let power_base = (base_atk + mon.level as f32 * 1.4) * stats.dmg_mult;
 
@@ -3007,7 +3012,7 @@ curve: 0.0,
                     self.run.cast_pulse = self.run.cast_pulse.max(0.45);
                 }
                 match sp {
-                    8..=17 => self.signature(sp, evo, ang, finisher, power_base, stats),
+                    8..=19 => self.signature(sp, evo, ang, finisher, power_base, stats),
                     0 => {
                         self.run.basic_cd = (0.68 - evo as f32 * 0.05) * stats.cdr;
                         let count = 1 + stats.extra_proj + evo as i32;
@@ -6611,7 +6616,7 @@ curve: 0.0,
                     1 => {
                         // Eggs stored in Meta Incubator (NOT auto-hatched mid-run!)
                         let sp = d.value as usize;
-                        if sp >= PARTNERS { continue; }
+                        if sp >= WILD_PARTNERS { continue; }
                         self.meta.eggs[sp] += 1;
                         self.run.collected_eggs[sp] += 1;
                         self.run.run_xp += 15;
@@ -6918,6 +6923,7 @@ curve: 0.0,
             .find(|e| e.treasure && e.hp > 0.0)
             .map(|e| [e.x, e.y]);
         HudSnapshot {
+            shift: self.run.shift,
             report: matches!(self.run.status, RunStatus::Victory | RunStatus::Defeat)
                 .then(|| RunReport {
                     cores: self.run.earned_cores,

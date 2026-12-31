@@ -35,7 +35,7 @@ fn fixture(id: usize, level: u8, flags: u8) -> Game {
     let enemy = (66..=94).contains(&id);
     let spirit = spirit_offset(id);
     let mut mon = Mon::new(spirit.unwrap_or_default() / 3, 1, 1, 0);
-    if spirit.is_some() {
+    if spirit.is_some() && !is_buddy(mon.id) {
         mon.evo = level.min(3) - 1;
         mon.heal();
     }
@@ -63,6 +63,15 @@ fn fixture(id: usize, level: u8, flags: u8) -> Game {
         serial: 100,
         ..Game::default()
     };
+    if id >= 103 {
+        let form = level.min(9) - 1;
+        if id < 106 {
+            g.meta.buddies.outfit = form;
+        } else {
+            g.run.shift.form = form;
+            g.run.shift.remaining = 10.;
+        }
+    }
     g.run.status = RunStatus::Fighting;
     g.run.basic_cd = 99.;
     g.run.invuln = 0.;
@@ -142,10 +151,10 @@ impl Game {
     /// 30 Hz snapshots. The combat clock is only translated, never time-scaled.
     /// Timed telegraphs retain their actual duration. Permanent auras are sampled.
     pub fn preview_moves(id: usize, level: u8, flags: u8) -> Vec<f32> {
-        if id > 102 {
+        if id > 108 {
             return Vec::new();
         }
-        let level = level.clamp(1, 6);
+        let level = level.clamp(1, if id >= 103 { 9 } else { 6 });
         let mut game = fixture(id, level, flags);
         let enemy = (66..=94).contains(&id);
         let origin = if enemy { game.run.enemies[0].x } else { game.x };
@@ -253,9 +262,11 @@ mod tests {
         game.act(Command::Choose(0));
         game.enter_wild();
         let save = game.save();
-        for id in 0..=102 {
+        for id in 0..=108 {
             let levels = if id < 18 {
                 6
+            } else if id >= 103 {
+                9
             } else if spirit_offset(id).is_some() {
                 3
             } else {

@@ -22,7 +22,7 @@ impl Engine {
         let g = &self.world;
         let active_mon = g.active_mon();
         let active_species = active_mon.map(|m| m.id as f32).unwrap_or(-1.0);
-        let active_evo = active_mon.map(|m| m.evo as f32).unwrap_or(0.0);
+        let active_evo = active_mon.map(|m| if is_buddy(m.id) { g.buddy_form(m.id) as f32 } else { m.evo as f32 }).unwrap_or(0.0);
         let active_shiny = if active_mon.map(|m| m.shiny).unwrap_or(false) {
             1.0
         } else {

@@ -1465,7 +1465,8 @@ export function world(
     const invuln = p[7];
     const pickupRadius = p[11];
     const hitFlash = p[14];
-    const activeEvo = Math.floor(p[16] || 0);
+    const look = Math.floor(p[16] || 0);
+    const activeEvo = activeSpecies === 18 || activeSpecies === 19 ? 0 : look;
     const resonance = p[17] || 0;
     const shieldHp = p[19] || 0;
     const dashT = p[20] || 0;
@@ -1516,7 +1517,7 @@ export function world(
       heroShadow.visible = true;
 
       const sMat = activeSprite.material as T.MeshLambertMaterial;
-      const texMat = spiritMat(activeSpecies, lastFlip, activeEvo, activeShiny);
+      const texMat = spiritMat(activeSpecies, lastFlip, look, activeShiny);
       if (sMat.map !== texMat.map) {
         sMat.map = texMat.map;
         sMat.needsUpdate = true;
@@ -1626,7 +1627,7 @@ export function world(
           compX += (dx / d) * (d - 0.95) * (1 - Math.exp(-8 * vdt));
           compZ += (dz / d) * (d - 0.95) * (1 - Math.exp(-8 * vdt));
         }
-        companion.material = spiritMat(activeSpecies, dx < -0.05, activeEvo, activeShiny);
+        companion.material = spiritMat(activeSpecies, dx < -0.05, look, activeShiny);
         companion.scale.setScalar(1.05 + activeEvo * 0.12);
         companion.position.set(compX, 0.56 + Math.sin(vt * 0.005) * 0.04, compZ);
         companionShadow.position.set(compX, 0.03, compZ + 0.08);

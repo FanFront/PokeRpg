@@ -16,7 +16,7 @@ impl Game {
     pub fn save(&self) -> String {
         let payload = serde_json::to_string(self).unwrap();
         serde_json::to_string(&Envelope {
-            schema_version: 11,
+            schema_version: 12,
             checksum: checksum(&payload),
             payload,
         })
@@ -81,7 +81,7 @@ impl Game {
                 // Clear legacy run state incompatible with v4 fields
                 obj.remove("run");
             }
-            4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => (),
+            4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 => (),
             _ => return None,
         }
         if env.schema_version < 5 {
@@ -106,15 +106,17 @@ impl Game {
                 }
             }
         }
-        if env.schema_version < 11 {
+        if env.schema_version < 12 {
             // Insert partners before the six foes, preserving their discovery and combat state.
             if let Some(seen) = v.get_mut("seen").and_then(|s| s.as_array_mut()) {
-                if seen.len() == 22 {
-                    seen.splice(16..16, [0.into(), 0.into()]);
+                if matches!(seen.len(), 22 | 24) {
+                    let old = seen.len() - 6;
+                    let added = PARTNERS - old;
+                    seen.splice(old..old, vec![0.into(); added]);
                     if let Some(enemies) = v.pointer_mut("/run/enemies").and_then(|a| a.as_array_mut()) {
                         for enemy in enemies {
-                            if let Some(id @ 16..=21) = enemy["species"].as_u64() {
-                                enemy["species"] = (id + 2).into();
+                            if let Some(id) = enemy["species"].as_u64().filter(|&v| v >= old as u64) {
+                                enemy["species"] = id.checked_add(added as u64)?.into();
                             }
                         }
                     }
@@ -126,7 +128,7 @@ impl Game {
                 "/run/damage_recap/spirits",
             ] {
                 if let Some(items) = v.pointer_mut(path).and_then(|a| a.as_array_mut()) {
-                    if items.len() == 16 {
+                    if matches!(items.len(), 16 | 18) {
                         let fill = if path == "/meta/roster" {
                             serde_json::to_value(SpeciesRecord::default()).ok()?
                         } else { 0.into() };
@@ -163,8 +165,8 @@ impl Game {
                 g.run.endless_start_shards = g.run.earned_shards;
             }
         }
-        if g.run.enemies.iter().any(|e| e.species >= CREATURES || (e.boss && e.species >= PARTNERS))
-            || g.run.drops.iter().any(|d| d.kind == 1 && d.value as usize >= PARTNERS) {
+        if g.run.enemies.iter().any(|e| is_buddy(e.species) || e.species >= CREATURES || (e.boss && e.species >= PARTNERS))
+            || g.run.drops.iter().any(|d| d.kind == 1 && d.value as usize >= WILD_PARTNERS) {
             return None;
         }
         let db = data();
@@ -240,6 +242,11 @@ impl Game {
         {
             return None;
         }
+        if !g.meta.buddies.valid() || !g.run.shift.valid()
+            || (g.run.shift.form > 0 && g.meta.buddies.rank(EEVEE, g.run.shift.form) == 0)
+            || (PIKACHU..=EEVEE).any(|id| g.meta.roster[id].evo != 0 || g.meta.eggs[id] != 0)
+            || g.team.iter().any(|m| is_buddy(m.id) && m.evo != 0) { return None; }
+        if !g.team.is_empty() { g.unlock_buddies(); }
         g.restore_move_sources();
         Some(g)
     }
@@ -481,7 +488,7 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     village.meta.selected_threat = 1;
     village.meta.shards = 640;
     let mut env: Envelope = serde_json::from_str(&village.save()).unwrap();
-    assert_eq!(env.schema_version, 11);
+    assert_eq!(env.schema_version, 12);
     let mut v: serde_json::Value = serde_json::from_str(&env.payload).unwrap();
     let meta_obj = v["meta"].as_object_mut().unwrap();
     for key in [
@@ -508,7 +515,7 @@ fn migrate_v7_to_v8_preserves_state_and_defaults_new_fields() {
     // Re-save as v9 and round-trip cleanly
     let resaved = loaded_village.save();
     let resaved_env: Envelope = serde_json::from_str(&resaved).unwrap();
-    assert_eq!(resaved_env.schema_version, 11);
+    assert_eq!(resaved_env.schema_version, 12);
     assert_eq!(Game::load(&resaved).unwrap(), loaded_village);
 
     // 2. Active in-flight v7 endless run initializes extraction state cleanly
@@ -561,7 +568,7 @@ fn migrate_v8_to_v9_and_roundtrip_codex() {
     g.enter_wild();
     let v9 = g.save();
     let mut env: Envelope = serde_json::from_str(&v9).unwrap();
-    assert_eq!(env.schema_version, 11);
+    assert_eq!(env.schema_version, 12);
 
     // Downgrade envelope to schema 8 and strip new fields
     env.schema_version = 8;
@@ -611,7 +618,7 @@ fn migrate_v10_keeps_foes_separate_from_new_partners() {
     g.run.damage_recap.spirits[15] = 42;
     let mut old = serde_json::to_value(g).unwrap();
     old["run"]["enemies"][0]["species"] = 16.into();
-    old["seen"].as_array_mut().unwrap().drain(16..18);
+    old["seen"].as_array_mut().unwrap().drain(16..PARTNERS);
     old["seen"][16] = 1.into();
     for path in [
         "/meta/roster", "/meta/eggs", "/run/collected_eggs", "/run/earned_cores",
@@ -624,9 +631,37 @@ fn migrate_v10_keeps_foes_separate_from_new_partners() {
     let env = Envelope { schema_version: 10, checksum: checksum(&payload), payload };
     let mut loaded = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
     assert_eq!(loaded.run.enemies[0].species, PARTNERS);
-    assert_eq!(loaded.seen[16..=18], [0, 0, 1]);
-    assert_eq!(loaded.meta.eggs[15..], [3, 0, 0]);
-    assert_eq!(loaded.run.damage_recap.spirits[15..], [42, 0, 0]);
+    assert_eq!(loaded.seen[16..=20], [0, 0, 2, 2, 1]);
+    assert_eq!(loaded.meta.eggs[15..], [3, 0, 0, 0, 0]);
+    assert_eq!(loaded.run.damage_recap.spirits[15..], [42, 0, 0, 0, 0]);
     loaded.record_awakening(17, 2, 1);
     assert_eq!(Game::load(&loaded.save()).unwrap().meta.discovered_awakenings, 1 << 35);
+}
+
+#[test]
+fn migrate_v11_grants_buddies_and_moves_all_six_foes() {
+    let mut g = Game::default();
+    g.act(Command::Choose(2));
+    g.enter_wild();
+    g.run.enemies.clear();
+    for id in PARTNERS..CREATURES {
+        g.spawn_enemy_at(id, g.x + 3., g.y, false, false, false);
+    }
+    let mut old = serde_json::to_value(g).unwrap();
+    old["meta"].as_object_mut().unwrap().remove("buddies");
+    old["run"].as_object_mut().unwrap().remove("shift");
+    old["seen"].as_array_mut().unwrap().drain(18..20);
+    for (index, enemy) in old["run"]["enemies"].as_array_mut().unwrap().iter_mut().enumerate() {
+        enemy["species"] = (index + 18).into();
+    }
+    for path in ["/meta/roster", "/meta/eggs", "/run/collected_eggs", "/run/earned_cores",
+                 "/run/earned_practice", "/run/awakenings", "/run/awaken_tiers", "/run/damage_recap/spirits"] {
+        old.pointer_mut(path).unwrap().as_array_mut().unwrap().truncate(18);
+    }
+    let payload = old.to_string();
+    let env = Envelope { schema_version: 11, checksum: checksum(&payload), payload };
+    let loaded = Game::load(&serde_json::to_string(&env).unwrap()).unwrap();
+    assert!(loaded.meta.roster[18..].iter().all(|r| r.unlocked));
+    assert_eq!(loaded.meta.squad, vec![2]);
+    assert_eq!(loaded.run.enemies.iter().map(|e| e.species).collect::<Vec<_>>(), (20..26).collect::<Vec<_>>());
 }

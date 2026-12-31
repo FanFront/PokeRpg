@@ -35,6 +35,8 @@ import { vfxSettings } from "./vfxSettings";
 import "./style.css";
 import { Hint, Threat, Timeline, resumeTips, reviewTips, observe, padInput, showTip } from "./Journey";
 import { Training, receipt } from "./Training";
+import { BuddyPanel, ShiftDock } from "./BuddyPanel";
+import { PIKACHU, EEVEE, isBuddy, looks } from "./buddy";
 import { growth, readySpirits, tr } from "./growth";
 import { Expedition } from "./Expedition";
 
@@ -75,6 +77,7 @@ export interface MilestoneView {
 }
 
 export interface MetaSnapshot {
+  buddies: { outfit: number; costumes: number[]; stones: number[] };
   shards: number;
   total_shards_earned: number;
   eggs: number[];
@@ -182,6 +185,7 @@ export interface ExtractionView {
 }
 
 export interface HudSnapshot {
+  shift: { form: number; remaining: number; cooldown: number };
   report: null | {
     cores: number[];
     practice: number[] | null;
@@ -390,7 +394,7 @@ const portraitCache = new Map<string, string>();
 const eggIcons = db.species.map((_, sp) => eggArt(sp).toDataURL());
 const portrait = (sp: number, evo = 0, shiny = false) => {
   const s = Math.min(db.species.length + db.foes.length - 1, Math.max(0, sp));
-  const e = Math.min(2, Math.max(0, evo));
+  const e = s === PIKACHU ? hud.meta.buddies.outfit : s === EEVEE ? (hud.map >= 2 ? hud.shift.form : 0) : Math.min(2, Math.max(0, evo));
   const k = `${s}_${e}_${shiny ? 1 : 0}`;
   let url = portraitCache.get(k);
   if (!url) {
@@ -784,7 +788,7 @@ function send(c: Command) {
     } else if (
       "Choose" in c ||
       "HatchEgg" in c ||
-      "BuyMeta" in c ||
+      "BuyMeta" in c || "Bond" in c || "Transform" in c || "Wear" in c ||
       "EvolveSpirit" in c ||
       "Train" in c
     ) {
@@ -822,7 +826,7 @@ function send(c: Command) {
     render();
   }
   if (
-    (typeof c === "object" && ("Train" in c || "EquipPath" in c)) ||
+    (typeof c === "object" && ("Train" in c || "EquipPath" in c || "Wear" in c || "Bond" in c || "Transform" in c)) ||
     before.status !== hud.status || before.report !== null ||
     before.meta.selected_threat !== hud.meta.selected_threat ||
     before.map !== hud.map ||
@@ -1121,7 +1125,7 @@ function spiritCard(m: TeamView) {
             }}
           />
         </div>
-        {m.hp} / {m.max} HP · {t(db.types[sp.kind])} · {t(`Stage ${m.evo}`)}
+        {m.hp} / {m.max} HP · {t(db.types[sp.kind])} · {isBuddy(m.id) ? tr("搭档", "Buddy") : t(`Stage ${m.evo}`)}
       </div>
     </div>
   );
@@ -1322,7 +1326,7 @@ function SanctuaryContent() {
                     />
                     {isLead && <span className="tile-crown">★</span>}
                     {inSquad && !isLead && <span className="tile-dep">●</span>}
-                    {rec.unlocked && <span className="tile-lv">{option.label || "E" + rec.evo}</span>}
+                    {rec.unlocked && <span className="tile-lv">{isBuddy(i) ? tr("搭档", "Buddy") : option.label || "E" + rec.evo}</span>}
                   </button>
                 );
               })}
@@ -1355,10 +1359,11 @@ function SanctuaryContent() {
                     </strong>
                     <small>
                       {t(db.types[sp.kind])}
-                      {rec.unlocked && ` · ${t(`Stage ${rec.evo}`)} · ${"★".repeat(rec.stars)}`}
-                      {rec.unlocked && nextStar ? ` (${rec.star_progress}/${nextStar})` : ""}
+                      {rec.unlocked && isBuddy(selSpecies) && tr(" · 初始搭档", " · Buddy")}
+                      {rec.unlocked && !isBuddy(selSpecies) && ` · ${t(`Stage ${rec.evo}`)} · ${"★".repeat(rec.stars)}`}
+                      {rec.unlocked && !isBuddy(selSpecies) && nextStar ? ` (${rec.star_progress}/${nextStar})` : ""}
                     </small>
-                    {rec.unlocked && (
+                    {rec.unlocked && !isBuddy(selSpecies) && (
                       <div className="evo-chain">
                         {sp.evolutions.map((en, stageIdx) => (
                           <React.Fragment key={stageIdx}>
@@ -1404,6 +1409,7 @@ function SanctuaryContent() {
                         </div>
                       )}
                     </div>
+                    {isBuddy(selSpecies) && <BuddyPanel h={hud} id={selSpecies} send={send} />}
                     <Training h={hud} id={selSpecies} send={send} />
                     <div className="insp-actions">
                       <button
@@ -1422,13 +1428,13 @@ function SanctuaryContent() {
                       >
                         {t(inSquad ? "Bench" : "Deploy")}
                       </button>
-                      <button
+                      {!isBuddy(selSpecies) && <button
                         className={canEvo ? "btn-gold evolve-now" : ""}
                         disabled={!canEvo}
                         onClick={() => send({ EvolveSpirit: selSpecies })}
                       >
                         {cost ? `${t("Evolve")} (${cost[0]}/${cost[1]})` : t("Max Evo")}
-                      </button>
+                      </button>}
                     </div>
                   </>
                 ) : (
@@ -2570,6 +2576,7 @@ function WildHud() {
 
       {/* Spirit Focus Card + Switch Dock */}
       <div className="spirit-dock">
+        {hud.team[hud.active]?.id === EEVEE && <ShiftDock h={hud} send={send} />}
         {hud.team[hud.active] && (() => {
           const act = hud.team[hud.active];
           const actSp = db.species[act.id];
@@ -2578,12 +2585,12 @@ function WildHud() {
           return (
             <div
               className="active-hud-card"
-              style={{ "--element": palette[actSp.kind] } as React.CSSProperties}
+              style={{ "--element": palette[act.id === EEVEE ? [7,0,1,2,3,4,5,6,7][hud.shift.form] : actSp.kind] } as React.CSSProperties}
             >
               <img src={portrait(act.id, act.evo, act.shiny)} alt={t(actSp.evolutions[act.evo])} />
               <div className="active-hud-info">
                 <div className="active-hud-title">
-                  <strong>{t(actSp.evolutions[act.evo])}</strong>
+                  <strong>{t(actSp.evolutions[act.evo])}{act.id === PIKACHU && " · " + looks(PIKACHU)[hud.meta.buddies.outfit]}</strong>
                   {hud.haste_active && <span className="buff-chip haste">{t("Haste")}</span>}
                   {hud.tag_active && <span className="buff-chip tag">{t("Tag")}</span>}
                 </div>

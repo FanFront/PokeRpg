@@ -32,9 +32,9 @@ core.send({Choose:0});core.send('EnterWild')
 const save=core.save()
 const rows=atlas.sheets.flatMap(s=>s.rows)
 let total=0
-for(let id=0;id<=102;id++){
- for(let lv=1;lv<=(id<18?6:id<66||id>=97?3:1);lv++){
-  const artId = [54,55,56,45,46,47][id-97] ?? id
+for(let id=0;id<=108;id++){
+ for(let lv=1;lv<=(id<18?6:id>=103?9:id<66||id>=97?3:1);lv++){
+  const artId = [54,55,56,45,46,47,27,28,29,39,40,41][id-97] ?? id
   const row=rows.filter(r=>r.id===artId&&(!r.levels||r.levels.includes(lv)))
   assert.equal(row.length,1)
   const trajectory=preview_moves(id,lv,id>=88&&id<=94?3:0)

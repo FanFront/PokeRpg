@@ -384,6 +384,19 @@ Object.assign(zh, {
   "Crosswinds": "千回风阵",
   "Cast eight returning blades in a circle.": "向八个方向掷出折返风刃。",
   "It chases its own tail through pockets of wind.": "它借风追逐自己的尾巴。",
+  "Pikachu": "皮卡丘",
+  "Starting buddy": "初始搭档",
+  "It keeps a little wardrobe in the Sanctuary.": "它在微光工坊里藏着一只小衣箱。",
+  "Spark Volley": "连环电击",
+  "Piercing sparks change with your outfit. Every third volley adds a bolt.": "默认发射穿透电击，换装可改变攻击效果，每第三轮多发一枚。",
+  "Thunder Parade": "雷光巡游",
+  "Release twelve bolts and gain 10 shield.": "向四周释放十二道闪电，获得 10 点护盾。",
+  "Eevee": "伊布",
+  "The three stones shine when it leaps into battle.": "跃入战场的瞬间，三颗进化石一同亮起。",
+  "Prism Star": "棱彩星弹",
+  "Choose one of eight elements in battle for 10s of altered attacks. Recharges in 22s.": "战斗中可从八种属性中选择一种临时进化 10 秒，发动后 22 秒可再次使用。",
+  "Prism Echo": "虹彩回响",
+  "Fire a ring of your current element. Your next transformation is ready when this one ends.": "发出当前属性的环形齐射，形态结束后即可再次变身。",
   "Bagon": "宝贝龙",
   "Shelgon": "甲壳龙",
   "Salamence": "暴飞龙",
@@ -813,7 +826,7 @@ Object.assign(zh, {
   "Keeper of Forms": "万象守望者",
   "Unlock 12 spirits in the Sanctuary": "在微光工坊解锁 12 只伙伴",
   "Complete Bestiary": "全图鉴大师",
-  "Unlock all 18 spirits in the Sanctuary": "在微光工坊解锁全部 18 只伙伴",
+  "Unlock all 18 spirits in the Sanctuary": "在微光工坊解锁全部 18 只野外伙伴",
   "Apex Awakening": "三阶觉醒",
   "Evolve any spirit to Stage 2": "任意伙伴完成三阶进化",
   "Grandmaster Path": "专精宗师",
@@ -1009,6 +1022,7 @@ register(
     "晶刺狂潮", "永恒壁垒", "双旋回刃", "风影穿梭",
     "冰墙爆破", "冰川堡垒", "星标连爆", "协奏接力",
     "曜石锋刃", "疾火石", "浓露", "骤雨律动",
+    "电力全开", "疾速充能", "棱光增幅", "轻捷步伐",
   ],
 );
 register(
@@ -1047,6 +1061,7 @@ register(
     "光弹标记多目标，切人追击引发范围爆炸",
     "缩短切人冷却，后台自动标记敌人",
     "普攻伤害提高 15%", "普攻冷却缩短 10%", "普攻伤害提高 15%", "普攻冷却缩短 10%",
+    "普攻伤害提高 15%", "普攻冷却缩短 10%", "普攻伤害提高 15%", "普攻冷却缩短 10%",
   ],
 );
 register(
@@ -1084,6 +1099,7 @@ register(
     "碎墙释放清弹寒潮",
     "追击爆炸额外削减 2 点护盾",
     "任意换人均触发星光协击齐射",
+    "普攻伤害提高 30%", "普攻冷却缩短 20%", "普攻伤害提高 30%", "普攻冷却缩短 20%",
     "普攻伤害提高 30%", "普攻冷却缩短 20%", "普攻伤害提高 30%", "普攻冷却缩短 20%",
   ],
 );

@@ -1,3 +1,4 @@
+import { buddySprites, spriteForm } from "./buddyArt";
 import db from "../../../content/data/vale.json";
 export function paint(w: number, h: number) {
   const canvas = document.createElement("canvas");
@@ -149,7 +150,7 @@ export async function preloadSprites(): Promise<void> {
   if (typeof Image === "undefined") return;
   const tasks: Promise<void>[] = [];
   for (let sp = 0; sp < db.species.length + db.foes.length; sp++) {
-    for (let evo = 0; evo < (sp < db.species.length ? 3 : 1); evo++) {
+    for (const evo of buddySprites[sp] ?? (sp < db.species.length ? [0, 1, 2] : [0])) {
       const key = `${sp}_${evo}`;
       if (spriteCache.has(key)) continue;
       tasks.push(
@@ -213,7 +214,7 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
 
 export function spirit(i: number, flip = false, evo = 0, shiny = false) {
   const sp = Math.min(db.species.length + db.foes.length - 1, Math.max(0, i));
-  const stage = sp >= db.species.length ? 0 : Math.min(2, Math.max(0, evo));
+  const stage = buddySprites[sp] ? spriteForm(sp, evo) : sp >= db.species.length ? 0 : Math.min(2, Math.max(0, evo));
   const { canvas, rect: r, oval: o } = paint(48, 48);
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingEnabled = false;

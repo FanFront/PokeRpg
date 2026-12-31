@@ -93,7 +93,7 @@ fn main() {
         }
     }
     println!(
-        "Verified {} maps, {} spirits (54 forms, 6 hostile species), {} awakenings, {} keystones, {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
+        "Verified {} maps, {} spirits (54 evolution forms + 2 buddies with 8 abilities each, 6 hostile species), {} awakenings, {} keystones, {} active skills, {} passive skills, {} relics, {} synergies, {} meta upgrades, {} threat tiers",
         db.maps.len(),
         db.species.len(),
         db.awakenings.len(),
@@ -164,8 +164,7 @@ fn main() {
             for seed in 0..64 {
                 let mut g = Game { seed, ..Default::default() };
                 g.act(Command::Choose(0));
-                g.meta.eggs[id] = 1;
-                g.hatch_egg(id);
+                if !is_buddy(id) { g.meta.eggs[id] = 1; g.hatch_egg(id); }
                 g.set_lead(id);
                 g.enter_wild();
                 g.run.elapsed = (seed % 4) as f32 * 40.0;

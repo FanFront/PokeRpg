@@ -102,7 +102,7 @@ impl Game {
         let draw = self
             .run
             .boss_lineup
-            .filter(|ids| ids.iter().all(|&sp| sp < PARTNERS))
+            .filter(|ids| ids.iter().all(|&sp| sp < WILD_PARTNERS))
             .unwrap_or(director::CLASSIC);
         let next_boss_species = if endless_shift {
             director::region_species(draw, self.run.boss_kills as usize)
